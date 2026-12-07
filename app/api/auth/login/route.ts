@@ -58,7 +58,15 @@ export async function GET() {
   try {
     await loadLoginConfig();
     return NextResponse.json({ ok: true });
-  } catch {
+  } catch (error) {
+    // Internal diagnostic only: never log account identifiers, key material, or Google response bodies.
+    const message = error instanceof Error ? error.message : "";
+    const status = message.match(/\b(400|401|403|404|408|429|500|502|503|504)\b/)?.[1];
+    const phase = !process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || !process.env.GOOGLE_PRIVATE_KEY
+      ? "missing-binding"
+      : /cache/i.test(message) ? "runtime-cache" : /access token|oauth|jwt/i.test(message) ? "google-token"
+      : /read|membaca|sheets/i.test(message) ? "google-read" : "runtime";
+    console.warn("M238_LOGIN_CONFIG_UNAVAILABLE", { phase, status: status ?? null });
     return NextResponse.json(
       { error: "Koneksi data login belum tersedia." },
       { status: 503 },

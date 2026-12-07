@@ -19,5 +19,11 @@
   },
   "images": {
     "binding": "IMAGES"
+  },
+  "secrets": {
+    "required": [
+      "GOOGLE_SERVICE_ACCOUNT_EMAIL",
+      "GOOGLE_PRIVATE_KEY"
+    ]
   }
 }
