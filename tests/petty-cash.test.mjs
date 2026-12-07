@@ -22,14 +22,14 @@ test('history reopens the latest saved version of each form without losing other
 });
 function apiFixture({session={nik:'spv',name:'SPV'},allowed=true,rows=[]}={}){
  const calls=[],sheets={ensureSheet:async()=>calls.push('ensure'),getSheetRangesFresh:async()=>[rows],sheetRequestOnce:async(...args)=>{calls.push(JSON.parse(args[4].body));return {ok:true}}};
- const api=load('../app/api/spv/petty-cash/route.ts',id=>id==='next/server'?{NextResponse:{json:(data,options)=>({data,status:options?.status||200})}}:id==='@/lib/auth-session'?{SESSION_COOKIE:'session',verifySessionToken:()=>session}:id==='@/lib/google-sheets'?sheets:id==='@/lib/spv-access'?{isStoreSpv:async()=>allowed}:cash);
+ const api=load('../app/api/spv/petty-cash/route.ts',id=>id==='next/server'?{NextResponse:{json:(data,options)=>({data,status:options?.status||200,cookies:{set:(...args)=>calls.push({cookie:args})}})}}:id==='@/lib/auth-session'?{SESSION_COOKIE:'session',verifySessionToken:()=>session,createSessionToken:()=> 'qa-signed-spv',sessionCookieOptions:{}}:id==='@/lib/google-sheets'?sheets:id==='@/lib/spv-access'?{isStoreSpv:async()=>allowed}:cash);
  const req=(body,query='')=>({cookies:{get:()=>({value:'test'})},headers:new Map(),nextUrl:new URL('https://dashboard.test/api/spv/petty-cash'+query),json:async()=>body});
  return {api,calls,req};
 }
 test('SPV API blocks anonymous and non-SPV users before reading or writing petty cash',async()=>{
  process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL='fixture';process.env.GOOGLE_PRIVATE_KEY='fixture';
  for(const [options,status] of [[{session:null},401],[{allowed:false},403]]){const f=apiFixture(options);assert.equal((await f.api.GET(f.req())).status,status);assert.equal((await f.api.POST(f.req({}))).status,status);assert.deepEqual(f.calls,[])}
- const f=apiFixture();assert.equal((await f.api.GET(f.req(null,'?access=1'))).status,200);assert.deepEqual(f.calls,[]);
+ const f=apiFixture();assert.equal((await f.api.GET(f.req(null,'?access=1'))).status,200);assert.deepEqual(f.calls,[{cookie:['session','qa-signed-spv',{}]}]);
 });
 test('draft saves validated data, retries idempotently, and rejects stale revisions',async()=>{
  const data=cash.emptyPettyCash(),body={id:'draft-123456789',revision:'revision-123456789',baseRevision:'',data},f=apiFixture();

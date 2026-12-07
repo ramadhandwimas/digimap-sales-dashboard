@@ -1,5 +1,6 @@
 import {randomInt,randomUUID} from "node:crypto";
-import {getSheetRangesFresh,sheetRequestOnce} from "./google-sheets";
+import {getSheetRangesFresh,sheetReadRequest,sheetRequestOnce} from "./google-sheets";
+import {assessRejectedLock} from "./m238-lock-diagnostics";
 import {invoiceFingerprint,planRawExchangeEntry,type findCopasInvoice} from "./copas-invoices";
 export const COPAS_ID="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
 const LOG="Data Copas Exchange Log",LOCK=238190126;
@@ -35,10 +36,26 @@ export async function readRemovedInvoiceFingerprints(credentials:CopasCredential
  return(rows||[]).slice(1).map(row=>String(row[0]??"")).filter(Boolean);
 }
 export async function acquireCopasLock(credentials:CopasCredentials){
- const owner=randomUUID();
+ const owner=`${Date.now()}:${randomUUID()}`;
  const result=await batch(credentials,[{createDeveloperMetadata:{developerMetadata:{metadataId:LOCK,metadataKey:"m238_copas_mutation_lock",metadataValue:owner,location:{spreadsheet:true},visibility:"DOCUMENT"}}}]);
- if(!result.ok)throw new CopasInvoiceError("Data Copas sedang diproses. Tunggu sebentar lalu cek ulang.",409);
+ if(!result.ok){
+  const error=await assessRejectedLock("Data Copas","m238_copas_mutation_lock",result.status,()=>sheetReadRequest(COPAS_ID,`/developerMetadata/${LOCK}`,credentials.email,credentials.key));
+  throw new CopasInvoiceError(error.message,error.status);
+ }
  return owner;
+}
+// Append is not idempotent. If Google may have applied the request, retain the lock until reconciled.
+export async function appendCutoffRowsOnce(credentials:CopasCredentials,range:string,values:unknown[][]){
+ let response:Response;
+ const unknown=()=>new CopasInvoiceError("Hasil simpan Cut Off belum terkonfirmasi. Periksa Data Copas sebelum mencoba kembali.",503,false);
+ try{response=await request(credentials,`/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,{method:"POST",body:JSON.stringify({range,majorDimension:"ROWS",values})});}
+ catch{throw unknown();}
+ if(!response.ok){
+  if(response.status===408||response.status>=500)throw unknown();
+  if(response.status===401||response.status===403)throw new CopasInvoiceError("Izin simpan Cut Off ke Google Sheets ditolak.",503);
+  if(response.status===429)throw new CopasInvoiceError("Google Sheets membatasi permintaan simpan Cut Off. Coba lagi setelah kuota tersedia.",503);
+  throw new CopasInvoiceError(`Google Sheets menolak simpan Cut Off (${response.status}). Tidak ada penyimpanan ulang otomatis.`,503);
+ }
 }
 const unlock=()=>({deleteDeveloperMetadata:{dataFilter:{developerMetadataLookup:{metadataId:LOCK}}}});
 export async function releaseCopasLock(credentials:CopasCredentials){

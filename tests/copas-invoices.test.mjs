@@ -33,7 +33,7 @@ function harness(){
    return response();
   },
  };
- const store=load('lib/copas-invoice-store.ts',{'./google-sheets':sheets,'./copas-invoices':model});
+ const store=load('lib/copas-invoice-store.ts',{'./m238-lock-diagnostics':load('lib/m238-lock-diagnostics.ts'),'./google-sheets':sheets,'./copas-invoices':model});
  const route=load('app/api/copas-invoices/route.ts',{'next/server':{NextResponse:{json:(body,init={})=>({body,status:init.status??200})}},'@/lib/auth-session':{SESSION_COOKIE:'session',verifySessionToken:token=>token==='valid'?{nik:'123',name:'Admin'}:null},'@/lib/copas-invoices':model,'@/lib/copas-invoice-store':store,'@/lib/m238-daily-summary-cache':{refreshDailySummaryPeriods:async periods=>state.cache.push(periods)}});
  const post=(body,token='valid',origin='https://example.com')=>route.POST({cookies:{get:()=>({value:token})},headers:new Headers({origin}),nextUrl:new URL('https://example.com/api/copas-invoices'),json:async()=>body});
  const ops=load('app/api/data-upload-ops/route.ts',{'next/server':{NextResponse:{json:(body,init={})=>({body,status:init.status??200})}},'@/lib/google-sheets':sheets,'@/lib/copas-invoices':model,'@/lib/copas-invoice-store':store,'@/lib/data-copas-repair':{},'@/lib/m238-daily-summary-cache':{}});

@@ -2,10 +2,10 @@ import {GROSS_SHEET} from "@/lib/exchange-detail";
 import {readExchangeHistory} from "@/lib/exchange-archive-store";
 import {archiveExclusions} from "@/lib/exchange-archive";
 import {excludeRemovedInvoices,planRawExchangeEntry} from "@/lib/copas-invoices";
-import {acquireCopasLock,releaseCopasLock,readRemovedInvoiceFingerprints,saveRawExchangeInvoice,CopasInvoiceError} from "@/lib/copas-invoice-store";
+import {appendCutoffRowsOnce,acquireCopasLock,releaseCopasLock,readRemovedInvoiceFingerprints,saveRawExchangeInvoice,CopasInvoiceError} from "@/lib/copas-invoice-store";
 import {NextRequest,NextResponse} from "next/server";
 import {createHash} from "node:crypto";
-import {appendSheetValues,batchWriteRanges,getSheetRanges,getSheetRangesFresh} from "@/lib/google-sheets";
+import {batchWriteRanges,getSheetRanges,getSheetRangesFresh} from "@/lib/google-sheets";
 import {buildSummaryFromRawValues,refreshDailySummaryPeriods,upsertDailySummaryRows} from "@/lib/m238-daily-summary-cache";
 import {buildDataCopasRepairWrites,planDataCopasRepair,type CopasRepairScope} from "@/lib/data-copas-repair";
 
@@ -168,12 +168,14 @@ export async function POST(req:NextRequest){
    }
 
    const availableExisting=new Map<string,number>();
+   const destinationPeriod:unknown[][]=[];
    for(const row of destination||[]){
+    if(!inCutoffPeriod(row,mode,value))continue;
     const cleaned=cleanRow(row);
-    if(validCutoffRow(cleaned)){
-     const keyValue=fingerprint(cleaned);
-     availableExisting.set(keyValue,(availableExisting.get(keyValue)||0)+1);
-    }
+    if(!validCutoffRow(cleaned))continue;
+    destinationPeriod.push(cleaned);
+    const keyValue=fingerprint(cleaned);
+    availableExisting.set(keyValue,(availableExisting.get(keyValue)||0)+1);
    }
 
    const newRows:unknown[][]=[];
@@ -194,7 +196,6 @@ export async function POST(req:NextRequest){
    const dryRun=body.dryRun===true;
    const selectedAmount=selected.reduce((sum,row)=>sum+rowAmount(row),0);
    const newAmount=newRows.reduce((sum,row)=>sum+rowAmount(row),0);
-   const destinationPeriod=(destination||[]).map(cleanRow).filter(row=>validCutoffRow(row)&&inCutoffPeriod(row,mode,value));
    const currentCount=destinationPeriod.length;
    const currentAmount=destinationPeriod.reduce((sum,row)=>sum+rowAmount(row),0);
    const projectedCount=currentCount+newRows.length;
@@ -239,7 +240,7 @@ export async function POST(req:NextRequest){
    }
 
    if(!dryRun&&text(body.planId)!==planId)return NextResponse.json({error:"Data RAW SalesPerson atau Data Copas berubah setelah pengecekan. Silakan cek data ulang sebelum Cut Off."},{status:409});
-   if(!dryRun)await appendSheetValues(DASHBOARD_ID,`'${COPAS_SHEET}'!A:Q`,newRows,email,key,"USER_ENTERED");
+   if(!dryRun)await appendCutoffRowsOnce({email,key},`'${COPAS_SHEET}'!A:Q`,newRows);
    let cacheWarning="";
    if(!dryRun){
     try{

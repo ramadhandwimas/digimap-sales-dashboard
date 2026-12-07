@@ -22,7 +22,6 @@ function loadRoute(state){
  const sheets={
   getSheetRangesFresh:async()=>[state.source,state.destination,state.master],
   getSheetRanges:async()=>[[],[]],
-  appendSheetValues:async(...args)=>{state.appended.push(args);return{}},
   batchWriteRanges:async()=>{},
   clearAndWrite:async()=>{},
  };
@@ -33,7 +32,7 @@ function loadRoute(state){
   if(id==="@/lib/exchange-archive-store")return {readExchangeHistory:async()=>({history:state.exchangeHistory||[]})};
   if(id==="@/lib/exchange-archive")return {archiveExclusions:history=>(date,invoice)=>history.some(r=>r[0]===date.slice(0,7)&&r[1]===invoice)};
   if(id==="@/lib/copas-invoices")return copasLoaded.exports;
-  if(id==="@/lib/copas-invoice-store")return{readRemovedInvoiceFingerprints:async()=>state.removed||[],acquireCopasLock:async()=>"lock",releaseCopasLock:async()=>{state.released=true}};
+  if(id==="@/lib/copas-invoice-store")return{appendCutoffRowsOnce:async (credentials,range,values)=>{state.appended.push([credentials,range,values]);},readRemovedInvoiceFingerprints:async()=>state.removed||[],acquireCopasLock:async()=>"lock",releaseCopasLock:async()=>{state.released=true}};
   if(id==="next/server")return next;
   if(id==="@/lib/google-sheets")return sheets;
   if(id==="@/lib/m238-daily-summary-cache")return summary;
