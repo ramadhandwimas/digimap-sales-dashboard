@@ -1,5 +1,6 @@
 "use client";
 
+import type {WeekPeriod} from "@/lib/m238-week-periods";
 import {isCopasActivity,thirdPartyTargets} from "@/lib/m238-third-party";
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from "react";
 import dynamic from "next/dynamic";
@@ -157,6 +158,7 @@ function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>void;titl
 export default function MobileDashboardApp(){
   const[moreTaskBusy,setMoreTaskBusy]=useState(false);
   const[tab,setTab]=useState<Tab>("home"),[period,setPeriod]=useState(periodNow()),[draftPeriod,setDraftPeriod]=useState(periodNow()),[periodMode,setPeriodMode]=useState<"month"|"week">("month"),[draftPeriodMode,setDraftPeriodMode]=useState<"month"|"week">("month"),[selectedWeek,setSelectedWeek]=useState(""),[draftWeek,setDraftWeek]=useState(""),[activeRange,setActiveRange]=useState<{from:string;to:string}|null>(null),[sheet,setSheet]=useState<SheetName>(null),[moreKind,setMoreKind]=useState(""),[moreData,setMoreData]=useState<any>(null),[moreBusy,setMoreBusy]=useState(false);
+  const[weekPeriods,setWeekPeriods]=useState<WeekPeriod[]>([]),[weekPeriodsState,setWeekPeriodsState]=useState<"idle"|"loading"|"ready"|"error">("idle");
   const[overview,setOverview]=useState<Overview|null>(null),[fullOverview,setFullOverview]=useState<Overview|null>(null),[traffic,setTraffic]=useState<Traffic|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summary,setSummary]=useState<DailySummary|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
   const[homeMode,setHomeMode]=useState<HomeMode>("monthly"),[salesMode,setSalesMode]=useState<SalesMode>("daily"),[reportMode,setReportMode]=useState<ReportMode>("weekly"),[teamFilter,setTeamFilter]=useState("all"),[adminStart,setAdminStart]=useState<"soh"|"bnpl">("soh"),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(""),[dark,setDark]=useState(false),[themePreset,setThemePreset]=useState<ThemePreset>("classic"),[motionPreset,setMotionPreset]=useState<MotionPreset>("smooth"),[motionStyle,setMotionStyle]=useState<MotionStyle>("clean"),[fontPreset,setFontPreset]=useState<FontPreset>("system");
   const rootRef=useRef<HTMLDivElement>(null),touchStart=useRef<number|null>(null);
@@ -232,13 +234,9 @@ export default function MobileDashboardApp(){
     const d=await swrJson<DailySummary>(force?`${url}&refresh=1`:url,180000,(data)=>setSummary(data),{force,scope:"summary",timeoutMs:period.startsWith("2025-")?30000:20000,onRefreshError:()=>setError("Gagal memperbarui data. Menampilkan data terakhir.")});
     return d;
   },[period,periodMode,activeRange,activeDates]);
-  const loadWeekly=useCallback(async(force=false,weekOverride="")=>{
-    let url="/api/weekly-stable";
-    if(weekOverride){
-      const base=await cachedJson<Weekly>("/api/weekly-stable",180000,force),weeks=base.availableWeeks||[],idx=weeks.indexOf(weekOverride),from=idx>0?weeks[idx-1]:"";
-      url=`/api/weekly-stable?to=${encodeURIComponent(weekOverride)}${from?`&from=${encodeURIComponent(from)}`:""}`;
-    }
-    const w=await cachedJson<Weekly>(url,180000,force);setWeekly(w);setSelectedWeek(w.labelB||weekOverride);
+  const loadWeekly=useCallback(async(force=false)=>{
+    const url="/api/weekly-stable";
+    const w=await cachedJson<Weekly>(url,180000,force);setWeekly(w);
     if(w.periodB?.start&&w.periodB?.end){
       const s=await cachedJson<DailySummary>(`/api/daily-summary-fast?from=${w.periodB.start}&to=${w.periodB.end}&mode=range`,180000,force);setWeeklySummary(s);
     }
@@ -274,7 +272,16 @@ export default function MobileDashboardApp(){
 
   useEffect(()=>{if(tab==="sales"){if(salesMode==="daily"&&!daily)void loadDaily();if(salesMode==="summary"||salesMode==="lob")void loadSummary()}},[tab,salesMode,daily,loadDaily,loadSummary]);
   useEffect(()=>{if(tab!=="report")return;if(reportMode==="weekly")void loadWeekly();if(reportMode==="feedback")void loadFeedback();if(reportMode==="cx")void loadCx()},[tab,reportMode,loadWeekly,loadFeedback,loadCx]);
-  useEffect(()=>{if(sheet==="period"&&draftPeriodMode==="week"&&!draftWeek&&weekly?.labelB)setDraftWeek(weekly.labelB)},[sheet,draftPeriodMode,draftWeek,weekly]);
+  const loadWeekPeriods=useCallback(async(force=false)=>{
+    setWeekPeriodsState("loading");
+    try{
+      const data=await cachedJson<{weeks:WeekPeriod[]}>("/api/week-periods",60_000,force,{scope:"week-periods"});
+      setWeekPeriods(data.weeks);
+      setDraftWeek(previous=>data.weeks.some(w=>w.id===previous)?previous:data.weeks.at(-1)?.id||"");
+      setWeekPeriodsState("ready");
+    }catch{setWeekPeriodsState("error")}
+  },[]);
+  useEffect(()=>{if(sheet==="period"&&draftPeriodMode==="week")void loadWeekPeriods()},[sheet,draftPeriodMode,loadWeekPeriods]);
 
   const refresh=useCallback(async()=>{
     setRefreshing(true);
@@ -340,19 +347,17 @@ export default function MobileDashboardApp(){
     return teamAll;
   },[teamAll,teamFilter]);
 
-  const openPeriodSheet=()=>{setDraftPeriod(period);setDraftPeriodMode(periodMode);setDraftWeek(selectedWeek||weekly?.labelB||"");setSheet("period");if(periodMode==="week"&&!weekly)void loadWeekly()};
-  const changeDraftPeriodMode=(mode:"month"|"week")=>{setDraftPeriodMode(mode);if(mode==="week"&&!weekly)void loadWeekly()};
-  const applyPeriod=async()=>{
+  const openPeriodSheet=()=>{
+    setDraftPeriod(period);setDraftPeriodMode(periodMode);
+    setDraftWeek(weekPeriods.find(w=>w.from===activeRange?.from&&w.label===selectedWeek)?.id||"");
+    setSheet("period");
+  };
+  const applyPeriod=()=>{
     if(draftPeriodMode==="week"){
-      if(!draftWeek)return;
-      setRefreshing(true);
-      try{
-        const w=await loadWeekly(true,draftWeek);
-        if(w?.periodB?.start&&w?.periodB?.end){
-          setPeriodMode("week");setSelectedWeek(w.labelB||draftWeek);setActiveRange({from:w.periodB.start,to:w.periodB.end});setPeriod(w.periodB.start.slice(0,7));
-          setWeeklySummary(null);setFeedback(null);setCx(null);setSheet(null);
-        }
-      }finally{setRefreshing(false)}
+      const w=weekPeriods.find(item=>item.id===draftWeek);
+      if(!w)return;
+      setPeriodMode("week");setSelectedWeek(w.label);setActiveRange({from:w.from,to:w.to});setPeriod(w.from.slice(0,7));
+      setSummary(null);setWeeklySummary(null);setFeedback(null);setCx(null);setSheet(null);
       return;
     }
     setPeriodMode("month");setActiveRange(null);setSelectedWeek("");setPeriod(draftPeriod);setSummary(null);setWeeklySummary(null);setFeedback(null);setCx(null);setSheet(null);
@@ -439,8 +444,13 @@ export default function MobileDashboardApp(){
      {sheet==="staff-report"?<StaffAchievementShare initialDate={today()} initialWeek={periodMode==="week"?activeRange?.from:undefined}/>:null}
     </Sheet>
     <Sheet open={sheet==="period"} onClose={()=>setSheet(null)} title="Pilih Periode">
-      <div className="m238m-period-sheet-top"><Segmented value={draftPeriodMode} onChange={changeDraftPeriodMode} items={[{value:"month",label:"Month"},{value:"week",label:"Week"}]}/><button className="m238m-primary" disabled={draftPeriodMode==="week"&&!draftWeek} onClick={()=>void applyPeriod()}>Terapkan</button></div>
-      {draftPeriodMode==="month"?<div className="m238m-sheet-list">{periodYears.map(year=><div key={year} className="m238m-period-year-group"><div className="m238m-period-year">{year}</div>{monthsByYear[year].map(p=><button key={p} onClick={()=>setDraftPeriod(p)} className={draftPeriod===p?"selected":""}><span>{monthLabel(p)}</span>{draftPeriod===p?<strong>✓</strong>:null}</button>)}</div>)}</div>:<div className="m238m-sheet-list">{(weekly?.availableWeeks||[]).slice().reverse().map(w=><button key={w} onClick={()=>setDraftWeek(w)} className={draftWeek===w?"selected":""}><span>{w}</span>{draftWeek===w?<strong>✓</strong>:null}</button>)}</div>}
+      <div className="m238m-period-sheet-top"><Segmented value={draftPeriodMode} onChange={setDraftPeriodMode} items={[{value:"month",label:"Month"},{value:"week",label:"Week"}]}/><button className="m238m-primary" disabled={draftPeriodMode==="week"&&!weekPeriods.some(w=>w.id===draftWeek)} onClick={()=>void applyPeriod()}>Terapkan</button></div>
+      {draftPeriodMode==="month"?<div className="m238m-sheet-list">{periodYears.map(year=><div key={year} className="m238m-period-year-group"><div className="m238m-period-year">{year}</div>{monthsByYear[year].map(p=><button key={p} onClick={()=>setDraftPeriod(p)} className={draftPeriod===p?"selected":""}><span>{monthLabel(p)}</span>{draftPeriod===p?<strong>✓</strong>:null}</button>)}</div>)}</div>:<div className="m238m-sheet-list">
+        {weekPeriodsState==="loading"&&!weekPeriods.length?<p role="status">Memuat daftar Week…</p>:null}
+        {weekPeriodsState==="error"?<button type="button" onClick={()=>void loadWeekPeriods(true)}><span>Daftar Week gagal dimuat. Coba lagi</span></button>:null}
+        {weekPeriodsState==="ready"&&!weekPeriods.length?<p role="status">Belum ada Week untuk M238 di Data Copas.</p>:null}
+        {weekPeriods.slice().reverse().map(w=><button key={w.id} onClick={()=>setDraftWeek(w.id)} className={draftWeek===w.id?"selected":""}><span>{w.label} · {w.year}</span>{draftWeek===w.id?<strong>✓</strong>:null}</button>)}
+      </div>}
     </Sheet>
 
     <Sheet open={sheet==="share"} onClose={()=>setSheet(null)} title="Share Report">
