@@ -54,6 +54,15 @@ function BarcodeScanner({products,aliases,sourceDate,initialAudio,onLearn,onFoun
   setResult({code,ambiguous,suggestions});
  };
  useEffect(()=>{sayRef.current=look;});
+ // If a code was read while the shared barcode map was still loading,
+ // retry that same result as soon as its mapping arrives.
+ useEffect(()=>{
+  if(!result||result.item||manualOpen||linkCode)return;
+  const match=lookup(result.code);
+  if(match.product)confirm(match.product,result.code);
+  else setResult({code:result.code,ambiguous:match.ambiguous,suggestions:match.suggestions});
+ },[lookup]);
+
  useEffect(()=>{
   const before=document.body.style.overflow,previousFocus=document.activeElement;
   document.body.style.overflow="hidden";shellRef.current?.focus();

@@ -48,3 +48,8 @@ test("reads the CRO category header used by the new Digimap workbook without cha
  assert.equal(parsed.products[0].activePrice,1299000);
  assert.equal(parsed.blockingErrors,0);
 });
+
+test("mixed UPC / EAN and GTIN headers index multiple codes without treating S/N as a product code",()=>{
+ const parsed=acc.parseAccessoryPriceWorkbook(workbook([[...header,"UPC / EAN","GTIN-14","S/N"],["FIX","FIX001","","Fixture","Case",120000,110000,100000,"","","036000291452;1234567890123","00012345678905","9876543210987"]]),"fixture.xlsx");
+ assert.deepEqual(parsed.products[0].barcodes,["036000291452","1234567890123","00012345678905"]);
+});

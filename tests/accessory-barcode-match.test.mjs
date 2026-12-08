@@ -68,3 +68,26 @@ test("a complete printed model without a store prefix suggests the correct plug 
  assert.equal(scan("XYZABC-765-EU-TI").product,eu);
  assert.equal(scan("ABC-765-EU-TI").ambiguous,false);
 });
+
+test("a full UPC or EAN embedded in a catalog article resolves across brands including TOR/T0R",()=>{
+ const a=p("T0R-8991234567898"), b=p("VND_036000291452"), c=p("XYZ-00012345678905"), demo=p("T0R8991234567898-D");
+ const scan=buildAccessoryBarcodeLookup([a,b,c,demo]);
+ for(const code of ["8991234567898","08991234567898","TOR8991234567898","TOR-8991234567898"]){
+  assert.equal(scan(code).product,a,code);
+ }
+ for(const code of ["036000291452","0036000291452","00036000291452"])assert.equal(scan(code).product,b,code);
+ assert.equal(scan("0012345678905").product,c);
+ assert.equal(scan("1234567898").product,undefined);
+ assert.equal(scan("N8991234567898Z").product,undefined);
+ assert.equal(buildAccessoryBarcodeLookup([a,p("OTHER8991234567898")])("8991234567898").ambiguous,true);
+});
+
+test("article or imported UPC works for the whole catalog but different digits alone cannot select a store SKU",()=>{
+ const a=p("T0RX00RP129E000999",120000,["8991234567898","036000291452"],"LABEL-23981");
+ const scan=buildAccessoryBarcodeLookup([a]);
+ assert.equal(scan("TORX00RP129E000999").product,a);
+ assert.equal(scan("8991234567898").product,a);
+ assert.equal(scan("036000291452").product,a);
+ assert.equal(scan("LABEL-23981").product,a);
+ assert.equal(scan("8991234567899").product,undefined);
+});

@@ -1,9 +1,24 @@
 import type {AccessoryPriceProduct} from "./promo-board-accessory";
 
 export const barcodeKey=(value:unknown)=>String(value??"").trim().toUpperCase().replace(/[\s\u200b-\u200d\ufeff]/g,"");
-const articleKey=(value:unknown)=>barcodeKey(value).replace(/^TOR(?=[A-Z0-9])/,"T0R");
+const articleKey=(value:unknown)=>barcodeKey(value).replace(/^(?:TOR|T0R)[-_.\/]?(?=[A-Z0-9])/,"T0R");
 export const isRetailBarcode=(value:string)=>/^(?:\d{8}|\d{12,14})$/.test(value);
 export const retailBarcodeKey=(value:string)=>value.length===8?value:value.replace(/^0+(?=\d)/,"");
+
+// An article may contain the complete UPC/EAN after a supplier prefix.
+// Only extract a complete digit run; a partial number, serial, or demo suffix
+// is not an exact candidate. TOR and T0R are the same catalog prefix.
+export function fullAccessoryRetailBody(value:string, brandCode="", brand=""){
+ const code=articleKey(value);
+ const m=code.match(/^([A-Z][A-Z0-9]{1,9}?)[-_./]?(\d{11,14})$/);
+ if(!m)return null;
+ const prefix=m[1],expected=articleKey(brandCode);
+ const inferredBrand=barcodeKey(brand).replace(/[^A-Z0-9]/g,"");
+ if(prefix==="T0R"||/^[A-Z]{2,8}$/.test(prefix)||Boolean(expected&&prefix===expected)||Boolean(inferredBrand&&prefix===inferredBrand))
+  return m[2];
+ return null;
+}
+
 
 const confirmedAliases:Readonly<Record<string,string>>={
  "8998075699040":"T0RX00RP137E000002",
@@ -39,7 +54,7 @@ function nearArticleRank(input:string,known:string){
  }
  if(/^\d+$/.test(input)){
   // The full numeric body may be printed without the supplier prefix.
-  const digits=known.match(/^[A-Z]{2,8}(\d{8,14})$/)?.[1];
+  const digits=fullAccessoryRetailBody(known);
   if(!digits)return 0;
   if(retailBarcodeKey(input)===retailBarcodeKey(digits))return 4;
   return digits.length-input.length>=1&&digits.length-input.length<=3&&digits.endsWith(input)?2:0;
@@ -63,8 +78,8 @@ export function buildAccessoryBarcodeLookup<T extends AccessoryPriceProduct>(pro
   if(isRetailBarcode(code)){add(retail,retailBarcodeKey(code),item);return}
   // Legacy articles can be a vendor prefix followed by an entire UPC
   // (JBL50036398282). Never match arbitrary numeric fragments or demo suffixes.
-  const m=code.match(/^[A-Z]{2,8}[-_]?([0-9]{11,14})$/);
-  if(m)add(retail,retailBarcodeKey(m[1]),item);
+  const body=fullAccessoryRetailBody(code,(item as T&{brandCode?:string}).brandCode,item.brand);
+  if(body)add(retail,retailBarcodeKey(body),item);
  };
  for(const product of products){
   add(sap,articleKey(product.sapArticle),product);

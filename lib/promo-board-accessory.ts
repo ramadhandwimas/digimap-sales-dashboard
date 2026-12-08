@@ -57,7 +57,7 @@ export function parseAccessoryPriceWorkbook(buffer:ArrayBuffer,fileName:string):
   const headers=grid[headerIndex].map(headerKey);
   const find=(...names:string[])=>headers.findIndex(h=>names.some(n=>h===headerKey(n)));
   const c={brand:find("Brand"),sap:find("SAP Article"),map:find("Article Mapemall"),desc:find("SAP Description"),cat:find("Category")>=0?find("Category"):find("CRO"),ref:find("Reference SRP"),current:find("Current SRP Cash"),repricing:find("Repricing Cash"),br:find("BR / Zoutn","BR/Zoutn","BR / ZOUT","BR/ZOUT"),remarks:find("Remarks")};
-  const barcodeColumns=headers.flatMap((h,i)=>/^(?:BAR ?CODE(?: \d+)?|UPC(?: A)?|EAN(?: (?:8|13))?|GTIN(?: (?:8|12|13|14))?)$/.test(h)?[i]:[]);
+  const barcodeColumns=headers.flatMap((h,i)=>/^(?:BAR ?CODE(?: (?:\d+|UPC|EAN|GTIN))?|UPC(?: (?:A|E|EAN|GTIN|12|14))?|EAN(?: (?:8|13|UPC|GTIN))?|GTIN(?: (?:8|12|13|14|EAN|UPC))?)$/.test(h)?[i]:[]);
   const issues:AccessoryIssue[]=[],warnings:string[]=[];const bySap=new Map<string,{product:AccessoryPriceProduct;row:number}>();let totalRows=0;
   for(let i=headerIndex+1;i<grid.length;i++){
     const r=grid[i];const brand=clean(r[c.brand]),sap=accessoryArticleKey(r[c.sap]),desc=clean(r[c.desc]),cat=clean(r[c.cat]);
