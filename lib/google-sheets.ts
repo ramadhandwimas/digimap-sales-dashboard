@@ -36,7 +36,7 @@ export async function getSheetRanges(id:string,ranges:string[],email:string,priv
 
 export async function getSheetColumns(id:string,ranges:string[],email:string,privateKey:string){return fetchSheetRanges(id,ranges,email,privateKey,true)}
 
-export async function getSheetRangesFresh(id:string,ranges:string[],email:string,privateKey:string){const values=await fetchSheetRanges(id,ranges,email,privateKey);readCache.set(readKey(id,ranges),{at:Date.now(),values});return values}
+export async function getSheetRangesFresh(id:string,ranges:string[],email:string,privateKey:string,columns=false){const values=await fetchSheetRanges(id,ranges,email,privateKey,columns);readCache.set(readKey(id,ranges)+(columns?"::cols":""),{at:Date.now(),values});return values}
 
 export async function clearAndWrite(id:string,clearRange:string|null,writeRange:string,values:unknown[][],email:string,privateKey:string,valueInputOption:"RAW"|"USER_ENTERED"="USER_ENTERED"){const access=await token(email,privateKey),headers={authorization:`Bearer ${access}`,"content-type":"application/json"};if(clearRange){const cleared=await requestWithRetry(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(clearRange)}:clear`,{method:"POST",headers,body:"{}"});if(!cleared.ok)throw new Error(`Gagal membersihkan data lama (${cleared.status})`)}const written=await requestWithRetry(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(writeRange)}?valueInputOption=${valueInputOption}`,{method:"PUT",headers,body:JSON.stringify({range:writeRange,majorDimension:"ROWS",values})});if(!written.ok)throw new Error(`Gagal menulis Google Sheet (${written.status})`);clearReadCacheForSheet(id);return written.json()}
 

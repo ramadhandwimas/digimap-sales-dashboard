@@ -1,23 +1,24 @@
 import {dailyTargetFromConfig} from "@/lib/daily-target-plan";
 import {allocateRupiah} from "@/lib/daily-target-plan";
 import {buildTargetRecovery} from "@/lib/target-recovery";
-import {getCachedSalesSource} from "@/lib/m238-sales-source-cache";
+import {loadDailyRecoveryRows} from "@/lib/m238-daily-recovery-source";
 import {readExchangeState} from "@/lib/exchange-detail-store";
 import {NextRequest,NextResponse} from "next/server";
 import {getSheetRanges} from "@/lib/google-sheets";
-import {cacheFromValues} from "@/lib/m238-fast-sales";
+import {cacheFromValues,isoDate} from "@/lib/m238-fast-sales";
 import {GET as fixedDailyGET} from "@/app/api/daily-fixed/route";
 
 const SOURCE_ID="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0",MASTER_ID="1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk",STORE="M238",CACHE="DAILY SALES CACHE";
 const s=(v:unknown)=>String(v??"").trim(),up=(v:unknown)=>s(v).toUpperCase(),n=(v:unknown)=>typeof v==="number"?v:Number(String(v??"").replace(/[^0-9.-]/g,""))||0;
-function today(){return new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date())}
-function weekday(date:string){return new Intl.DateTimeFormat("id-ID",{weekday:"long",timeZone:"Asia/Jakarta"}).format(new Date(`${date}T00:00:00Z`)).toLowerCase()}
+const jakartaDate=new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Asia/Jakarta"});
+const jakartaTime=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit",hour12:false});
+function today(){return jakartaDate.format(new Date())}
 function unavailable(v:string){return/OFF|CUTI|TRAINING|MEETING|\bRO\b|SAKIT|SICK|LEAVE/i.test(v)}
 function isSupervisor(v:string){return/SUPERVISOR|\bSPV\b/i.test(v)}
 function shareValue(v:unknown){const x=n(v);return x>1?x/100:Math.max(0,x)}
 function neutral(v:string){const x=up(v);if(/OFF/.test(x))return"OFF";if(/CUTI|LEAVE/.test(x))return"Cuti";if(/TRAINING/.test(x))return"Training";if(/MEETING/.test(x))return"Meeting";if(/SAKIT|SICK/.test(x))return"Sakit";if(/\bRO\b/.test(x))return"RO";return s(v)||"IN"}
 const SHIFT:Record<string,{start:number;end:number}>={D047:{start:540,end:1020},D072:{start:660,end:1140},D083:{start:720,end:1200},D093:{start:780,end:1260},D103:{start:840,end:1320}};
-function nowMinutes(){const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date());return Number(p.find(x=>x.type==="hour")?.value||0)*60+Number(p.find(x=>x.type==="minute")?.value||0)}
+function nowMinutes(){const p=jakartaTime.formatToParts(new Date());return Number(p.find(x=>x.type==="hour")?.value||0)*60+Number(p.find(x=>x.type==="minute")?.value||0)}
 function liveMeta(date:string,status:string,amount:number,target:number){if(unavailable(status))return{liveStatus:neutral(status),statusTone:"neutral",shiftStart:"",shiftEnd:"",shiftProgress:0,paceTarget:0};const shift=SHIFT[up(status)];if(!shift)return{liveStatus:amount>=target&&target>0?"Achieve":amount>0?"Need Push":"Belum Produktif",statusTone:amount>=target&&target>0?"green":amount>0?"yellow":"neutral",shiftStart:"",shiftEnd:"",shiftProgress:0,paceTarget:0};const hh=(v:number)=>`${String(Math.floor(v/60)).padStart(2,"0")}.${String(v%60).padStart(2,"0")}`;if(date!==today()){const ok=target>0&&amount>=target;return{liveStatus:ok?"Achieve":amount>0?"Need Push":"Belum Produktif",statusTone:ok?"green":amount>0?"yellow":"red",shiftStart:hh(shift.start),shiftEnd:hh(shift.end),shiftProgress:1,paceTarget:target}}const now=nowMinutes();if(now<shift.start)return{liveStatus:"Belum Masuk Shift",statusTone:"neutral",shiftStart:hh(shift.start),shiftEnd:hh(shift.end),shiftProgress:0,paceTarget:0};const elapsed=Math.min(Math.max(0,now-shift.start),shift.end-shift.start),progress=Math.min(1,elapsed/(shift.end-shift.start)),pace=target*progress;if(target>0&&amount>=pace)return{liveStatus:"Achieve",statusTone:"green",shiftStart:hh(shift.start),shiftEnd:hh(shift.end),shiftProgress:progress,paceTarget:pace};if(amount>0)return{liveStatus:"Need Push",statusTone:"yellow",shiftStart:hh(shift.start),shiftEnd:hh(shift.end),shiftProgress:progress,paceTarget:pace};return{liveStatus:elapsed<120?"Belum Produktif":"Need Push",statusTone:elapsed<120?"neutral":"yellow",shiftStart:hh(shift.start),shiftEnd:hh(shift.end),shiftProgress:progress,paceTarget:pace}}
 
 type StaffBase={id:string;name:string;position:string;share:number;status:string;configShare?:number};
@@ -27,21 +28,23 @@ const MONTHS:Record<string,number>={JANUARI:1,FEBRUARI:2,MARET:3,APRIL:4,MEI:5,J
 function monthFromRow(r:unknown[]){for(const c of r.slice(0,3)){const m=MONTHS[up(c)];if(m)return m}return 0}function pad(v:number){return String(v).padStart(2,"0")}
 function scheduleIndex(date:string,month:number,days:number[]){const[y,,d]=date.split("-").map(Number);if(!month||!days.includes(d))return-1;const wrap=days.findIndex((v,i)=>i<days.length-1&&v>days[i+1]);for(let i=0;i<days.length;i++){if(days[i]!==d)continue;for(const baseYear of[y-1,y,y+1]){let cm=month,cy=baseYear;if(wrap>=0&&i>wrap){cm=month===12?1:month+1;if(month===12)cy=baseYear+1}if(`${cy}-${pad(cm)}-${pad(d)}`===date)return i}}return-1}
 function carry(r:unknown[],idx:number){const value=up(r[3+idx]);if(value)return value;for(let i=idx-1;i>=0;i--){const prev=up(r[3+i]);if(!prev)continue;if(/TRAINING|MEETING|CUTI|SAKIT|SICK|LEAVE|\bRO\b/.test(prev))return prev;break}return"IN"}
-async function scheduleFor(date:string,email:string,key:string,cacheRows:ReturnType<typeof cacheFromValues>[]):Promise<{staff:StaffBase[];found:boolean}>{const[weekly]=await getSheetRanges(MASTER_ID,["'Schedule weekly'!A1:Q600"],email,key);const nameToId=new Map(cacheRows.map(r=>[up(r.name),r.id]));for(let r=0;r<weekly.length-2;r++){const month=monthFromRow(weekly[r]);if(!month)continue;const days=weekly[r].slice(3,10).map(v=>n(v)).filter(v=>v>0&&v<=31);if(days.length!==7)continue;const di=scheduleIndex(date,month,days);if(di<0)continue;let h=r+1;if(up(weekly[h]?.[1])!=="NAME"&&up(weekly[h]?.[0])!=="NIK")h=r+2;if(up(weekly[h]?.[1])!=="NAME"&&up(weekly[h]?.[0])!=="NIK")continue;const staff:StaffBase[]=[];for(let i=h+1;i<Math.min(weekly.length,h+24);i++){const row=weekly[i],name=s(row?.[1]);if(!name)continue;const first=up(row?.[0]);if(/^D0\d{2}|FULL|OFF|CUTI/.test(first)||/^D0\d{2}|FULL|OFF|CUTI/.test(up(name)))break;const position=s(row?.[2])||"Sales Assistant";let id=s(row?.[0]);if(!/^\d{6,10}$/.test(id))id=nameToId.get(up(name))||"";if(id)staff.push({id,name,position,share:0,status:carry(row,di)})}if(staff.length)return{staff,found:true}}return{staff:[],found:false}}
+async function scheduleFor(date:string,email:string,key:string,cacheRows:ReturnType<typeof cacheFromValues>[],sourceRows?:unknown[][]):Promise<{staff:StaffBase[];found:boolean}>{const weekly=sourceRows??(await getSheetRanges(MASTER_ID,["'Schedule weekly'!A1:J600"],email,key))[0];const nameToId=new Map(cacheRows.map(r=>[up(r.name),r.id]));for(let r=0;r<weekly.length-2;r++){const month=monthFromRow(weekly[r]);if(!month)continue;const days=weekly[r].slice(3,10).map(v=>n(v)).filter(v=>v>0&&v<=31);if(days.length!==7)continue;const di=scheduleIndex(date,month,days);if(di<0)continue;let h=r+1;if(up(weekly[h]?.[1])!=="NAME"&&up(weekly[h]?.[0])!=="NIK")h=r+2;if(up(weekly[h]?.[1])!=="NAME"&&up(weekly[h]?.[0])!=="NIK")continue;const staff:StaffBase[]=[];for(let i=h+1;i<Math.min(weekly.length,h+24);i++){const row=weekly[i],name=s(row?.[1]);if(!name)continue;const first=up(row?.[0]);if(/^D0\d{2}|FULL|OFF|CUTI/.test(first)||/^D0\d{2}|FULL|OFF|CUTI/.test(up(name)))break;const position=s(row?.[2])||"Sales Assistant";let id=s(row?.[0]);if(!/^\d{6,10}$/.test(id))id=nameToId.get(up(name))||"";if(id)staff.push({id,name,position,share:0,status:carry(row,di)})}if(staff.length)return{staff,found:true}}return{staff:[],found:false}}
 async function filterFallbackToSchedule(staff:unknown,date:string,email:string,key:string,cacheRows:ReturnType<typeof cacheFromValues>[]=[]){if(!Array.isArray(staff))return[];const schedule=await scheduleFor(date,email,key,cacheRows),byId=new Map(schedule.staff.map(p=>[p.id,p])),byName=new Map(schedule.staff.map(p=>[up(p.name),p]));return staff.filter((entry)=>{if(typeof entry!=="object"||entry===null)return false;const p=entry as VisibilityStaff,scheduled=byId.get(s(p.id))||byName.get(up(p.name));return !isSupervisor(s(scheduled?.position||p.position))&&Boolean((scheduled&&!unavailable(scheduled.status))||hasSales(p))}).map((entry)=>{const p=entry as VisibilityStaff,scheduled=byId.get(s(p.id))||byName.get(up(p.name)),status=scheduled?.status||p.status,off=!scheduled||unavailable(s(status));return{...entry,status,position:scheduled?.position||p.position,...(off?{share:0,targets:{amount:0,accessories:0,vas:0}}:{}),...liveMeta(date,s(status),n(p.amount),off?0:n((entry as {targets?:{amount?:unknown}}).targets?.amount))}})}
 
-async function baseGET(req:NextRequest){
- const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
- if(!email||!key)return NextResponse.json({error:"Koneksi Google Sheets belum tersedia"},{status:503});
- const date=req.nextUrl.searchParams.get("date")||today(),fresh=req.nextUrl.searchParams.get("fresh")==="1";
- const exchange=await readExchangeState({email,key}),exchangeDate=exchange.details.some(r=>r[3]==="CONFIRMED"&&r[5]===date)||exchange.legacy.length>0;
+async function baseGET(req:NextRequest,date:string,fresh:boolean,email:string,key:string,exchangePromise:ReturnType<typeof readExchangeState>,configPromise:Promise<unknown[][]>){
+ // Both resources are independent. Do not make the usual cache path wait to
+ // start reading the roster while Sheets confirms exchange state.
+ const snapshot=fresh?null:getSheetRanges(MASTER_ID,[`'${CACHE}'!A2:Z20000`,"'Schedule weekly'!A1:J600"],email,key).then(rows=>({rows,error:null}),error=>({rows:null,error}));
+ const exchange=await exchangePromise,exchangeDate=exchange.details.some(r=>r[3]==="CONFIRMED"&&r[5]===date)||exchange.legacy.length>0;
  if(fresh||exchangeDate){const liveUrl=req.nextUrl.clone();liveUrl.searchParams.set("refresh","1");const live=await fixedDailyGET(new NextRequest(liveUrl)),json=await live.json();const staff=await filterFallbackToSchedule(json.staff,date,email,key);return NextResponse.json({...json,staff,fastSource:"fixed-refresh-schedule",validationStatus:"LIVE_REFRESH",dataSource:"daily-fixed",warning:null,scheduleSource:"MASTER DATA M238 → Schedule weekly",fastUpdatedAt:new Date().toISOString()},{status:live.status,headers:{"cache-control":"no-store"}})}
  try{
-  const[cacheRaw,config]=await Promise.all([getSheetRanges(MASTER_ID,[`'${CACHE}'!A2:Z20000`],email,key).then(x=>x[0]||[]),getSheetRanges(SOURCE_ID,["Config!A1:AZ120"],email,key).then(x=>x[0]||[])]),cleared=cacheRaw.some(r=>up(r[25])==="CLEARED"),fast=cacheRaw.map(cacheFromValues).filter(r=>r.date===date&&r.store===STORE);
+  const [snapshotResult,config]=await Promise.all([snapshot,configPromise]);
+  if(!snapshotResult?.rows)throw snapshotResult?.error??new Error("Daily cache tidak tersedia.");
+  const [cacheRaw=[],weekly=[]]=snapshotResult.rows,cleared=cacheRaw.some(r=>up(r[25])==="CLEARED"),fast=cacheRaw.filter(r=>isoDate(r[0])===date).map(cacheFromValues).filter(r=>r.store===STORE);
   if(!fast.length&&!cleared){const fallback=await fixedDailyGET(req),json=await fallback.json(),staff=await filterFallbackToSchedule(json.staff,date,email,key);return NextResponse.json({...json,staff,fastSource:"fixed-fallback-schedule",validationStatus:"NO_CACHE",dataSource:"daily-fixed",scheduleSource:"MASTER DATA M238 → Schedule weekly",warning:"Daily Sales cache belum tersedia; menggunakan live fallback dengan roster Schedule weekly."},{status:fallback.status,headers:{"cache-control":"no-store"}})}
   const hasMismatch=fast.some(r=>r.validation==="MISMATCH");
   if(hasMismatch){console.warn("Fast processing mismatch detected",date);const fallback=await fixedDailyGET(req),json=await fallback.json(),staff=await filterFallbackToSchedule(json.staff,date,email,key,fast);return NextResponse.json({...json,staff,fastSource:"fixed-mismatch-schedule",fastWarning:"Fast processing mismatch detected",validationStatus:"MISMATCH",dataSource:"daily-fixed",scheduleSource:"MASTER DATA M238 → Schedule weekly",warning:"Cache terdeteksi MISMATCH; live fallback tetap memakai roster Schedule weekly."},{status:fallback.status,headers:{"cache-control":"no-store"}})}
-  const scheduleResult=await scheduleFor(date,email,key,fast),shareById=new Map<string,number>(),shareByName=new Map<string,number>();
+  const scheduleResult=await scheduleFor(date,email,key,fast,weekly),shareById=new Map<string,number>(),shareByName=new Map<string,number>();
   for(const r of config.slice(27,55)){if(up(r[7])!==STORE||!s(r[8])||!s(r[9])||isSupervisor(s(r[10])))continue;const sh=shareValue(r[11]);shareById.set(s(r[8]),sh);shareByName.set(up(r[9]),sh)}
   const target=dailyTargetFromConfig(config,date);
   const scheduled=scheduleResult.staff.filter(p=>!isSupervisor(p.position)).map(p=>({...p,configShare:shareById.get(p.id)??shareByName.get(up(p.name))??0})),active=scheduled.filter(p=>!unavailable(p.status)),configured=active.filter(p=>(p.configShare||0)>0),fallbackWeight=configured.length?configured.reduce((a,p)=>a+(p.configShare||0),0)/configured.length:1,weightById=new Map(active.map(p=>[p.id,(p.configShare||0)>0?(p.configShare||0):fallbackWeight])),sumWeight=[...weightById.values()].reduce((a,v)=>a+v,0),withShares=scheduled.map(p=>({...p,share:!unavailable(p.status)&&sumWeight>0?(weightById.get(p.id)||0)/sumWeight:0})),fastById=new Map(fast.map(r=>[r.id,r]));
@@ -56,13 +59,22 @@ async function baseGET(req:NextRequest){
  }catch(e){console.error("daily-fast",e);const fallback=await fixedDailyGET(req),json=await fallback.json();try{const staff=await filterFallbackToSchedule(json.staff,date,email,key);return NextResponse.json({...json,staff,fastSource:"fixed-error-schedule",validationStatus:"CACHE_ERROR",dataSource:"daily-fixed",scheduleSource:"MASTER DATA M238 → Schedule weekly",warning:"Daily Sales cache gagal dibaca; live fallback tetap memakai roster Schedule weekly."},{status:fallback.status,headers:{"cache-control":"no-store"}})}catch(scheduleError){console.error("daily-fast schedule fallback",scheduleError);return NextResponse.json({...json,staff:[],fastSource:"fixed-error-no-roster",validationStatus:"CACHE_ERROR",dataSource:"daily-fixed",warning:"Roster Schedule weekly gagal dibaca; daftar staff disembunyikan agar tidak menampilkan staff yang salah."},{status:fallback.status,headers:{"cache-control":"no-store"}})}}
 }
 export async function GET(req:NextRequest){
- const response=await baseGET(req),date=req.nextUrl.searchParams.get("date")||today();
- if(date!==today()||!response.ok)return response;
- const data=await response.json(),email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
- if(!email||!key)return NextResponse.json(data,{headers:{"cache-control":"no-store"}});
+ const current=today(),date=req.nextUrl.searchParams.get("date")||current,fresh=req.nextUrl.searchParams.get("fresh")==="1"||req.nextUrl.searchParams.get("refresh")==="1";
+ const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
+ if(!email||!key)return NextResponse.json({error:"Koneksi Google Sheets belum tersedia"},{status:503});
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return NextResponse.json({error:"Tanggal Sales tidak valid."},{status:400});
+ const exchange=readExchangeState({email,key}),config=getSheetRanges(SOURCE_ID,["Config!A1:AZ120"],email,key).then(rows=>rows[0]||[]);
+ void config.catch(()=>{});
+ const recoveryTask=date===current?Promise.all([config,loadDailyRecoveryRows(email,key,date,exchange)]).then(([cfg,rows])=>buildTargetRecovery(cfg,rows,date),()=>null):null;
+ let response:Response;
+ try{response=await baseGET(req,date,fresh,email,key,exchange,config)}
+ catch{return NextResponse.json({error:"Data Daily Sales belum berhasil diverifikasi. Coba lagi."},{status:503,headers:{"cache-control":"no-store"}})}
+ if(!recoveryTask||!response.ok)return response;
+ const data=await response.json();
  try{
-  const [[config],source]=await Promise.all([getSheetRanges(SOURCE_ID,["Config!A1:AZ120"],email,key),getCachedSalesSource(email,key)]);
-  const recovery=buildTargetRecovery(config,source.dataCopas,today());data.targetRecovery=recovery;
+  const recovery=await recoveryTask;
+  if(!recovery)throw new Error("Target recovery tidak dapat dibaca.");
+  data.targetRecovery=recovery;
   const day=recovery.days.find(p=>p.date===date);
   if(recovery.status==="READY"&&day){
    const active=(data.staff||[]).filter((p:any)=>!unavailable(s(p.status))&&!/SUPERVISOR|\bSPV\b|ONLINE/i.test(s(p.position))&&Number(p.share)>0),weights=active.map((p:any)=>Number(p.share));

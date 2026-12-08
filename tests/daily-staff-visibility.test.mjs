@@ -22,11 +22,11 @@ async function run({fresh=false,weekly=schedule}={}){
  const loaded={exports:{}},mocks={
   '@/lib/daily-target-plan':planModule.exports,
   '@/lib/target-recovery':{},
-  '@/lib/m238-sales-source-cache':{},
+  '@/lib/m238-daily-recovery-source':{loadDailyRecoveryRows:async()=>[]},
   'next/server':next,
   '@/lib/exchange-detail-store':{readExchangeState:async()=>({details:[],legacy:[]})},
-  '@/lib/google-sheets':{getSheetRanges:async(_id,ranges)=>ranges[0].includes('Schedule weekly')?[weekly]:ranges[0].includes('Config!')?[config]:[fast]},
-  '@/lib/m238-fast-sales':{cacheFromValues:r=>r},
+  '@/lib/google-sheets':{getSheetRanges:async(_id,ranges)=>ranges[0].includes('Schedule weekly')?[weekly]:ranges[0].includes('Config!')?[config]:[fast,weekly]},
+  '@/lib/m238-fast-sales':{cacheFromValues:r=>r,isoDate:v=>v??date},
   '@/app/api/daily-fixed/route':{GET:async()=>next.NextResponse.json({date,staff:fixed,total:{amount:1000}})}
  };
  new Function('require','module','exports',code)(id=>{if(!(id in mocks))throw Error(id);return mocks[id]},loaded,loaded.exports);

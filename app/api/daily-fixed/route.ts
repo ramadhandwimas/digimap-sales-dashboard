@@ -1,6 +1,8 @@
 import {NextRequest,NextResponse} from "next/server";
 import {GET as originalGET} from "@/app/api/daily/route";
 import {aggregateSales} from "@/lib/m238-sales-sanitize";
+import {loadCurrentDayRows} from "@/lib/m238-daily-recovery-source";
+import {readExchangeState} from "@/lib/exchange-detail-store";
 import {getCachedSalesSource} from "@/lib/m238-sales-source-cache";
 
 const TTL=60_000;
@@ -17,14 +19,23 @@ export async function GET(req:NextRequest){
  if(!force&&hit&&Date.now()-hit.at<TTL)return NextResponse.json(hit.data,{headers:outHeaders("HIT",started)});
 
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
- const sourcePromise=email&&key?getCachedSalesSource(email,key,force).catch(()=>null):Promise.resolve(null);
- const [original,source]=await Promise.all([originalGET(req),sourcePromise]);
+ const sourcePromise=email&&key?(async()=>{
+  // Use full-source fallback only if a coherent date slice is not available.
+  if(requestedDate){
+   const exchange=readExchangeState({email,key});void exchange.catch(()=>{});
+   const rows=await loadCurrentDayRows(email,key,requestedDate,exchange,force).catch(()=>null);
+   if(rows!==null){await exchange;return {rows,source:null}}
+  }
+  return {rows:null,source:await getCachedSalesSource(email,key,force)};
+ })().catch(()=>null):Promise.resolve(null);
+ const [original,loaded]=await Promise.all([originalGET(req),sourcePromise]);
  if(!original.ok)return original;
  const data:any=await original.json();
- if(!source)return NextResponse.json({error:"Data exchange belum dapat diverifikasi. Muat ulang dashboard."},{status:503,headers:{"cache-control":"no-store"}});
+ if(!loaded)return NextResponse.json({error:"Data exchange belum dapat diverifikasi. Muat ulang dashboard."},{status:503,headers:{"cache-control":"no-store"}});
  const date=requestedDate||data.date;
  try{
-  const rows=(source.activeDates.includes(date)?source.rawSales:source.dataCopas).filter(r=>r.date===date);
+  const source=loaded.source;
+  const rows=loaded.rows??(source?(source.activeDates.includes(date)?source.rawSales:source.dataCopas).filter(r=>r.date===date):[]);
   const byId=new Map<string,ReturnType<typeof aggregateSales>>();
   for(const id of new Set(rows.map(r=>r.id).filter(Boolean)))byId.set(id,aggregateSales(rows.filter(r=>r.id===id)));
   data.staff=(data.staff||[]).map((st:any)=>{
