@@ -1,5 +1,6 @@
 "use client";
 
+import {isCopasActivity,thirdPartyTargets} from "@/lib/m238-third-party";
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from "react";
 import dynamic from "next/dynamic";
 import {
@@ -279,7 +280,7 @@ export default function MobileDashboardApp(){
     setRefreshing(true);
     try{
       if(tab==="home")await loadOverview(true);
-      else if(tab==="sales"){if(salesMode==="champion")window.dispatchEvent(new CustomEvent("m238:lob-champion-refresh"));else await (salesMode==="daily"?loadDaily(true):loadSummary(true))}
+      else if(tab==="sales"){if(salesMode==="lob")window.dispatchEvent(new CustomEvent("m238:third-party-refresh"));if(salesMode==="champion")window.dispatchEvent(new CustomEvent("m238:lob-champion-refresh"));else await (salesMode==="daily"?loadDaily(true):loadSummary(true))}
       else if(tab==="report")await (reportMode==="weekly"?loadWeekly(true):reportMode==="feedback"?loadFeedback(true):loadCx(true));
       else if(tab==="team")await loadOverview(true);
     }finally{setRefreshing(false)}
@@ -834,13 +835,12 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
  const vas=(summary.dailyRows||[]).reduce((a,r)=>({qoalaQty:a.qoalaQty+(r.vas?.qoalaQty||0),qoalaValue:a.qoalaValue+(r.vas?.qoalaValue||0),telkomselQty:a.telkomselQty+(r.vas?.telkomselQty||0),telkomselValue:a.telkomselValue+(r.vas?.telkomselValue||0),xlQty:a.xlQty+(r.vas?.xlQty||0),xlValue:a.xlValue+(r.vas?.xlValue||0),indosatQty:a.indosatQty+(r.vas?.indosatQty||0),indosatValue:a.indosatValue+(r.vas?.indosatValue||0)}),{qoalaQty:0,qoalaValue:0,telkomselQty:0,telkomselValue:0,xlQty:0,xlValue:0,indosatQty:0,indosatValue:0});
  const vasTotal=vas.qoalaValue+vas.telkomselValue+vas.xlValue+vas.indosatValue,vasQty=vas.qoalaQty+vas.telkomselQty+vas.xlQty+vas.indosatQty;
  const lobRows=[["iPhone","iPhone",lob.iphone],["MacBook","MacBook",lob.macbook],["iPad","iPad",lob.ipad],["Apple Watch","Apple Watch",lob.appleWatch],["AirPods","AirPods",lob.airpods]] as const;
- const thirdKeys=["Hastag","Dino","IGA","IBacks","Handal","Omega","Torras"];
  const vasRows=[["Qoala","qoala",vas.qoalaValue,vas.qoalaQty],["Telkomsel","telkomsel",vas.telkomselValue,vas.telkomselQty],["XL","xl",vas.xlValue,vas.xlQty],["Indosat","indosat",vas.indosatValue,vas.indosatQty]] as const;
 
  const targetScope=periodMode==="week"?"weekly":"monthly",targetPeriod=periodMode==="week"?(selectedWeek||""):period;
  const qoalaRange=periodMode==="week"?activeRange:{from:`${period}-01`,to:new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7)),0)).toISOString().slice(0,10)};
  const focusUrl=periodMode==="week"&&activeRange?`/api/lob-target-focus?mode=range&from=${activeRange.from}&to=${activeRange.to}`:`/api/lob-target-focus?mode=month&month=${period}`;
- const thirdUrl=periodMode==="week"&&selectedWeek?`/api/product-focus-3pp?mode=week&week=${encodeURIComponent(selectedWeek)}`:`/api/product-focus-3pp?mode=month&month=${period}`;
+ const thirdUrl=periodMode==="week"&&activeRange?`/api/product-focus-3pp?mode=range&from=${activeRange.from}&to=${activeRange.to}`:periodMode==="week"&&selectedWeek?`/api/product-focus-3pp?mode=week&week=${encodeURIComponent(selectedWeek)}`:`/api/product-focus-3pp?mode=month&month=${period}`;
  const staffUrl=periodMode==="week"&&activeRange?`/api/staff-performance-month?period=${activeRange.from.slice(0,7)}&from=${activeRange.from}&to=${activeRange.to}`:`/api/staff-performance-month?period=${period}`;
  const load=useCallback(async(force=false)=>{
   setLoading(true);
@@ -866,17 +866,24 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
     setShares((vt.staff||[]).map((x:any)=>({id:String(x.id),name:String(x.name),share:Number(x.share||0)})));
    }else{
     const [third,tt,vt]=await Promise.all([
-      cachedJson<any>(thirdUrl,180000,force),
+      cachedJson<any>(force?`${thirdUrl}&refresh=1`:thirdUrl,30000,force),
       cachedJson<any>(`/api/manual-target?scope=${targetScope}&period=${encodeURIComponent(targetPeriod)}&group=product-focus-value`,180000,force),
       cachedJson<any>(`/api/manual-target?scope=${targetScope}&period=${encodeURIComponent(targetPeriod)}&group=vas-focus`,180000,force)
     ]);
     setThirdData(third);
-    setThirdTargets(Object.fromEntries(thirdKeys.map(k=>[k,Number(tt.targets?.[k]?.target??(k==="IGA"?tt.targets?.Iga?.target:0)??0)])));
+    setThirdTargets(thirdPartyTargets(tt.targets));
     setShares((vt.staff||[]).map((x:any)=>({id:String(x.id),name:String(x.name),share:Number(x.share||0)})));
    }
   }finally{setLoading(false)}
  },[tab,period,periodMode,selectedWeek,activeRange,focusUrl,thirdUrl,staffUrl,targetScope,targetPeriod]);
  useEffect(()=>{void load()},[load]);
+ useEffect(()=>{
+  if(tab!=="third")return;
+  const onActivity=(e:Event)=>{if(isCopasActivity(e))void load(true)};
+  const onRefresh=()=>void load(true);
+  window.addEventListener("m238:data-activity",onActivity);window.addEventListener("m238:third-party-refresh",onRefresh);
+  return()=>{window.removeEventListener("m238:data-activity",onActivity);window.removeEventListener("m238:third-party-refresh",onRefresh)};
+ },[tab,load]);
  useEffect(()=>{setThirdData(null);setSelectedThird(null)},[period,periodMode,selectedWeek,activeRange]);
 
  const products=(focus?.lob?.products||[]) as Array<{name:string;qty:number;value:number}>;
@@ -905,7 +912,7 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
  };
  const saveThird=async()=>{
   setSaving(true);setNotice("");
-  try{const r=await fetch("/api/manual-target",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({scope:targetScope,period:targetPeriod,group:"product-focus-value",targets:thirdTargets})}),j=await r.json();if(!r.ok)throw new Error(j.error||"Gagal menyimpan target Third Party");setNotice(j.message||"Target Third Party tersimpan.");setEditThird(false);await load(true)}
+  try{const r=await fetch("/api/manual-target",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({scope:targetScope,period:targetPeriod,group:"product-focus-value",targets:Object.fromEntries(thirdKeys.map(name=>[name,thirdTargets[name]||0]))})}),j=await r.json();if(!r.ok)throw new Error(j.error||"Gagal menyimpan target Third Party");setNotice(j.message||"Target Third Party tersimpan.");setEditThird(false);await load(true)}
   catch(e){setNotice(e instanceof Error?e.message:"Gagal menyimpan")}finally{setSaving(false)}
  };
 
@@ -922,8 +929,8 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
    return{id:sh.id,name:sh.name,share:sh.share,actual,qty,target,ar};
  }).sort((a,b)=>b.actual-a.actual):[];
  const thirdSuppliers=(thirdData?.thirdParty?.suppliers||[]) as Array<{supplier:string;qty:number;value:number;brands:Array<{code:string;name:string;qty:number;value:number;details:Array<{name:string;article:string;qty:number;value:number}>}>;staff:Array<{name:string;qty:number;value:number}>}>;
- const thirdMap=new Map(thirdSuppliers.map(x=>[x.supplier.toLowerCase(),x]));
- const thirdRows=thirdKeys.map(name=>thirdMap.get(name.toLowerCase())||{supplier:name,qty:0,value:0,brands:[],staff:[]});
+ const thirdRows=thirdSuppliers;
+ const thirdKeys=thirdRows.map(row=>row.supplier);
  const selectedThirdData=selectedThird?thirdRows.find(x=>x.supplier.toLowerCase()===selectedThird.toLowerCase()):undefined;
  const thirdShareTotal=shares.reduce((a,x)=>a+Math.max(0,x.share),0);
  const selectedThirdTarget=selectedThird?Number(thirdTargets[selectedThird]||0):0;
