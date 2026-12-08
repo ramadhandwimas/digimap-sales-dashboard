@@ -91,3 +91,15 @@ test('compact Qoala layout is shipped from the global promo stylesheet',()=>{
  assert.ok(source.includes('Total Stok Type'));
  assert.ok(source.includes('totalStock.value'));
 });
+
+test('Device lists blocking issues before nonblocking New Article notes',async()=>{
+ const originalFetch=globalThis.fetch;let view;
+ const blocked={...preview,blockingErrors:1,issues:[{severity:'WARNING',row:253,sapArticle:'TEST-NOTE',reason:'New Article'},{severity:'BLOCKING',row:802,sapArticle:'TEST-PROMO',reason:'Tanggal mulai promo melewati tanggal berakhir.',value:'Promo 29 November 2026 - 13 Januari 2026'}]};
+ globalThis.fetch=async(url,options={})=>response(options.method?{preview:blocked}:{rows:[],active:null,history:[]});
+ try{
+  await act(async()=>{view=create(React.createElement(Board));await tick()});await openUpload(view);
+  await act(async()=>{view.root.findByProps({'aria-label':'Pilih file pricelist Device'}).props.onChange({target:{files:[new File(['x'],'fixture.xlsx')]}});await tick()});
+  assert.match(text(view.toJSON()),/Baris 802 · TEST-PROMO/);
+  assert.doesNotMatch(text(view.toJSON()),/TEST-NOTE/);
+ }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch}
+});

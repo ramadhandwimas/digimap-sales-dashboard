@@ -286,7 +286,7 @@ export function parsePromoWorkbook(buffer: ArrayBuffer, fileName: string, now = 
     const period = parsePromoPeriod(remarks, now, priceListYear);
     if(period.error){
       issues.push({severity:"BLOCKING",code:"INVALID_PERIOD",row:excelRow,sapArticle:sap,productName:description,value:remarks,reason:period.error});
-    }else if(remarks&&period.type==="UNKNOWN"){
+    }else if(remarks&&period.type==="UNKNOWN"&&!/^new\s+article[.!]?$/i.test(remarks)){
       issues.push({severity:"WARNING",code:"UNKNOWN_PERIOD",row:excelRow,sapArticle:sap,productName:description,value:remarks,reason:"Periode promo belum dapat dibaca otomatis."});
     }
     const savingAmount = normalPrice > 0 && promotionPrice > 0 && promotionPrice < normalPrice ? normalPrice - promotionPrice : 0;

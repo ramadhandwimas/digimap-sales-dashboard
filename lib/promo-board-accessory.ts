@@ -38,19 +38,25 @@ function detectDate(rows:unknown[][]){
 }
 function sameIdentity(a:AccessoryPriceProduct,b:AccessoryPriceProduct){return ["brand","sapDescription","category","articleMapemall"].every(k=>clean(a[k as keyof AccessoryPriceProduct]).toUpperCase()===clean(b[k as keyof AccessoryPriceProduct]).toUpperCase())}
 
+const accessoryHeader=(row:unknown[])=>{
+  const labels=row.map(headerKey);
+  return labels.includes("BRAND")&&labels.includes("SAP ARTICLE")&&labels.includes("SAP DESCRIPTION")
+    &&labels.some(v=>v==="CATEGORY"||v==="CRO")&&labels.some(v=>v==="CURRENT SRP CASH"||v==="REPRICING CASH");
+};
+
 export function parseAccessoryPriceWorkbook(buffer:ArrayBuffer,fileName:string):AccessoryParseResult{
   const wb=XLSX.read(buffer,{type:"array",cellDates:true});
   let chosen="",grid:unknown[][]=[];
   for(const name of wb.SheetNames){
     const rows=XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name],{header:1,raw:true,defval:"",blankrows:true});
-    const at=rows.slice(0,40).findIndex(r=>{const h=r.map(headerKey);return h.includes("BRAND")&&h.includes("SAP ARTICLE")&&h.includes("SAP DESCRIPTION")&&h.includes("CATEGORY")});
+    const at=rows.slice(0,40).findIndex(accessoryHeader);
     if(at>=0){chosen=name;grid=rows;break}
   }
-  if(!chosen)throw new Error("Header Brand, SAP Article, SAP Description, dan Category tidak ditemukan.");
-  const headerIndex=grid.slice(0,40).findIndex(r=>{const h=r.map(headerKey);return h.includes("BRAND")&&h.includes("SAP ARTICLE")&&h.includes("SAP DESCRIPTION")&&h.includes("CATEGORY")});
+  if(!chosen)throw new Error("Header Brand, SAP Article, SAP Description, Category/CRO, dan harga tidak ditemukan.");
+  const headerIndex=grid.slice(0,40).findIndex(accessoryHeader);
   const headers=grid[headerIndex].map(headerKey);
   const find=(...names:string[])=>headers.findIndex(h=>names.some(n=>h===headerKey(n)));
-  const c={brand:find("Brand"),sap:find("SAP Article"),map:find("Article Mapemall"),desc:find("SAP Description"),cat:find("Category"),ref:find("Reference SRP"),current:find("Current SRP Cash"),repricing:find("Repricing Cash"),br:find("BR / Zoutn","BR/Zoutn","BR / ZOUT","BR/ZOUT"),remarks:find("Remarks")};
+  const c={brand:find("Brand"),sap:find("SAP Article"),map:find("Article Mapemall"),desc:find("SAP Description"),cat:find("Category")>=0?find("Category"):find("CRO"),ref:find("Reference SRP"),current:find("Current SRP Cash"),repricing:find("Repricing Cash"),br:find("BR / Zoutn","BR/Zoutn","BR / ZOUT","BR/ZOUT"),remarks:find("Remarks")};
   const barcodeColumns=headers.flatMap((h,i)=>/^(?:BAR ?CODE(?: \d+)?|UPC(?: A)?|EAN(?: (?:8|13))?|GTIN(?: (?:8|12|13|14))?)$/.test(h)?[i]:[]);
   const issues:AccessoryIssue[]=[],warnings:string[]=[];const bySap=new Map<string,{product:AccessoryPriceProduct;row:number}>();let totalRows=0;
   for(let i=headerIndex+1;i<grid.length;i++){
@@ -64,9 +70,12 @@ export function parseAccessoryPriceWorkbook(buffer:ArrayBuffer,fileName:string):
     const prev=bySap.get(sap);
     if(prev){
       if(!sameIdentity(prev.product,p)){issues.push({severity:"BLOCKING",code:"DUPLICATE_IDENTITY_CONFLICT",row:i+1,sapArticle:sap,reason:`SAP Article sama tetapi identitas produk berbeda dengan baris ${prev.row}.`});continue}
-      // The accessory source may repeat a SKU when a later line refreshes its price.
-      // Keep the last row and surface a warning so preview remains usable and deterministic.
-      warnings.push(`SAP ${sap} berulang; baris ${i+1} dipakai sebagai data terbaru.`);
+      if(prev.product.activePrice!==p.activePrice){
+        issues.push({severity:"BLOCKING",code:"DUPLICATE_PRICE_CONFLICT",row:i+1,sapArticle:sap,reason:`Dua harga aktif berbeda: baris ${prev.row} Rp${prev.product.activePrice.toLocaleString("id-ID")} dan baris ${i+1} Rp${p.activePrice.toLocaleString("id-ID")}. Konfirmasi harga di file sumber.`});
+        continue;
+      }
+      p.barcodes=[...new Set([...(prev.product.barcodes??[]),...(p.barcodes??[])])];
+      warnings.push(`SAP ${sap} berulang dengan harga aktif yang sama.`);
     }
     bySap.set(sap,{product:p,row:i+1});
   }
