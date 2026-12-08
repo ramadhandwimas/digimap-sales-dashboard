@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {FileDown,Share2,Target,X} from "lucide-react";
 import {monthWeeks,TARGET_LABELS,targetProgressMetric,type TargetMode,type TargetProgress,type TargetProgressRow} from "@/lib/m238-target-progress";
 import {TEAM_TARGET_KEYS,type TeamTargetKind} from "@/lib/m238-team-monthly-targets";
@@ -10,46 +10,77 @@ import {shareWasCancelled} from "@/lib/m238-share-cancelled";
 const now=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta"}).format(new Date());
 const monthName=(period:string)=>new Date(period+"-01T00:00:00Z").toLocaleDateString("id-ID",{month:"long",year:"numeric",timeZone:"UTC"});
 type Photo={file:File;url:string;key:string};
+type TargetView="combined"|"category";
+const photoDialogFallback="m238m-target-photo-fallback";
+function PhotoPreview({photo,label,close,share,download,error}:{photo:Photo;label:string;close:()=>void;share:()=>void;download:()=>void;error:string}){
+ const ref=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{
+  const dialog=ref.current;if(!dialog)return;
+  const root=document.documentElement,old=root.style.overflow;root.style.overflow="hidden";
+  if(typeof dialog.showModal==="function"){if(!dialog.open)dialog.showModal()}
+  else{dialog.setAttribute("open","");dialog.classList.add(photoDialogFallback)}
+  return()=>{root.style.overflow=old;if(dialog.open&&typeof dialog.close==="function")dialog.close()};
+ },[]);
+ return <dialog ref={ref} className="m238m-target-photo-dialog" aria-label="Preview foto" onCancel={e=>{e.preventDefault();close()}}>
+  <header><div><strong>Preview foto</strong><small>{label}</small></div><button className="m238m-mini-action" aria-label="Tutup preview foto" type="button" onClick={close}><X size={18}/></button></header>
+  <div className="m238m-target-photo-body"><img src={photo.url} alt={`Foto target ${label}`}/></div>
+  <footer><div className="m238m-form-actions"><button className="m238m-primary" onClick={share}><Share2 size={15}/>Bagikan ke WA</button><button className="m238m-cancel" onClick={download}><FileDown size={15}/>Unduh PNG</button></div>{error?<p role="status" className="m238m-notice">{error}</p>:null}</footer>
+ </dialog>;
+}
 export default function WeeklyTargetReport({period,anchor,anchorLabel,selected}:{period:string;anchor?:string;anchorLabel?:string;selected?:string}){
  const [expanded,setExpanded]=useState(false),[mode,setMode]=useState<TargetMode>("weekly"),[week,setWeek]=useState(""),[category,setCategory]=useState<TeamTargetKind>("amount");
- const [result,setResult]=useState<{key:string;data:TargetProgress}|null>(null),[loadError,setLoadError]=useState<{key:string;text:string}|null>(null),[retry,setRetry]=useState(0);
+ const [view,setView]=useState<TargetView>("combined");
+ const [results,setResults]=useState<Record<string,{key:string;data:TargetProgress}>>({}),[loadError,setLoadError]=useState<{key:string;text:string}|null>(null),[retry,setRetry]=useState(0);
+ const photoEpoch=useRef(0), objectURL=useRef<string|null>(null);
  const [photo,setPhoto]=useState<Photo|null>(null),[photoBusy,setPhotoBusy]=useState(false),[photoError,setPhotoError]=useState("");
  const {windows}=monthWeeks(period),today=now();
  const active=windows.find(w=>w.start===week)||windows.find(w=>w.start===selected)||windows.find(w=>w.from<=today&&w.to>=today)||windows.find(w=>w.start===anchor)||windows.at(-1)!;
  const weekLabel=active.start===anchor&&anchorLabel?anchorLabel:"Apple Week";
  const title=mode==="monthly"?monthName(period):`${weekLabel} · ${monthName(period)}`;
  const url=`/api/report-target-progress?period=${period}&mode=${mode}${mode==="weekly"?`&week=${active.start}`:""}`;
- const requestKey=`${url}:${retry}`,photoKey=`${requestKey}:${category}`,shownPhoto=photo?.key===photoKey?photo:null;
- const data=result?.key===requestKey?result.data:null,error=loadError?.key===requestKey?loadError.text:null;
+ const imageMode=view==="combined"?"combined":category;
+ const requestKey=`${url}:${retry}`,photoKey=`${requestKey}:${imageMode}`,shownPhoto=photo?.key===photoKey?photo:null;
+ const item=results[url],data=item?.data??null,updating=item?.key!==requestKey,error=loadError?.key===requestKey?loadError.text:null;
+ const photoLabel=`${view==="combined"?"Gabungan":TARGET_LABELS[category]} · ${title}`;
  useEffect(()=>{
   if(!expanded)return;
+  setLoadError(null);
   let disposed=false;const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),22000);
-  fetch(url,{cache:"no-store",signal:controller.signal}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error||"Target belum dapat dimuat.");if(!disposed)setResult({key:requestKey,data:j})})
+  fetch(url,{cache:"no-store",signal:controller.signal}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error||"Target belum dapat dimuat.");if(!disposed)setResults(previous=>({...previous,[url]:{key:requestKey,data:j}}))})
     .catch(e=>{if(!disposed)setLoadError({key:requestKey,text:e.name==="AbortError"?"Waktu muat habis. Coba lagi.":e.message||"Target belum dapat dimuat."})})
     .finally(()=>clearTimeout(timer));
   return()=>{disposed=true;clearTimeout(timer);controller.abort()};
  },[expanded,requestKey,url]);
- useEffect(()=>{return()=>{if(photo)URL.revokeObjectURL(photo.url)}},[photo]);
- const resetPhoto=()=>{setPhoto(null);setPhotoError("")};
+ useEffect(()=>()=>{photoEpoch.current++;if(objectURL.current)URL.revokeObjectURL(objectURL.current)},[]);
+ const resetPhoto=()=>{photoEpoch.current++;if(objectURL.current){URL.revokeObjectURL(objectURL.current);objectURL.current=null}setPhoto(null);setPhotoError("");setPhotoBusy(false)};
  const download=()=>{if(!shownPhoto)return;const link=document.createElement("a");link.href=shownPhoto.url;link.download=shownPhoto.file.name;link.click()};
  const prepare=async()=>{
-  if(!data||photoBusy)return;
+  if(!data||photoBusy||updating)return;
+  const task=++photoEpoch.current;
   setPhotoBusy(true);setPhotoError("");
   try{
-   const blob=await targetProgressPicture(data,category,title);
-   const file=new File([blob],`M238-target-${data.mode}-${data.from}-${category}.png`,{type:"image/png"});
-   setPhoto({file,url:URL.createObjectURL(blob),key:photoKey});
-  }catch{setPhotoError("Foto belum berhasil dibuat. Coba lagi.")}finally{setPhotoBusy(false)}
+   const blob=await targetProgressPicture(data,imageMode,title);
+   if(task!==photoEpoch.current)return;
+   const file=new File([blob],`M238-target-${data.mode}-${data.from}-${imageMode==="combined"?"gabungan":imageMode}.png`,{type:"image/png"});
+   if(objectURL.current)URL.revokeObjectURL(objectURL.current);
+   objectURL.current=URL.createObjectURL(blob);
+   setPhoto({file,url:objectURL.current,key:photoKey});
+  }catch{if(task===photoEpoch.current)setPhotoError("Foto belum berhasil dibuat. Coba lagi.")}finally{if(task===photoEpoch.current)setPhotoBusy(false)}
  };
  const share=async()=>{
   if(!shownPhoto)return;
   try{
    const files=[shownPhoto.file];
-   if(navigator.share&&(!navigator.canShare||navigator.canShare({files})))await navigator.share({files,title:`Target M238 · ${TARGET_LABELS[category]}`});
+   if(navigator.share&&(!navigator.canShare||navigator.canShare({files})))await navigator.share({files,title:`Target M238 · ${photoLabel}`});
    else{download();setPhotoError("Foto diunduh. Buka WhatsApp dan lampirkan fotonya.")}
   }catch(e){if(!shareWasCancelled(e))setPhotoError("Foto belum bisa dibagikan. Pakai Unduh PNG.")}
  };
+ const renderCombined=(r:TargetProgressRow)=><div className="m238m-target-combined-grid">
+  {TEAM_TARGET_KEYS.map(k=>{const v=targetProgressMetric(r,k);return <div className="m238m-target-combined-tile" key={k}><strong>{TARGET_LABELS[k]}</strong>
+   <dl><div><dt>Target</dt><dd>{targetMoney(v.target)}</dd></div><div><dt>Aktual</dt><dd>{targetMoney(v.actual)}</dd></div><div><dt>Ach</dt><dd>{targetPercent(v.ach)}</dd></div><div><dt>Sisa</dt><dd className={v.gap===null?"":v.gap>0?"behind":"met"}>{targetMoney(v.gap)}</dd></div></dl>
+  </div>})}
+ </div>;
  const renderRow=(r:TargetProgressRow,store=false)=>{
   const v=targetProgressMetric(r,category);
   return <div className={`m238m-target-progress-row ${store?"store":""}`}><div><strong>{r.name}</strong><b className={v.gap===null?"":v.gap>0?"behind":"met"}>{v.gap===null?"Belum tersedia":v.gap>0?`Kurang ${targetMoney(v.gap)}`:"Target tercapai"}</b></div><dl><div><dt>Target</dt><dd>{targetMoney(v.target)}</dd></div><div><dt>Aktual</dt><dd>{targetMoney(v.actual)}</dd></div><div><dt>Ach</dt><dd>{targetPercent(v.ach)}</dd></div></dl></div>
@@ -59,20 +90,28 @@ export default function WeeklyTargetReport({period,anchor,anchorLabel,selected}:
    <Target size={23}/><span><strong>Target &amp; Gap</strong><small>Mingguan dan bulanan · toko &amp; per staff</small></span><span>{expanded?"Tutup":"Buka"}</span>
   </button>
   {expanded?<div className="m238m-stack">
-   <div className="m238m-segment">{(["weekly","monthly"] as const).map(m=><button key={m} className={mode===m?"active":""} aria-pressed={mode===m} onClick={()=>{setMode(m);resetPhoto()}}>{m==="weekly"?"Mingguan":"Bulanan"}</button>)}</div>
+   <div className="m238m-segment">{(["weekly","monthly"] as const).map(m=><button key={m} className={mode===m?"active":""} aria-pressed={mode===m} onClick={()=>{if(mode!==m){resetPhoto();setMode(m)}}}>{m==="weekly"?"Mingguan":"Bulanan"}</button>)}</div>
    {mode==="weekly"?<label className="m238m-target-progress-period">Week dalam {monthName(period)}<select aria-label="Week target" value={active.start} onChange={e=>{setWeek(e.target.value);resetPhoto()}}>{windows.map(w=><option key={w.start} value={w.start}>{w.start===anchor&&anchorLabel?`${anchorLabel} · `:""}{targetDate(w.from)} s.d. {targetDate(w.to)}</option>)}</select></label>:null}
-   <div className="m238m-segment m238m-target-progress-categories">{TEAM_TARGET_KEYS.map(k=><button key={k} className={category===k?"active":""} aria-pressed={category===k} onClick={()=>{setCategory(k);resetPhoto()}}>{TARGET_LABELS[k]}</button>)}</div>
+   <div className="m238m-segment m238m-target-progress-view" aria-label="Model tampilan">
+    <button className={view==="combined"?"active":""} aria-pressed={view==="combined"} onClick={()=>{if(view!=="combined"){resetPhoto();setView("combined")}}}>Gabungan</button>
+    <button className={view==="category"?"active":""} aria-pressed={view==="category"} onClick={()=>{if(view!=="category"){resetPhoto();setView("category")}}}>Per kategori</button>
+   </div>
+   {view==="category"?<div className="m238m-segment m238m-target-progress-categories">{TEAM_TARGET_KEYS.map(k=><button key={k} className={category===k?"active":""} aria-pressed={category===k} onClick={()=>{if(category!==k){resetPhoto();setCategory(k)}}}>{TARGET_LABELS[k]}</button>)}</div>:null}
    {error?<><p role="alert" className="m238m-notice">{error}</p><button className="m238m-target-actual-toggle" onClick={()=>setRetry(v=>v+1)}>Coba lagi</button></>:null}
    {!data&&!error?<p className="m238m-notice" role="status">Memuat target dan aktual…</p>:null}
    {data?<><p className="m238m-target-progress-info">{targetDate(data.from)} s.d. {targetDate(data.to)}<br/>{data.asOf?`Aktual s.d. ${targetDate(data.asOf)}${data.live?" · termasuk data live (belum cutoff)":""}`:"Aktual belum tersedia"}</p>
     {data.missingDates.length?<p className="m238m-target-progress-warning">Belum ada data tercatat untuk {data.missingDates.length} hari. Aktual dan sisa target masih sementara.</p>:null}
     {Math.abs(data.shareTotal-1)>1e-7?<p className="m238m-target-progress-warning">Total bobot staff belum 100%. Target staff tetap sesuai Config.</p>:null}
-    {renderRow(data.store,true)}
-    <button className="m238m-primary" disabled={photoBusy||!data.asOf||data.store.target[category]===null} onClick={()=>void prepare()}><Share2 size={17}/>{photoBusy?"Menyiapkan foto…":"Siapkan foto WhatsApp"}</button>
-    {shownPhoto?<div className="m238m-target-progress-preview"><div className="m238m-section-head"><h2>Preview foto</h2><button className="m238m-mini-action" aria-label="Tutup preview foto" onClick={resetPhoto}><X size={16}/></button></div><img src={shownPhoto.url} alt={`Foto target ${TARGET_LABELS[category]}, ${title}`}/><div className="m238m-form-actions"><button className="m238m-primary" onClick={()=>void share()}><Share2 size={15}/>Bagikan ke WA</button><button className="m238m-cancel" onClick={download}><FileDown size={15}/>Unduh PNG</button></div></div>:null}
-    {photoError?<p role="status" className="m238m-notice">{photoError}</p>:null}
+    {updating&&!error?<p role="status" className="m238m-target-progress-info">Memperbarui aktual…</p>:null}
+    {view==="combined"?renderCombined(data.store):renderRow(data.store,true)}
+    <button className="m238m-primary" disabled={photoBusy||updating||!data.asOf||(view==="combined"?TEAM_TARGET_KEYS.every(k=>data.store.target[k]===null):data.store.target[category]===null)} onClick={()=>void prepare()}><Share2 size={17}/>{photoBusy?"Menyiapkan foto…":"Siapkan foto WhatsApp"}</button>
+    {shownPhoto?<PhotoPreview photo={shownPhoto} label={photoLabel} close={resetPhoto} share={()=>void share()} download={download} error={photoError}/>:null}
+    {photoError&&!shownPhoto?<p role="status" className="m238m-notice">{photoError}</p>:null}
     <div className="m238m-section-head"><h2>Per staff</h2><button className="m238m-mini-action" onClick={()=>{resetPhoto();setRetry(v=>v+1)}}>Update aktual</button></div>
-    {data.staff.map((r,i)=><div key={i}>{renderRow(r)}</div>)}
+    {data.staff.map((r,i)=>view==="combined"?<details key={i} className="m238m-target-combined-person">
+     <summary><strong>{r.name}</strong><span>Sisa total: {targetMoney(targetProgressMetric(r,"amount").gap)}</span></summary>
+     {renderCombined(r)}
+    </details>:<div key={i}>{renderRow(r)}</div>)}
    </>:null}
   </div>:null}
  </section>
