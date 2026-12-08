@@ -64,9 +64,12 @@ export function parseAccessoryPriceWorkbook(buffer:ArrayBuffer,fileName:string):
     const prev=bySap.get(sap);
     if(prev){
       if(!sameIdentity(prev.product,p)){issues.push({severity:"BLOCKING",code:"DUPLICATE_IDENTITY_CONFLICT",row:i+1,sapArticle:sap,reason:`SAP Article sama tetapi identitas produk berbeda dengan baris ${prev.row}.`});continue}
-      // The accessory source may repeat a SKU when a later line refreshes its price.
-      // Keep the last row and surface a warning so preview remains usable and deterministic.
-      warnings.push(`SAP ${sap} berulang; baris ${i+1} dipakai sebagai data terbaru.`);
+      if(prev.product.activePrice!==p.activePrice){
+        issues.push({severity:"BLOCKING",code:"DUPLICATE_PRICE_CONFLICT",row:i+1,sapArticle:sap,reason:`Dua harga aktif berbeda: baris ${prev.row} Rp${prev.product.activePrice.toLocaleString("id-ID")} dan baris ${i+1} Rp${p.activePrice.toLocaleString("id-ID")}. Konfirmasi harga di file sumber.`});
+        continue;
+      }
+      p.barcodes=[...new Set([...(prev.product.barcodes??[]),...(p.barcodes??[])])];
+      warnings.push(`SAP ${sap} berulang dengan harga aktif yang sama.`);
     }
     bySap.set(sap,{product:p,row:i+1});
   }
