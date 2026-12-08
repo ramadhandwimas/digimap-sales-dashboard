@@ -24,10 +24,10 @@ function loadRoute(sheets){
 const request=(body,origin=null)=>({cookies:{get:()=>({value:"ok"})},headers:{get:()=>origin},nextUrl:{origin:"https://preview.example"},json:async()=>body});
 
 test("preview barcode map reads the latest UPC mapping",async()=>{
- let ensured="";
- const route=loadRoute({ensureSheet:async(_id,tab)=>{ensured=tab},getSheetRangesFresh:async()=>[[["840171753325","KTSKS057336"],["840171753325","KTSKS057337"]]],appendSheetValues:async()=>{}});
+ let readRange="",writes=0;
+ const route=loadRoute({ensureSheet:async()=>{writes++},getSheetRangesFresh:async(_id,ranges)=>{readRange=ranges[0];return [[["840171753325","KTSKS057336"],["840171753325","KTSKS057337"]]]},appendSheetValues:async()=>{}});
  const result=await route.GET(request(null));
- assert.equal(ensured,"ACC Barcode Map Preview");
+ assert.equal(readRange,"'ACC Barcode Map Preview'!A2:B");assert.equal(writes,0);
  assert.equal(result.body.map["840171753325"],"KTSKS057337");
  assert.equal(result.body.isolated,true);
 });
@@ -44,4 +44,10 @@ test("non-numeric labels cannot be stored as UPC mappings",async()=>{
  const route=loadRoute({ensureSheet:async()=>{},getSheetRangesFresh:async()=>[[]],appendSheetValues:async()=>{throw Error("must not write")}});
  const result=await route.POST(request({barcode:"JBLXTREME4BLKAS",sapArticle:"JBL50036398282"}));
  assert.equal(result.status,400);
+});
+
+test("main Cloudflare worker uses the production mapping and refuses to overwrite an existing match",async()=>{
+ const route=loadRoute({ensureSheet:async()=>{throw Error("must not write")},getSheetRangesFresh:async(_id,[range])=>{assert.equal(range,"'ACC Barcode Map'!A2:B");return [[["0050036398282","JBL50036398282"]]]},appendSheetValues:async()=>{throw Error("must not write")}});
+ const req=request({barcode:"050036398282",sapArticle:"JBL-OTHER"});req.nextUrl.hostname="m238-digimap-pim2-dashboard.ramadhandwimas13.workers.dev";
+ const result=await route.POST(req);assert.equal(result.status,409);
 });

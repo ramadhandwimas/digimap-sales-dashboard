@@ -2,7 +2,7 @@ import * as XLSX from "xlsx";
 
 export type AccessoryPriceProduct={
   supplier:string;brand:string;sapArticle:string;articleMapemall:string;sapDescription:string;category:string;
-  referenceSrp:number;currentSrpCash:number;repricingCash:number;activePrice:number;brZout:string;remarks:string;
+  referenceSrp:number;currentSrpCash:number;repricingCash:number;activePrice:number;brZout:string;remarks:string;barcodes?:string[];
 };
 export type AccessoryIssue={severity:"WARNING"|"BLOCKING";code:string;row:number;sapArticle:string;reason:string};
 export type AccessoryParseResult={
@@ -13,6 +13,8 @@ export type SupplierRef={vendorCode:string;supplier:string;brandCode:string;bran
 export type AccessoryChangeType="NEW_SKU"|"REMOVED_SKU"|"PRICE_DOWN"|"PRICE_UP"|"REMARKS_CHANGED"|"BR_ZOUT_CHANGED";
 export type AccessoryChange={type:AccessoryChangeType;sapArticle:string;description:string;beforePrice:number;afterPrice:number;beforeText?:string;afterText?:string};
 export type AccessoryComparison={counts:Record<AccessoryChangeType,number>;changes:AccessoryChange[]};
+
+import {readAccessoryBarcodes} from "./promo-board-accessory-row";
 
 const clean=(v:unknown)=>String(v??"").replace(/\u00a0/g," ").replace(/[\u200b-\u200d\u2060\ufeff]/g,"").replace(/\s+/g," ").trim();
 export const accessoryArticleKey=(v:unknown)=>clean(v).replace(/\s/g,"").toUpperCase();
@@ -49,6 +51,7 @@ export function parseAccessoryPriceWorkbook(buffer:ArrayBuffer,fileName:string):
   const headers=grid[headerIndex].map(headerKey);
   const find=(...names:string[])=>headers.findIndex(h=>names.some(n=>h===headerKey(n)));
   const c={brand:find("Brand"),sap:find("SAP Article"),map:find("Article Mapemall"),desc:find("SAP Description"),cat:find("Category"),ref:find("Reference SRP"),current:find("Current SRP Cash"),repricing:find("Repricing Cash"),br:find("BR / Zoutn","BR/Zoutn","BR / ZOUT","BR/ZOUT"),remarks:find("Remarks")};
+  const barcodeColumns=headers.flatMap((h,i)=>/^(?:BAR ?CODE(?: \d+)?|UPC(?: A)?|EAN(?: (?:8|13))?|GTIN(?: (?:8|12|13|14))?)$/.test(h)?[i]:[]);
   const issues:AccessoryIssue[]=[],warnings:string[]=[];const bySap=new Map<string,{product:AccessoryPriceProduct;row:number}>();let totalRows=0;
   for(let i=headerIndex+1;i<grid.length;i++){
     const r=grid[i];const brand=clean(r[c.brand]),sap=accessoryArticleKey(r[c.sap]),desc=clean(r[c.desc]),cat=clean(r[c.cat]);
@@ -56,6 +59,7 @@ export function parseAccessoryPriceWorkbook(buffer:ArrayBuffer,fileName:string):
     if(!sap||!brand||!desc||!cat){issues.push({severity:"WARNING",code:"MISSING_REQUIRED",row:i+1,sapArticle:sap,reason:"Brand, SAP Article, SAP Description, atau Category kosong."});continue}
     const referenceSrp=c.ref>=0?price(r[c.ref]):0,currentSrpCash=c.current>=0?price(r[c.current]):0,repricingCash=c.repricing>=0?price(r[c.repricing]):0;
     const p:AccessoryPriceProduct={supplier:"",brand,sapArticle:sap,articleMapemall:c.map>=0?clean(r[c.map]):"",sapDescription:desc,category:cat,referenceSrp,currentSrpCash,repricingCash,activePrice:repricingCash>0?repricingCash:currentSrpCash,brZout:c.br>=0?clean(r[c.br]):"",remarks:c.remarks>=0?clean(r[c.remarks]):""};
+    const barcodes=[...new Set(barcodeColumns.flatMap(col=>readAccessoryBarcodes(r[col])))];if(barcodes.length)p.barcodes=barcodes;
     if(!p.activePrice)issues.push({severity:"WARNING",code:"MISSING_PRICE",row:i+1,sapArticle:sap,reason:"Harga aktif tidak terbaca."});
     const prev=bySap.get(sap);
     if(prev){
@@ -96,6 +100,6 @@ export function compareAccessoryPriceLists(before:AccessoryParseResult|null|unde
   return{counts,changes};
 }
 export function sameAccessoryPriceList(a:AccessoryParseResult|null|undefined,b:AccessoryParseResult|null|undefined){
-  if(!a||!b||a.products.length!==b.products.length)return false;const normalize=(p:AccessoryPriceProduct)=>JSON.stringify([accessoryArticleKey(p.sapArticle),p.supplier,p.brand,p.articleMapemall,p.sapDescription,p.category,p.referenceSrp,p.currentSrpCash,p.repricingCash,p.activePrice,p.brZout,p.remarks]);
+  if(!a||!b||a.products.length!==b.products.length)return false;const normalize=(p:AccessoryPriceProduct)=>JSON.stringify([accessoryArticleKey(p.sapArticle),p.supplier,p.brand,p.articleMapemall,p.sapDescription,p.category,p.referenceSrp,p.currentSrpCash,p.repricingCash,p.activePrice,p.brZout,p.remarks,[...(p.barcodes??[])].sort()]);
   return a.products.map(normalize).sort().join("\n")===b.products.map(normalize).sort().join("\n");
 }

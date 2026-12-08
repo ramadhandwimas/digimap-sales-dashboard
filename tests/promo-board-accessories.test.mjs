@@ -4,7 +4,7 @@ import fs from "node:fs";
 import {createRequire} from "node:module";
 import ts from "typescript";
 const require=createRequire(import.meta.url);
-function load(file){const source=fs.readFileSync(new URL(`../${file}`,import.meta.url),"utf8");const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;const mod={exports:{}};new Function("require","module","exports",code)(require,mod,mod.exports);return mod.exports}
+function load(file){const source=fs.readFileSync(new URL(`../${file}`,import.meta.url),"utf8");const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;const mod={exports:{}};new Function("require","module","exports",code)(name=>name==="./promo-board-accessory-row"?load("lib/promo-board-accessory-row.ts"):require(name),mod,mod.exports);return mod.exports}
 const acc=load("lib/promo-board-accessory.ts");
 const XLSX=require("xlsx");
 function workbook(rows){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),"Sheet1");const out=XLSX.write(wb,{type:"buffer",bookType:"xlsx"});return out.buffer.slice(out.byteOffset,out.byteOffset+out.byteLength)}
@@ -31,4 +31,10 @@ test("canonical accessory brand-code examples remain distinct",()=>{
   assert.equal(mapped[1].brand,"MONOCOZZI");
   assert.equal(mapped[1].supplier,"SUPPLIER B");
   assert.notEqual(mapped[0].supplier,mapped[1].supplier);
+});
+
+test("reads real UPC/EAN columns without changing an article or substituting reference price",()=>{
+ const parsed=acc.parseAccessoryPriceWorkbook(workbook([[...header,"UPC-A","EAN 13"],["JBL","JBL50036398282","","Xtreme 4 Black","Speaker",5500000,0,0,"","",50036398282,"1200130008214"]]),"fixture.xlsx");
+ assert.deepEqual(parsed.products[0].barcodes,["050036398282","1200130008214"]);
+ assert.equal(parsed.products[0].activePrice,0);
 });

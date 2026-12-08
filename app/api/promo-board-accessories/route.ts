@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {compareAccessoryPriceLists,parseAccessoryPriceWorkbook,sameAccessoryPriceList} from "@/lib/promo-board-accessory";
-import {readAccessorySnapshots,saveAccessorySnapshot} from "@/lib/promo-board-accessory-store";
+import {readAccessoryMetadata,readAccessorySnapshots,saveAccessorySnapshot,streamAccessorySnapshot} from "@/lib/promo-board-accessory-store";
 import {MASTER_ID} from "@/lib/accessory-pricelist-store";
 import {validateAccessoryProducts} from "@/lib/accessory-master-validation";
 import {firstPartyAccessoryLob} from "@/lib/promo-board-catalog";
@@ -14,7 +14,17 @@ async function validated<T extends {products:import("@/lib/promo-board-accessory
 
 export async function GET(request:NextRequest){
  if(!authorized(request))return json({error:"Sesi login berakhir. Silakan login kembali."},401);const credentials=auth();if(!credentials)return json({error:"Koneksi Google Sheets belum dikonfigurasi."},503);
- try{const compact=request.nextUrl?.searchParams?.get("view")==="first-party",snapshots=await readAccessorySnapshots(credentials,compact?1:6),active=snapshots[0]??null,previous=snapshots[1]??null;if(compact)return json({ok:true,active:active?{id:active.id,priceListDate:active.priceListDate,products:active.products.filter(p=>firstPartyAccessoryLob(p))}:null});const history=snapshots.slice(1).map(s=>({id:s.id,uploadedAt:s.uploadedAt,fileName:s.fileName,priceListDate:s.priceListDate,totalRows:s.totalRows,totalSku:s.totalSku,totalBrand:s.totalBrand,totalCategory:s.totalCategory,warnings:s.warnings}));return json({ok:true,active,history,comparison:compareAccessoryPriceLists(previous,active),audit:null,previewOnly:process.env.VERCEL_ENV!=="production"})}catch(e){console.error("Accessory Promo Board read failed",e);return json({error:e instanceof Error?e.message:"Pricelist ACC gagal dibaca."},500)}
+ try{
+ const params=request.nextUrl.searchParams,view=params.get("view");
+ if(view==="manifest"){const [active,...history]=await readAccessoryMetadata(credentials);return json({ok:true,active:active??null,history});}
+ if(view==="rows"){
+  const selector=params.get("which"),id=params.get("id")??"";
+  if((selector!=="active"&&selector!=="previous")||!/^acc_\d{13}_[a-f0-9]{8}$/.test(id))return json({error:"Snapshot pricelist tidak valid."},400);
+  const rows=await streamAccessorySnapshot(credentials,selector,id);
+  if(!rows?.body)return json({error:"Pricelist sudah berganti. Muat ulang."},409);
+  return new Response(rows.body,{headers:{"cache-control":"private, no-store","content-type":"application/json","x-content-type-options":"nosniff"}});
+ }
+ const compact=request.nextUrl?.searchParams?.get("view")==="first-party",snapshots=await readAccessorySnapshots(credentials,compact?1:6),active=snapshots[0]??null,previous=snapshots[1]??null;if(compact)return json({ok:true,active:active?{id:active.id,priceListDate:active.priceListDate,products:active.products.filter(p=>firstPartyAccessoryLob(p))}:null});const history=snapshots.slice(1).map(s=>({id:s.id,uploadedAt:s.uploadedAt,fileName:s.fileName,priceListDate:s.priceListDate,totalRows:s.totalRows,totalSku:s.totalSku,totalBrand:s.totalBrand,totalCategory:s.totalCategory,warnings:s.warnings}));return json({ok:true,active,history,comparison:compareAccessoryPriceLists(previous,active),audit:null,previewOnly:process.env.VERCEL_ENV!=="production"})}catch(e){console.error("Accessory Promo Board read failed",e);return json({error:e instanceof Error?e.message:"Pricelist ACC gagal dibaca."},500)}
 }
 export async function POST(request:NextRequest){
  if(!authorized(request))return json({error:"Sesi login berakhir. Silakan login kembali."},401);const origin=request.headers.get("origin");if(origin&&origin!==request.nextUrl.origin)return json({error:"Asal permintaan tidak valid."},403);if(Number(request.headers.get("content-length"))>MAX_BYTES+65536)return json({error:"Ukuran file maksimal 8 MB."},413);

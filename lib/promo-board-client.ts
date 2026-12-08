@@ -9,6 +9,6 @@ export async function promoJson<T>(url:string):Promise<T>{
  const hit=peekPromo<T>(url);if(hit!==undefined)return hit;
  const pending=inflight.get(url);if(pending)return pending as Promise<T>;
  const current=generation;
- const request=fetch(url,{cache:"no-store"}).then(async r=>{const data=await r.json();if(!r.ok||data?.error)throw new Error(data?.error||"Data pricelist gagal dimuat.");if(generation===current)cache.set(url,{at:Date.now(),data});return data}).finally(()=>{if(inflight.get(url)===request)inflight.delete(url)});
+ const request=fetch(url,{cache:"no-store"}).then(async r=>{const data=await r.json().catch(()=>{throw new Error(r.status===401?"Sesi login berakhir. Silakan login kembali.":"Server pricelist belum berhasil merespons.");});if(!r.ok||data?.error)throw new Error(data?.error||"Data pricelist gagal dimuat.");if(generation===current)cache.set(url,{at:Date.now(),data});return data}).finally(()=>{if(inflight.get(url)===request)inflight.delete(url)});
  inflight.set(url,request);return request as Promise<T>;
 }
