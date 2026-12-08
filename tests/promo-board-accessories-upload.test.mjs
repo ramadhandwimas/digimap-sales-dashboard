@@ -11,27 +11,37 @@ const load=(path,mocks={})=>{
 };
 const base={fileName:"acc.xlsx",totalSku:1,products:[],warnings:[],blockingErrors:0,issues:[]};
 test("ACC update never activates a preview site or a staff session; allows SPV on canonical production",async()=>{
- let blocker=false,saves=0,reads=0;
+ let blocker=false,saves=0,reads=0,saved;
+ const valid={sapArticle:"VALID",brand:"BRAND",category:"CAT",activePrice:123};
+ const old={sapArticle:"CONFLICT",brand:"BRAND",category:"CAT",activePrice:100};
+ const active={id:"active-123",products:[old]};
+ const part=load("lib/promo-partial-upload.ts");
  const route=load("app/api/promo-board-accessories/route.ts",{
   "next/server":{NextResponse:{json:(body,{status})=>({body,status})}},
   "@/lib/auth-session":{SESSION_COOKIE:"fixture",verifySessionToken:v=>v?{isSpv:v==="spv"}:null},
-  "@/lib/promo-board-accessory":{parseAccessoryPriceWorkbook:()=>blocker?{...base,blockingErrors:1,issues:[{severity:"BLOCKING"}]}:base,compareAccessoryPriceLists:()=>({}),sameAccessoryPriceList:()=>false},
-  "@/lib/promo-board-accessory-store":{readAccessorySnapshots:async()=>{reads++;return[]},saveAccessorySnapshot:async()=>{saves++;return{id:"fixture"}}},
+  "@/lib/promo-board-accessory":{parseAccessoryPriceWorkbook:()=>blocker?{...base,products:[valid,{...old,activePrice:155}],blockingErrors:1,issues:[{severity:"BLOCKING",sapArticle:"CONFLICT"}]}:base,compareAccessoryPriceLists:()=>({}),sameAccessoryPriceList:()=>false},
+  "@/lib/promo-board-accessory-store":{readAccessorySnapshots:async()=>{reads++;return[active]},saveAccessorySnapshot:async(_credentials,data)=>{saves++;saved=data;return{id:"fixture"}}},
   "@/lib/accessory-pricelist-store":{MASTER_ID:"fixture"},"@/lib/promo-board-catalog":{},"@/lib/promo-board-fast-snapshot":{},
-  "@/lib/accessory-master-validation":{validateAccessoryProducts:async()=>({products:[],audit:{totalBrand:1,mappingProblems:[]}})},
+  "@/lib/promo-partial-upload":part,
+  "@/lib/accessory-master-validation":{validateAccessoryProducts:async(products)=>({products,audit:{totalBrand:1,mappingProblems:[]}})},
  });
  const cred=[process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,process.env.GOOGLE_PRIVATE_KEY,process.env.VERCEL_ENV];
  process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL="fixture@example.invalid";process.env.GOOGLE_PRIVATE_KEY="fixture";delete process.env.VERCEL_ENV;
  const live="m238-digimap-pim2-dashboard.ramadhandwimas13.workers.dev";
- const call=(host,mode,role="spv")=>{const form=new FormData();form.append("mode",mode);form.append("file",new File(["fixture"],"acc.xlsx"));return route.POST({headers:new Headers(),nextUrl:new URL("https://"+host),formData:async()=>form,cookies:{get:()=>({value:role})}})};
+ const call=(host,mode,role="spv",baseId)=>{const form=new FormData();if(baseId){form.append("partial","valid-only");form.append("baseId",baseId)}form.append("mode",mode);form.append("file",new File(["fixture"],"acc.xlsx"));return route.POST({headers:new Headers(),nextUrl:new URL("https://"+host),formData:async()=>form,cookies:{get:()=>({value:role})}})};
  try{
   assert.equal((await call("fixture-"+live,"activate")).status,403);
   assert.equal((await call(live,"activate","staff")).status,403);
   blocker=true;
   const blocked=await call(live,"preview");assert.equal(blocked.body.previewOnly,false);assert.equal(blocked.body.preview.blockingErrors,1);
-  assert.equal((await call(live,"activate")).status,409);assert.equal(reads,0);assert.equal(saves,0);
+  assert.equal((await call(live,"activate")).status,409);assert.equal(reads,1);assert.equal(saves,0);
+  assert.equal(blocked.body.partial.kept,1);
+  assert.equal((await call(live,"activate","spv","stale")).status,409);
+  assert.equal(saves,0);
+  assert.equal((await call(live,"activate","spv","active-123")).status,200);
+  assert.deepEqual(saved.products,[old,valid]);
   blocker=false;
-  assert.equal((await call(live,"activate")).status,200);assert.equal(saves,1);
+  assert.equal((await call(live,"activate")).status,200);assert.equal(saves,2);
  }finally{["GOOGLE_SERVICE_ACCOUNT_EMAIL","GOOGLE_PRIVATE_KEY","VERCEL_ENV"].forEach((name,i)=>{if(cred[i]===undefined)delete process.env[name];else process.env[name]=cred[i]})}
 });
 

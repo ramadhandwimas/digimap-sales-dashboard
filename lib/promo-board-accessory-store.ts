@@ -73,18 +73,21 @@ export async function streamAccessorySnapshot(credentials:Credentials,selector:"
  return streamSheetRanges(MASTER_ID,ranges,credentials.email,credentials.key);
 }
 
-export async function readAccessorySnapshots(credentials:Credentials,limit=6):Promise<StoredAccessorySnapshot[]>{
- const metas=await readAccessoryMetadata(credentials,limit);
+export async function readAccessorySnapshots(credentials:Credentials,limit=6,options:{fresh?:boolean}={}):Promise<StoredAccessorySnapshot[]>{
+ const read=options.fresh?getSheetRangesFresh:getSheetRanges;
+ const [metaRows=[]]=await read(MASTER_ID,[`'${META_SHEET}'!A2:I1000`],credentials.email,credentials.key);
+ const metas=accessoryMetadata(metaRows,limit);
   if(!metas.length)return[];
 
   const wanted=new Set(metas.map(m=>m.id)),byId=new Map<string,AccessoryPriceProduct[]>();
-  const[ids]=await getSheetRanges(MASTER_ID,[`'${PRODUCT_SHEET}'!A2:A100000`],credentials.email,credentials.key);
+  const[ids]=await read(MASTER_ID,[`'${PRODUCT_SHEET}'!A2:A100000`],credentials.email,credentials.key);
   const ranges=promoSnapshotRanges(ids??[],wanted,PRODUCT_SHEET,"N");
   if(!ranges.length)throw new Error("Data pricelist ACC belum lengkap. Muat ulang untuk mencoba lagi.");
-  const productRows=(await getSheetRanges(MASTER_ID,ranges,credentials.email,credentials.key)).flat();
+  const productRows=(await read(MASTER_ID,ranges,credentials.email,credentials.key)).flat();
   for(const r of productRows??[]){
     const id=text(r[0]);if(!wanted.has(id))continue;
     const list=byId.get(id)??[];list.push(rowAccessoryProduct(r));byId.set(id,list);
   }
-  return metas.map(m=>({...m,sheetName:"ACCESSORIES",products:byId.get(m.id)??[],totalSku:(byId.get(m.id)??[]).length||m.totalSku,issues:[],blockingErrors:0}));
+  if(options.fresh&&metas.some(m=>(byId.get(m.id)?.length??0)!==m.totalSku))throw new Error("Isi pricelist aktif belum lengkap. Coba lagi.");
+ return metas.map(m=>({...m,sheetName:"ACCESSORIES",products:byId.get(m.id)??[],totalSku:(byId.get(m.id)??[]).length||m.totalSku,issues:[],blockingErrors:0}));
 }

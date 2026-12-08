@@ -14,7 +14,8 @@ type Product=AccessoryPriceProduct&{brandCode?:string};
 type Audit={totalSku:number;totalBrand:number;totalSupplier:number;brandChanged:number;supplierChanged:number;unmappedSupplier:number;duplicateSku:number;masterConflicts:string[];mappingProblems:string[]};
 type Stored=Omit<AccessoryParseResult,"products">&{products:Product[];id?:string;uploadedAt?:string;audit?:Audit};
 type History={id?:string;uploadedAt?:string;fileName:string;priceListDate:string|null;totalRows:number;totalSku:number;totalBrand:number;totalCategory:number;warnings:string[]};
-type PreviewResponse={preview?:AccessoryParseResult;comparison?:AccessoryComparison;identicalToActive?:boolean;previewOnly?:boolean;error?:string;message?:string};
+import type {PartialUpload} from "@/lib/promo-partial-upload";
+type PreviewResponse={partial?:PartialUpload;preview?:AccessoryParseResult;comparison?:AccessoryComparison;identicalToActive?:boolean;previewOnly?:boolean;error?:string;message?:string};
 type PickerKind="supplier"|"brand"|"category";
 type SortKind="name-asc"|"name-desc"|"price-asc"|"price-desc"|"brand";
 
@@ -150,7 +151,8 @@ function BarcodeScanner({products,aliases,sourceDate,initialAudio,onLearn,onFoun
 }
 
 export default function PromoBoardAccessories({mode="catalog",enabled=true,onBack}:{enabled?:boolean;mode?:"catalog"|"changes"|"history"|"upload";onBack?:()=>void}){
- const uploadLock=useRef(false);const [uploadNotice,setUploadNotice]=useState("");const[active,setActive]=useState<Stored|null>(()=>mode==="catalog"?peekActiveAccessory()??null:null),[history,setHistory]=useState<History[]>([]),[comparison,setComparison]=useState<AccessoryComparison|null>(null),[loading,setLoading]=useState(()=>mode!=="catalog"||peekActiveAccessory()===undefined),[error,setError]=useState("");const[preview,setPreview]=useState<AccessoryParseResult|null>(null),[selectedFile,setSelectedFile]=useState<File|null>(null),[identical,setIdentical]=useState(false),[previewOnly,setPreviewOnly]=useState(false),[busy,setBusy]=useState(false);const[query,setQuery]=useState(""),[supplier,setSupplier]=useState(""),[brand,setBrand]=useState(""),[category,setCategory]=useState(""),[quickCategory,setQuickCategory]=useState(""),[sort,setSort]=useState<SortKind>("name-asc"),[filterOpen,setFilterOpen]=useState(false),[sortOpen,setSortOpen]=useState(false),[scannerOpen,setScannerOpen]=useState(false),[picker,setPicker]=useState<PickerKind|null>(null),[pickerQuery,setPickerQuery]=useState(""),[visible,setVisible]=useState(24),[detail,setDetail]=useState<Product|null>(null);const deferredQuery=useDeferredValue(query.trim());
+ const uploadLock=useRef(false);const [uploadNotice,setUploadNotice]=useState("");const[active,setActive]=useState<Stored|null>(()=>mode==="catalog"?peekActiveAccessory()??null:null),[history,setHistory]=useState<History[]>([]),[comparison,setComparison]=useState<AccessoryComparison|null>(null),[loading,setLoading]=useState(()=>mode!=="catalog"||peekActiveAccessory()===undefined),[error,setError]=useState("");const[partial,setPartial]=useState<PartialUpload|null>(null);
+  const[preview,setPreview]=useState<AccessoryParseResult|null>(null),[selectedFile,setSelectedFile]=useState<File|null>(null),[identical,setIdentical]=useState(false),[previewOnly,setPreviewOnly]=useState(false),[busy,setBusy]=useState(false);const[query,setQuery]=useState(""),[supplier,setSupplier]=useState(""),[brand,setBrand]=useState(""),[category,setCategory]=useState(""),[quickCategory,setQuickCategory]=useState(""),[sort,setSort]=useState<SortKind>("name-asc"),[filterOpen,setFilterOpen]=useState(false),[sortOpen,setSortOpen]=useState(false),[scannerOpen,setScannerOpen]=useState(false),[picker,setPicker]=useState<PickerKind|null>(null),[pickerQuery,setPickerQuery]=useState(""),[visible,setVisible]=useState(24),[detail,setDetail]=useState<Product|null>(null);const deferredQuery=useDeferredValue(query.trim());
  const scannerAudioRef=useRef<AudioContext|null>(null);
  const openScanner=()=>{void loadBarcodeAliases();try{
   const Audio=window.AudioContext??(window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
@@ -176,7 +178,7 @@ export default function PromoBoardAccessories({mode="catalog",enabled=true,onBac
  const loadBarcodeAliases=async()=>{try{const json=await promoJson<{map?:Record<string,string>}>("/api/accessory-barcode-map");setBarcodeAliases(current=>({...json.map,...current}));}catch{/* Exact catalog codes remain usable. */}};
  useEffect(()=>{if(!enabled||mode!=="catalog"||!active)return;const timer=window.setTimeout(()=>{void loadBarcodeAliases()},350);return()=>window.clearTimeout(timer)},[mode,active,enabled]);
  const learnBarcode=async(barcode:string,product:Product)=>{const response=await fetch("/api/accessory-barcode-map",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({barcode,sapArticle:product.sapArticle})}),json=await response.json() as {error?:string};if(!response.ok)throw new Error(json.error||"Mapping UPC belum berhasil disimpan.");setBarcodeAliases(current=>({...current,[barcodeKey(barcode)]:product.sapArticle}))};
- const clearUpload=()=>{setPreview(null);setSelectedFile(null);setIdentical(false);setPreviewOnly(false);setError("")};
+ const clearUpload=()=>{setPartial(null);setPreview(null);setSelectedFile(null);setIdentical(false);setPreviewOnly(false);setError("")};
  const status=async(r:Response,mode:"preview"|"activate"):Promise<PreviewResponse>=>{
   return r.json().catch(()=>({error:r.status===413?"File terlalu besar. Maksimal 8 MB.":r.status===401?"Sesi login berakhir. Silakan login kembali.":mode==="activate"?"Status aktivasi belum terkonfirmasi. Cek pricelist aktif sebelum mencoba lagi.":"Server belum berhasil memeriksa file. Coba periksa lagi."}));
  };
@@ -188,17 +190,17 @@ export default function PromoBoardAccessories({mode="catalog",enabled=true,onBac
    const form=new FormData();form.append("file",file);form.append("mode","preview");
    const r=await fetch("/api/promo-board-accessories",{method:"POST",body:form,cache:"no-store"}),j=await status(r,"preview");
    if(!r.ok||!j.preview)throw new Error(j.error||"Pricelist ACC gagal dianalisa.");
-   setPreview(j.preview);setIdentical(Boolean(j.identicalToActive));setPreviewOnly(Boolean(j.previewOnly));
+   setPreview(j.preview);setPartial(j.partial??null);setIdentical(Boolean(j.identicalToActive));setPreviewOnly(Boolean(j.previewOnly));
   }catch(e){setError(e instanceof Error?e.message:"Pricelist ACC gagal dianalisa.")}
   finally{uploadLock.current=false;setBusy(false)}
  };
  const activate=async()=>{
-  if(uploadLock.current||!selectedFile||!preview||preview.blockingErrors||identical||previewOnly)return;
+  if(uploadLock.current||!selectedFile||!preview||(preview.blockingErrors&&!partial)||identical||previewOnly)return;
   uploadLock.current=true;setBusy(true);setError("");
   try{
-   const form=new FormData();form.append("file",selectedFile);form.append("mode","activate");
+   const form=new FormData();form.append("file",selectedFile);form.append("mode","activate");if(partial){form.append("partial","valid-only");form.append("baseId",partial.baseId);}
    const r=await fetch("/api/promo-board-accessories",{method:"POST",body:form,cache:"no-store"}),j=await status(r,"activate");
-   if(!r.ok){if(j.preview)setPreview(j.preview);throw new Error(j.error||"Aktivasi pricelist belum berhasil.")}
+   if(!r.ok){if(j.preview)setPreview(j.preview);if(r.status===409)setPartial(null);throw new Error(j.error||"Aktivasi pricelist belum berhasil.")}
    clearUpload();clearPromoCache();setUploadNotice(j.message||"Pricelist Accessories berhasil diaktifkan.");
   }catch(e){setError(e instanceof Error?e.message:"Aktivasi gagal.")}
   finally{uploadLock.current=false;setBusy(false)}
@@ -217,10 +219,11 @@ export default function PromoBoardAccessories({mode="catalog",enabled=true,onBac
   {selectedFile&&!preview&&!busy?<button type="button" className="min-h-11 px-3 underline" onClick={()=>void upload(selectedFile)}>Coba periksa file lagi</button>:null}
   {preview?<div className="space-y-3 rounded-xl border p-3">
    <p><b>{preview.fileName}</b><br/>{preview.totalSku} SKU · {dateLabel(preview.priceListDate)}</p>
-   {preview.blockingErrors?<div className="pb-upload-issues"><h3>{preview.blockingErrors} masalah harus diperbaiki sebelum aktivasi</h3>{preview.issues.filter(i=>i.severity==="BLOCKING").map((i,n)=><article key={n}><strong>Baris {i.row} · {i.sapArticle}</strong><p>{i.reason}</p></article>)}</div>:null}
-   {previewOnly?<p>Preview saja. Aktivasi harus dari dashboard produksi.</p>:null}
+   {preview.blockingErrors?<div className="pb-upload-issues"><h3>{preview.blockingErrors} masalah ditemukan di file</h3>{preview.issues.filter(i=>i.severity==="BLOCKING").map((i,n)=><article key={n}><strong>Baris {i.row} · {i.sapArticle}</strong><p>{i.reason}</p></article>)}</div>:null}
+   {partial?<p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-950">{partial.valid} SKU valid bisa diproses. {partial.kept} SKU tetap pakai data lama, {partial.skipped} SKU baru dilewati. SKU lain yang tidak ada di file tidak dihapus.</p>:null}
+   {previewOnly?<p>Aktivasi hanya bisa dilakukan oleh SPV di dashboard produksi.</p>:null}
    {identical?<p>File sama dengan pricelist aktif.</p>:null}
-   <div className="flex gap-2"><button type="button" disabled={busy} className="min-h-11 flex-1 rounded-xl border" onClick={clearUpload}>Batal</button><button type="button" disabled={busy||previewOnly||identical||Boolean(preview.blockingErrors)} className="min-h-11 flex-1 rounded-xl bg-[#0b63f6] text-white disabled:opacity-40" onClick={()=>void activate()}>Aktifkan</button></div>
+   <div className="flex gap-2"><button type="button" disabled={busy} className="min-h-11 flex-1 rounded-xl border" onClick={clearUpload}>Batal</button><button type="button" disabled={busy||previewOnly||identical||Boolean(preview.blockingErrors&&!partial)} className="min-h-11 flex-1 rounded-xl bg-[#0b63f6] text-white disabled:opacity-40" onClick={()=>void activate()}>{partial?"Aktifkan yang valid":"Aktifkan"}</button></div>
   </div>:null}
  </section>;
  if(mode==="changes")return <section className="mt-4 space-y-2">{error?<button onClick={()=>void load(true)} className="p-4 text-sm text-rose-700">{error} Coba lagi</button>:loading?<p className="p-6 text-center text-sm text-[#63748b]">Memuat perubahan Accessories...</p>:comparison?.changes.length?comparison.changes.slice(0,200).map((c,i)=>{const diff=Math.abs(c.afterPrice-c.beforePrice),pct=c.beforePrice>0?Math.round(diff/c.beforePrice*100):0;return <div key={`${c.type}-${c.sapArticle}-${i}`} className="rounded-2xl border border-[#dfe6ef] bg-white p-4 text-sm"><div className="flex items-start justify-between gap-3"><div><span className="text-[10px] font-black tracking-[.12em] text-[#0b63f6]">{changeLabel(c.type)}</span><b className="mt-1 block">{c.description}</b><p className="mt-1 text-xs text-[#63748b]">SAP {c.sapArticle}</p></div>{(c.type==="PRICE_DOWN"||c.type==="PRICE_UP")?<span className={`rounded-full px-2 py-1 text-[10px] font-black ${c.type==="PRICE_DOWN"?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700"}`}>{c.type==="PRICE_DOWN"?"↓":"↑"} {money.format(diff)}{pct?` • ${pct}%`:""}</span>:null}</div>{(c.type==="PRICE_DOWN"||c.type==="PRICE_UP")?<p className="mt-3 font-black">{money.format(c.beforePrice)} → {money.format(c.afterPrice)}</p>:c.beforeText!==undefined||c.afterText!==undefined?<p className="mt-3 text-xs text-[#63748b]">{c.beforeText||"—"} → {c.afterText||"—"}</p>:null}</div>}) :<div className="rounded-3xl border border-dashed p-8 text-center text-sm text-[#63748b]">Belum ada perubahan Accessories.</div>}</section>;

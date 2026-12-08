@@ -6,6 +6,7 @@ import {MASTER_ID} from "@/lib/accessory-pricelist-store";
 import {validateAccessoryProducts} from "@/lib/accessory-master-validation";
 import {firstPartyAccessoryLob} from "@/lib/promo-board-catalog";
 
+import {partialMessage,planPartialUpload} from "@/lib/promo-partial-upload";
 import {activeJsonStream} from "@/lib/promo-board-fast-snapshot";
 
 export const runtime="nodejs";export const maxDuration=60;const MAX_BYTES=8*1024*1024;
@@ -42,16 +43,21 @@ export async function POST(request:NextRequest){
   if(mode==="activate"&&!production(request))return json({error:"Aktivasi pricelist hanya tersedia di dashboard produksi."},403);
   if(mode==="activate"&&!session.isSpv)return json({error:"Aktivasi Pricelist Accessories hanya untuk SPV."},403);
   let parsed;try{parsed=parseAccessoryPriceWorkbook(await file.arrayBuffer(),file.name)}catch(e){return json({error:e instanceof Error?e.message:"File Pricelist ACC tidak valid."},422)}
-  if(parsed.blockingErrors){
-   if(mode==="preview")return json({ok:true,preview:parsed,previewOnly:!production(request)});
-   return json({error:`Aktivasi diblokir karena ${parsed.blockingErrors} masalah perlu diperiksa.`,preview:parsed},409);
-  }
-  if(!parsed.totalSku)return json({error:"Tidak ada SKU Accessories yang dapat dibaca."},422);
-  const [validation,snapshots]=await Promise.all([validateAccessoryProducts(parsed.products,MASTER_ID,credentials.email,credentials.key),readAccessorySnapshots(credentials,1)]);
+  const partialRequested=form.get("partial")==="valid-only",canPartial=production(request)&&session.isSpv;
+  if(parsed.blockingErrors&&mode==="activate"&&!partialRequested)return json({error:"Ada masalah pada file. Periksa ulang sebelum aktivasi.",preview:parsed},409);
+  if(parsed.blockingErrors&&mode==="preview"&&!canPartial)return json({ok:true,preview:parsed,previewOnly:!production(request)||!session.isSpv});
+  if(!parsed.totalSku&&!parsed.blockingErrors)return json({error:"Tidak ada SKU Accessories yang dapat dibaca."},422);
+  const [validation,snapshots]=await Promise.all([validateAccessoryProducts(parsed.products,MASTER_ID,credentials.email,credentials.key),readAccessorySnapshots(credentials,1,{fresh:true})]);
   parsed={...parsed,products:validation.products,totalBrand:validation.audit.totalBrand,warnings:[...parsed.warnings,...validation.audit.mappingProblems]};
-  const active=snapshots[0]??null,comparison=compareAccessoryPriceLists(active,parsed),identicalToActive=sameAccessoryPriceList(active,parsed);
-  if(mode==="preview")return json({ok:true,preview:parsed,comparison,identicalToActive,audit:validation.audit,previewOnly:!production(request)});
+  const active=snapshots[0]??null;
+  const plan=parsed.blockingErrors&&canPartial?planPartialUpload(parsed.products,parsed.issues,active,p=>p.activePrice<=0):null;
+  const candidate=plan?{...parsed,products:plan.products,totalSku:plan.products.length,totalBrand:new Set(plan.products.map(p=>p.brand.toUpperCase())).size,totalCategory:new Set(plan.products.map(p=>p.category.toUpperCase())).size,blockingErrors:0,warnings:[partialMessage(plan.summary),...parsed.warnings]}:parsed;
+  const comparison=parsed.blockingErrors&&!plan?null:compareAccessoryPriceLists(active,candidate);
+  const identicalToActive=(!parsed.blockingErrors||Boolean(plan))&&sameAccessoryPriceList(active,candidate);
+  if(mode==="preview")return json({ok:true,preview:parsed,comparison,identicalToActive,audit:validation.audit,previewOnly:!production(request)||!session.isSpv,partial:plan?.summary});
+  if(partialRequested&&(!plan||form.get("baseId")!==plan.summary.baseId))return json({error:"Pricelist aktif berubah atau file tidak bisa diproses sebagian. Periksa ulang file."},409);
   if(identicalToActive)return json({ok:true,noChange:true,message:"Pricelist ACC ini sama dengan data aktif. Tidak ada perubahan yang perlu disimpan.",active});
-  const saved=await saveAccessorySnapshot(credentials,parsed);return json({ok:true,message:`Pricelist ACC ${parsed.fileName} berhasil dijadikan aktif.`,saved,active:{...parsed,...saved},previous:active,comparison,audit:validation.audit});
+  const saved=await saveAccessorySnapshot(credentials,candidate);
+  return json({ok:true,message:plan?`Pricelist Accessories aktif. ${partialMessage(plan.summary)}`:`Pricelist ACC ${parsed.fileName} berhasil dijadikan aktif.`,saved,active:{...candidate,...saved},previous:active,comparison,audit:validation.audit});
  }catch(e){console.error("Accessory Promo Board upload failed",e);return json({error:e instanceof Error?e.message:"Pricelist ACC gagal diproses."},500)}
 }

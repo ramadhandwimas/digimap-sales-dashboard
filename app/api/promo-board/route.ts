@@ -1,6 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {revalidateTag,unstable_cache} from "next/cache";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
+import {partialMessage,planPartialUpload} from "@/lib/promo-partial-upload";
 import {parsePromoWorkbook} from "@/lib/promo-board-parser";
 import {comparePromoPriceLists,samePromoPriceList} from "@/lib/promo-board-insights";
 import {readActivePromoCatalog,readPromoSnapshots,savePromoSnapshot} from "@/lib/promo-board-store";
@@ -56,7 +57,8 @@ export async function GET(request:NextRequest){
 }
 
 export async function POST(request:NextRequest){
-  if(!authorized(request))return json({error:"Sesi login berakhir. Silakan login kembali."},401);
+  const session=authorized(request);
+  if(!session)return json({error:"Sesi login berakhir. Silakan login kembali."},401);
   const origin=request.headers.get("origin");
   if(origin&&origin!==request.nextUrl.origin)return json({error:"Asal permintaan tidak valid."},403);
   if(Number(request.headers.get("content-length"))>MAX_BYTES+65536)return json({error:"Ukuran file maksimal 8 MB."},413);
@@ -74,17 +76,24 @@ export async function POST(request:NextRequest){
     try{parsed=parsePromoWorkbook(await file.arrayBuffer(),file.name)}catch(error){return json({error:error instanceof Error?error.message:"File Pricelist tidak valid."},422)}
     if(!parsed.totalSku&&!parsed.blockingErrors)return json({error:"Tidak ditemukan SKU device yang valid."},422);
 
-    const snapshots=await readPromoSnapshots(auth,2);
-    const active=snapshots[0]??null;
-    const comparison=comparePromoPriceLists(active,parsed);
-    const identicalToActive=samePromoPriceList(active,parsed);
-    if(mode==="preview")return json({ok:true,preview:parsed,comparison,identicalToActive});
-    if(parsed.blockingErrors)return json({error:`Aktivasi diblokir karena ${parsed.blockingErrors} masalah perlu diperiksa.`,preview:parsed,comparison},409);
+    const partialRequested=form.get("partial")==="valid-only";
+    const canPartial=session.isSpv&&(process.env.VERCEL_ENV==="production"||[
+      "m238-digimap-pim2-dashboard.ramadhandwimas13.workers.dev","m238.ramadhandwimas13.workers.dev",
+    ].includes(request.nextUrl.hostname));
+    if(mode==="activate"&&partialRequested&&!canPartial)return json({error:"Update sebagian hanya untuk SPV di dashboard produksi."},403);
+    if(mode==="activate"&&parsed.blockingErrors&&!partialRequested)return json({error:"Ada masalah pada file. Periksa ulang sebelum aktivasi.",preview:parsed},409);
+    const active=await readActivePromoCatalog(auth);
+    const plan=parsed.blockingErrors&&canPartial?planPartialUpload(parsed.products,parsed.issues,active):null;
+    const candidate=plan?{...parsed,products:plan.products,totalSku:plan.products.length,blockingErrors:0,warnings:[partialMessage(plan.summary),...parsed.warnings]}:parsed;
+    const comparison=parsed.blockingErrors&&!plan?null:comparePromoPriceLists(active,candidate);
+    const identicalToActive=(!parsed.blockingErrors||Boolean(plan))&&samePromoPriceList(active,candidate);
+    if(mode==="preview")return json({ok:true,preview:parsed,comparison,identicalToActive,partial:plan?.summary});
+    if(partialRequested&&(!plan||form.get("baseId")!==plan.summary.baseId))return json({error:"Pricelist aktif berubah atau file tidak bisa diproses sebagian. Periksa ulang file."},409);
     if(identicalToActive)return json({ok:true,noChange:true,message:"Pricelist ini sama dengan data aktif. Tidak ada perubahan yang disimpan.",active:displaySnapshot(active)});
 
-    const saved=await savePromoSnapshot(auth,parsed);
+    const saved=await savePromoSnapshot(auth,candidate);
     revalidateTag(CATALOG_TAG,{expire:0});
-    return json({ok:true,message:`Pricelist ${parsed.fileName} berhasil dijadikan aktif.`,saved,active:displaySnapshot({...parsed,...saved}),previous:active,comparison});
+    return json({ok:true,message:plan?`Pricelist Device aktif. ${partialMessage(plan.summary)}`:`Pricelist ${parsed.fileName} berhasil dijadikan aktif.`,saved,active:displaySnapshot({...candidate,...saved}),previous:active,comparison});
   }catch(error){
     console.error("Promo Board upload failed",error);
     return json({error:error instanceof Error?error.message:"Pricelist gagal diproses."},500);
