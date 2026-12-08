@@ -1524,3 +1524,15 @@
 .m238m-device-lob-tabs button{flex:0 0 auto;min-height:42px;padding:10px 15px;border:1px solid var(--m-line);border-radius:12px;background:var(--m-surface);color:var(--m-secondary);font-size:13px;font-weight:800;white-space:nowrap}
 .m238m-device-lob-tabs button.active{background:var(--m-text);border-color:var(--m-text);color:var(--m-surface)}
 .m238m-device-lob-tabs button:focus-visible{outline:2px solid var(--m-secondary);outline-offset:2px}
+
+/* Monthly targets stay readable in the first iPhone viewport, without swiping. */
+.m238m-target-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.m238m-target-overview button{min-width:0;padding:9px 6px;border-radius:12px;border:1px solid var(--m-line);background:var(--m-surface);text-align:left;color:var(--m-text);font:inherit}
+.m238m-target-overview button.active{border-color:var(--m-blue);background:color-mix(in srgb,var(--m-blue) 8%,var(--m-surface))}
+.m238m-target-overview span,.m238m-target-overview strong{display:block}
+.m238m-target-overview span{font-size:10px;color:var(--m-secondary);font-weight:750}
+.m238m-target-overview strong{font-size:clamp(9px,2.6vw,13px);overflow-wrap:anywhere;margin-top:3px}
+.m238m-monthly-target-table.target-only{min-width:0;table-layout:fixed}
+.m238m-monthly-target-table.target-only td:first-child,.m238m-monthly-target-table.target-only th:first-child{width:64%;position:static;white-space:normal}
+.m238m-monthly-target-table .m238m-staff-target-split{white-space:normal;line-height:1.5;font-size:10px}
+.m238m-target-actual-toggle{align-self:flex-start;min-height:40px;padding:6px 12px;border-radius:10px;background:var(--m-surface);color:var(--m-blue);font-size:12px;font-weight:700}

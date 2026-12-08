@@ -10,6 +10,8 @@ import {
   PackageSearch,RefreshCw,Settings,Share2,Sun,Tag,Target,TrendingUp,Users,WalletCards,X,Cpu,Shield,Zap
 } from "lucide-react";
 import {exportReportPdf,exportReportPng,exportReportXlsx} from "@/lib/dashboard-export";
+import type {MonthlyTeamTargets,TeamTargetKind} from "@/lib/m238-team-monthly-targets";
+import {shareWasCancelled} from "@/lib/m238-share-cancelled";
 import {cachedJson,swrJson,peekJsonCache,prefetchJson,abortCacheScope,clearExpiredLocalCache,getM238PerfStats} from "@/lib/m238-client-cache";
 import TargetRecoveryPanel from "@/components/target-recovery-panel";
 import type {TargetRecovery} from "@/lib/target-recovery";
@@ -396,7 +398,7 @@ export default function MobileDashboardApp(){
         await navigator.share({files,title:dailyPhoto.title,text:dailyPhoto.caption});setSheet(null);return;
       }
       setDailyPhotoError("Share foto belum didukung di browser ini. Pakai Unduh PNG pada masing-masing foto.");
-    }catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))setDailyPhotoError("WhatsApp belum bisa dibuka. Pakai Unduh PNG, lalu kirim fotonya.")}
+    }catch(e){if(!shareWasCancelled(e))setDailyPhotoError("WhatsApp belum bisa dibuka. Pakai Unduh PNG, lalu kirim fotonya.")}
   };
   const shareDailyKind=async(kind:"daily"|"lob"|"vas"|"acc-detail"|"vas-detail")=>{
     if(kind==="daily"||kind==="acc-detail"||kind==="vas-detail"){
@@ -440,7 +442,7 @@ export default function MobileDashboardApp(){
       if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]})))await navigator.share({files:[file],title,text});
       else{const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
       setSheet(null);
-    }catch(e){setError(e instanceof Error?e.message:"Gagal membuat report share")}
+    }catch(e){if(!shareWasCancelled(e))setError(e instanceof Error?e.message:"Gagal membuat report share")}
   };
 
   const touchMove=(e:React.TouchEvent)=>{if(touchStart.current==null||window.scrollY>0)return;const delta=e.touches[0].clientY-touchStart.current;if(delta>90&&!refreshing){touchStart.current=null;void refresh()}};
@@ -457,7 +459,7 @@ export default function MobileDashboardApp(){
       {loading&&!overview&&tab==="home"?<Skeleton/>:null}
       {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} onOpenPromo={()=>window.dispatchEvent(new CustomEvent("m238:promo-open"))} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
       {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily?.date===today()?daily:null} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true)).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day")}} onShare={()=>setSheet("share")}/>:null}
-      {tab==="team"?<TeamScreen rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period}/>:null}
+      {tab==="team"?<TeamScreen rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
       {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly} weeklySummary={weeklySummary} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange}/>:null}
       {tab==="admin"?<AdminScreen initialTab={adminStart} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
       {tab==="more"?<MoreScreen theme={themePreset} motion={motionPreset} motionStyle={motionStyle} font={fontPreset} onTheme={applyTheme} onMotion={applyMotion} onMotionStyle={applyMotionStyle} onFont={applyFont} onAction={handleMore} onBusyChange={setMoreTaskBusy} onChanged={refreshSettingsData}/>:null}
@@ -1140,28 +1142,47 @@ function StaffRow({staff,onClick,shortName=false}:{staff:Staff;onClick:()=>void;
  const target=staff.targets?.amount||staff.target||0,a=target?staff.amount/target*100:staff.achievement||0,gap=target?Math.max(0,target-staff.amount):staff.gap||0;
  return <button className="m238m-staff-row" onClick={onClick}><div className="m238m-avatar">{initials(staff.name)}</div><div className="m238m-staff-main"><div><strong>{shortName?dailyStaffListName(staff.name):staff.name}</strong><b>{money.format(staff.amount)}</b></div><Progress value={a}/><small>{pct(a)} • Gap {money.format(gap)} • UPT {(staff.upt||0).toFixed(1)}</small></div><ChevronRight size={17}/></button>
 }
-function TeamScreen({rows,allRows,filter,setFilter,onStaff,period}:{rows:Staff[];allRows:Staff[];filter:string;setFilter:(v:string)=>void;onStaff:(s:Staff)=>void;period:string}){
- const[view,setView]=useState<"achievement"|"target">("achievement"),[targetKind,setTargetKind]=useState<"amount"|"device"|"accessories"|"vas">("amount");
+function TeamScreen({rows,allRows,filter,setFilter,onStaff,period,showMonthActual}:{rows:Staff[];allRows:Staff[];filter:string;setFilter:(v:string)=>void;onStaff:(s:Staff)=>void;period:string;showMonthActual:boolean}){
+ const[view,setView]=useState<"achievement"|"target">("achievement"),[targetKind,setTargetKind]=useState<TeamTargetKind>("amount"),[showActual,setShowActual]=useState(false);
+ const[targetSnap,setTargetSnap]=useState<MonthlyTeamTargets|null>(null),[targetLoading,setTargetLoading]=useState(false),[targetError,setTargetError]=useState(""),[targetRetry,setTargetRetry]=useState(0);
+ const targetUrl=`/api/team-monthly-targets?period=${period}`;
+ useEffect(()=>{
+  if(view!=="target")return;
+  let alive=true;
+  const warn=()=>{if(alive)setTargetError("Target belum bisa diperbarui. Coba lagi.")};
+  setTargetError("");setTargetLoading(true);
+  void swrJson<MonthlyTeamTargets>(targetUrl,60000,data=>{if(alive&&data.period===period)setTargetSnap(data)},{force:targetRetry>0,scope:"team-monthly-target",retries:0,onRefreshError:warn}).catch(warn).finally(()=>{if(alive)setTargetLoading(false)});
+  return()=>{alive=false};
+ },[view,period,targetUrl,targetRetry]);
+ const snap=targetSnap?.period===period?targetSnap:null;
+ const targetLabels=[["amount","Total Sales"],["device","Device"],["accessories","ACC"],["vas","VAS"]] as const;
+ const targetName=targetLabels.find(([key])=>key===targetKind)?.[1]??"Sales";
  const label=filter==="top"?"3 staff penjualan tertinggi":filter==="low"?"Staff dengan AR di bawah 100%":"Semua staff store";
  const scored=rows.map((s,i)=>{const target=s.targets?.amount||s.target||0,ar=target?s.amount/target*100:(s.achievement||0);return{...s,rank:i+1,ar,target}});
  const allScored=allRows.map(s=>{const target=s.targets?.amount||s.target||0,ar=target?s.amount/target*100:(s.achievement||0);return{...s,ar,target}});
  const achieved=allScored.filter(s=>s.ar>=100).length;
  const follow=allScored.filter(s=>s.ar<100).length;
  const avgUpt=allScored.length?allScored.reduce((a,s)=>a+Number(s.upt||0),0)/allScored.length:0;
- const targetRows=allRows.map(s=>{
-  const target=targetKind==="amount"?Number(s.targets?.amount||s.target||0):Number(s.targets?.[targetKind]||0);
-  const actual=targetKind==="amount"?Number(s.amount||0):targetKind==="device"?Number(s.device||Math.max(0,Number(s.amount||0)-Number(s.accessories||0)-Number(s.vas||0))):targetKind==="accessories"?Number(s.accessories||0):Number(s.vas||0);
-  return{...s,target,actual,achievement:target?actual/target*100:0,gap:Math.max(0,target-actual)};
- }).sort((a,b)=>b.target-a.target||a.name.localeCompare(b.name));
- const targetTotal=targetRows.reduce((a,s)=>({target:a.target+s.target,actual:a.actual+s.actual,gap:a.gap+s.gap}),{target:0,actual:0,gap:0}),targetAchievement=targetTotal.target?targetTotal.actual/targetTotal.target*100:0;
+ const actualById=new Map(allRows.map(row=>[row.id,row]));
+ const withActual=showActual&&showMonthActual;
+ const targetRows=(snap?.staff??[]).map(member=>{
+  const row=actualById.get(member.id),target=member.targets[targetKind],value=showMonthActual?row?.[targetKind]??0:null;
+  return {...member,target,actual:value,achievement:target&&value!==null?value/target*100:null,gap:target!==null&&value!==null?Math.max(0,target-value):null};
+ }).sort((a,b)=>(b.target??-1)-(a.target??-1)||a.name.localeCompare(b.name,"id"));
+ const totalTarget=snap?.allocated[targetKind]??null,totalActual=showMonthActual?targetRows.reduce((a,s)=>a+(s.actual??0),0):null;
+ const displayedMoney=(value:number|null|undefined)=>value==null?"—":money.format(value);
  const periodLabel=new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${period}-01T00:00:00+07:00`));
  return <div className="m238m-stack m238m-enter">
   <Segmented value={view} onChange={setView} items={[{value:"achievement",label:"Pencapaian"},{value:"target",label:"Target Bulanan"}]}/>
   {view==="target"?<>
    <Card className="m238m-monthly-target-intro"><div><span>Target Bulanan Staff</span><strong>{periodLabel}</strong><small>Mengikuti bulan yang dipilih di bagian atas dashboard.</small></div><Target size={22}/></Card>
-   <div className="m238m-chips m238m-target-kind">{[["amount","Total Sales"],["device","Device"],["accessories","ACC"],["vas","VAS"]].map(([k,l])=><button key={k} className={targetKind===k?"active":""} onClick={()=>setTargetKind(k as typeof targetKind)}>{l}</button>)}</div>
-   <div className="m238m-monthly-target-table-wrap"><table className="m238m-monthly-target-table"><thead><tr><th>Staff</th><th>Target</th><th>Aktual</th><th>Ach</th><th>Gap</th></tr></thead><tbody>{targetRows.map(s=><tr key={s.id}><td><strong>{shortStaffName(s.name)}</strong><small>{s.position||"Staff M238"}</small></td><td>{s.target?money.format(s.target):"—"}</td><td>{money.format(s.actual)}</td><td><b className={s.achievement>=100?"positive":"warning"}>{s.target?pct(s.achievement):"—"}</b></td><td>{s.target?money.format(s.gap):"—"}</td></tr>)}</tbody><tfoot><tr><td>TOTAL</td><td>{money.format(targetTotal.target)}</td><td>{money.format(targetTotal.actual)}</td><td>{targetTotal.target?pct(targetAchievement):"—"}</td><td>{money.format(targetTotal.gap)}</td></tr></tfoot></table></div>
-   <Card className="m238m-team-disclaimer"><strong>Sumber Target</strong><p>Target bulanan dari Config dibagi ke staff sesuai persentase target masing-masing. Staff libur atau training tetap dapat melihat target bulanannya.</p></Card>
+   {targetError?<Card className="m238m-empty"><span role="alert">{targetError}</span> <button onClick={()=>setTargetRetry(x=>x+1)}>Coba lagi</button></Card>:null}
+   {snap?<div className="m238m-target-overview" aria-label="Target bulanan toko">{targetLabels.slice(1).map(([key,label])=><button key={key} type="button" className={targetKind===key?"active":""} aria-pressed={targetKind===key} onClick={()=>setTargetKind(key)}><span>{label}</span><strong>{displayedMoney(snap.store[key])}</strong></button>)}</div>:null}
+   <div className="m238m-chips m238m-target-kind">{targetLabels.map(([key,label])=><button type="button" key={key} className={targetKind===key?"active":""} aria-pressed={targetKind===key} onClick={()=>setTargetKind(key)}>{label}</button>)}</div>
+   {snap&&showMonthActual?<button type="button" className="m238m-target-actual-toggle" aria-expanded={withActual} onClick={()=>setShowActual(v=>!v)}>{withActual?"Sembunyikan aktual":"Lihat aktual, Ach, dan Gap"}</button>:null}
+   {targetLoading&&!snap?<p role="status" className="m238m-empty">Memuat target bulanan…</p>:null}
+   {snap?<div className="m238m-monthly-target-table-wrap"><table className={`m238m-monthly-target-table${withActual?"":" target-only"}`}><thead><tr><th>Staff</th><th>Target {targetName}</th>{withActual?<><th>Aktual</th><th>Ach</th><th>Gap</th></>:null}</tr></thead><tbody>{targetRows.map(s=><tr key={s.id}><td><strong>{shortStaffName(s.name)}</strong><small>{s.position}</small>{targetKind==="amount"?<small className="m238m-staff-target-split">Device {displayedMoney(s.targets.device)} · ACC {displayedMoney(s.targets.accessories)} · VAS {displayedMoney(s.targets.vas)}</small>:null}</td><td>{displayedMoney(s.target)}</td>{withActual?<><td>{displayedMoney(s.actual)}</td><td><b className={s.achievement!==null&&s.achievement>=100?"positive":"warning"}>{s.achievement===null?"—":pct(s.achievement)}</b></td><td>{displayedMoney(s.gap)}</td></>:null}</tr>)}</tbody><tfoot><tr><td>Total alokasi staff</td><td>{displayedMoney(totalTarget)}</td>{withActual?<><td>{displayedMoney(totalActual)}</td><td>{totalTarget&&totalActual!==null?pct(totalActual/totalTarget*100):"—"}</td><td>{totalTarget!==null&&totalActual!==null?displayedMoney(Math.max(0,totalTarget-totalActual)):"—"}</td></>:null}</tr></tfoot></table>{!targetRows.length?<p className="m238m-empty">Daftar staff M238 belum tercatat.</p>:null}</div>:null}
+   <Card className="m238m-team-disclaimer"><strong>Sumber Target</strong><p>Target bulanan diambil dari Config dan dialokasikan sesuai %T staff. Staff tetap ditampilkan meski belum ada penjualan, libur, atau training. Tanda — berarti target belum diisi.</p></Card>
   </>:<>
   <div className="m238m-team-summary">
     <Card><span>Achieve</span><strong>{num.format(achieved)}</strong><small>staff ≥ 100%</small></Card>
