@@ -46,3 +46,15 @@ export async function loadCurrentDayRows(email:string,key:string,date:string,exc
  if(raw.length!==dates.filter(value=>isoDate(value)===date).length)return null; // Coherent index required; use legacy fallback if the file was replaced while reading.
  return adjustExchangeSales(raw.map(parseSalesRow).filter(row=>isValidSale(row,!active)),state);
 }
+
+// Indexed period read for targets; by design, history follows Data Copas after cutoff.
+export async function loadTargetBookedRows(email:string,key:string,from:string,to:string,exchange:Promise<ExchangeState>){
+ const [[dates=[]]=[]]=await getSheetRangesFresh(SOURCE_ID,[DATE_COLUMN],email,key,true);
+ const ranges=salesRanges(dates,from,to,"Data Copas","S",50000);
+ if(!ranges.length)return [];
+ const [blocks,state]=await Promise.all([getSheetRangesFresh(SOURCE_ID,ranges,email,key),exchange]);
+ const inRange=(d:string)=>d>=from&&d<=to;
+ const selected=blocks.flat().filter(row=>inRange(isoDate(row[0])));
+ if(selected.length!==dates.filter(r=>inRange(isoDate(r))).length)throw Error("Data Copas berubah saat dibaca.");
+ return adjustExchangeSales(selected.map(parseSalesRow).filter(r=>r.store==="M238"&&isValidSale(r)),state);
+}
