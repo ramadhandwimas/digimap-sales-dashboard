@@ -1,6 +1,6 @@
 "use client";
 import {useEffect} from "react";
-import {FOCUS_ACC,FOCUS_VAS,type DailyFocusReport} from "@/lib/daily-focus-report";
+import {FOCUS_ACC,FOCUS_VAS,type DailyFocusReport,type FocusDetailKind,type FocusDetailRow} from "@/lib/daily-focus-report";
 
 type LiveRow={name:string;liveStatus?:string;statusTone?:string;shiftStart?:string;shiftEnd?:string;shiftProgress?:number;paceTarget?:number};
 type VasMetric={qty:number;value:number};
@@ -16,10 +16,10 @@ const shareTime=()=>new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-di
 function rr(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,r:number){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
 function clip(ctx:CanvasRenderingContext2D,text:string,max:number){if(ctx.measureText(text).width<=max)return text;let s=text;while(s.length>2&&ctx.measureText(s+"…").width>max)s=s.slice(0,-1);return s+"…"}
 async function fetchDaily():Promise<DailyPayload>{const d=today(),r=await fetch(`/api/daily-fast?date=${d}&t=${Date.now()}`,{cache:"no-store"}),j=await r.json();if(!r.ok||j?.error)throw new Error(j?.error||"Gagal membaca Daily Sales");return j}
-export async function fetchDailyFocus(date:string):Promise<DailyFocusReport>{
- const r=await fetch(`/api/daily-focus-report?date=${encodeURIComponent(date)}`,{cache:"no-store"});
+export async function fetchDailyFocus(date:string,detail?:FocusDetailKind):Promise<DailyFocusReport>{
+ const r=await fetch(`/api/daily-focus-report?date=${encodeURIComponent(date)}${detail?`&detail=${detail}`:""}`,{cache:"no-store"});
  const j=await r.json().catch(()=>null);
- if(!r.ok||!j||j.date!==date||!Array.isArray(j.acc)||!Array.isArray(j.vas))throw new Error(j?.error||"Detail ACC Fokus dan VAS belum berhasil dibaca.");
+ if(!r.ok||!j||j.date!==date||!Array.isArray(j.acc)||!Array.isArray(j.vas)||(detail&&(j.detail?.kind!==detail||!Array.isArray(j.detail?.rows))))throw new Error(j?.error||"Detail ACC Fokus dan VAS belum berhasil dibaca.");
  return j;
 }
 function drawFocusPanel(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,title:string,names:readonly string[],data:DailyFocusReport["acc"]|undefined,tone:string,empty:string){
@@ -57,6 +57,61 @@ export async function makeDailySalesPicture(data:DailyPayload,focusOverride?:Dai
  x.fillStyle="#64748b";x.font="600 21px Arial";
  x.fillText(accOK&&vasOK?"Subtotal hanya mencakup vendor/provider di atas. Retur mengurangi Qty dan Value.":"Tanda — berarti detail belum terverifikasi; bukan penjualan nol.",p,detailY+399);
  x.fillStyle="#94a3b8";x.font="500 18px Arial";x.fillText("Daily sales report • M238 PIM 2",p,H-31);return new Promise<Blob>((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error("Gagal membuat PNG")),"image/png",1))
+}
+
+export function focusDetailPages(rows:FocusDetailRow[],pageSize=16){
+ const pages:FocusDetailRow[][]=[];
+ for(let i=0;i<rows.length;i+=pageSize)pages.push(rows.slice(i,i+pageSize));
+ return pages.length?pages:[[]];
+}
+function productLines(ctx:CanvasRenderingContext2D,value:string,width:number){
+ const words=value.split(/\s+/);let first="",second="";
+ for(const word of words){if(!second&&ctx.measureText(first?first+" "+word:word).width<=width)first+=(first?" ":"")+word;else second+=(second?" ":"")+word;}
+ if(!first)return [clip(ctx,value,width),""];
+ return [first,clip(ctx,second,width)];
+}
+export async function makeFocusDetailPictures(report:DailyFocusReport,kind:FocusDetailKind,stamp:string){
+ if(report.detail?.kind!==kind)throw new Error("Detail produk belum tersedia.");
+ const pages=focusDetailPages(report.detail.rows),title=kind==="acc"?"Detail ACC Fokus":"Detail VAS";
+ const tone=kind==="acc"?"#6d28d9":"#047857";
+ const out:Blob[]=[];
+ for(let i=0;i<pages.length;i++){
+  const page=pages[i],w=1200,pad=38,line=108,top=222,h=Math.max(460,top+page.length*line+125);
+  const c=document.createElement("canvas");c.width=w;c.height=h;
+  const x=c.getContext("2d");if(!x)throw new Error("Canvas tidak tersedia");
+  x.fillStyle="#f1f5f9";x.fillRect(0,0,w,h);x.fillStyle="#fff";rr(x,16,16,w-32,h-32,26);x.fill();
+  x.fillStyle=tone;x.font="800 22px Arial";x.fillText("M238 • DIGIMAP PIM 2",pad,63);
+  x.fillStyle="#0f172a";x.font="800 48px Arial";x.fillText(title,pad,116);
+  x.font="600 23px Arial";x.fillStyle="#475569";x.fillText(new Intl.DateTimeFormat("id-ID",{dateStyle:"long",timeZone:"Asia/Jakarta"}).format(new Date(report.date+"T12:00:00+07:00"))+` · Update ${stamp} WIB`,pad,154);
+  x.textAlign="right";x.fillText(`Foto ${i+1}/${pages.length}`,w-pad,154);x.textAlign="left";
+  x.fillStyle="#eef2f7";x.fillRect(pad,176,w-2*pad,46);
+  const qtyX=840,valueX=w-pad-14;
+  x.fillStyle="#334155";x.font="800 22px Arial";x.fillText("Produk / Staff / "+(kind==="acc"?"Vendor":"Provider"),pad+14,207);
+  x.textAlign="right";x.fillText("Qty",qtyX,207);x.fillText("Value",valueX,207);x.textAlign="left";
+  let qtySum=0,valueSum=0;
+  for(const [row,item] of page.entries()){
+   const y=top+row*line;
+   if(row%2){x.fillStyle="#f8fafc";x.fillRect(pad,y,w-2*pad,line)}
+   x.fillStyle="#0f172a";x.font="800 29px Arial";
+   const [first,second]=productLines(x,item.product,710);
+   x.fillText(first,pad+14,y+33);if(second)x.fillText(second,pad+14,y+64);
+   x.fillStyle=tone;x.font="600 22px Arial";x.fillText(clip(x,`${item.staff} · ${item.group}`,710),pad+14,y+(second?91:73));
+   x.textAlign="right";x.fillStyle="#0f172a";x.font="800 26px Arial";x.fillText(num(item.qty),qtyX,y+54);x.fillText(money(item.value),valueX,y+54);x.textAlign="left";
+   qtySum+=item.qty;valueSum+=item.value;
+  }
+  const end=top+page.length*line;
+  if(page.length){
+   x.fillStyle="#eaf0f7";x.fillRect(pad,end,w-2*pad,53);x.fillStyle="#0f172a";x.font="800 26px Arial";
+   x.fillText(pages.length>1?"Subtotal foto ini":"Subtotal detail",pad+14,end+36);
+   x.textAlign="right";x.fillText(num(qtySum),qtyX,end+36);x.fillText(money(valueSum),valueX,end+36);x.textAlign="left";
+  }else{
+   x.fillStyle="#475569";x.font="700 25px Arial";
+   x.fillText(report.rowCount?"Belum ada transaksi untuk kategori fokus ini.":"Belum ada transaksi yang terbaca untuk tanggal ini.",pad+14,end+73);
+  }
+  x.fillStyle="#64748b";x.font="600 20px Arial";x.fillText("Retur mengurangi Qty dan Value. Foto ini terpisah dari ringkasan Daily Sales.",pad,h-45);
+  out.push(await canvasBlob(c));
+ }
+ return out;
 }
 
 function baseReportCanvas(title:string,sub:string,rows:number){

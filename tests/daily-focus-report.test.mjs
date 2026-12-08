@@ -46,3 +46,22 @@ test("unavailable and unreconciled details never print as real zero amounts",asy
   assert.equal(writes.filter(w=>w.s==="—"&&w.y>650).length,8*2);
  }
 });
+
+test("details contain product/staff qty and value only for the requested breakdown, with no invoice identifiers",()=>{
+ const rows=[
+  row({vendor:"Dino",description:"Case iPhone",invoice:"HIDDEN_INV",article:"QA-A",name:"A",qty:2,amount:800000}),
+  row({vendor:"DINO",description:"Case iPhone",article:"QA-A",name:"A",qty:-1,amount:-400000}),
+  row({vendor:"Dino",description:"Case iPhone",article:"QA-A",name:"B",id:"fixture2"}),
+  row({scheme:"VAS",brand:"Qoala",description:"Qoala 24 Bulan 5-10 Juta",name:"C",amount:550000}),
+ ];
+ const summary=lib.dailyFocusReport(date,rows,[]),acc=lib.dailyFocusReport(date,rows,[],"acc"),vas=lib.dailyFocusReport(date,rows,[],"vas");
+ assert.deepEqual(acc.acc,summary.acc);assert.equal(summary.detail,undefined);
+ assert.deepEqual(acc.detail.rows.map(({group,product,staff,qty,value})=>[group,product,staff,qty,value]),[["Dino","Case iPhone","A",1,400000],["Dino","Case iPhone","B",1,400000]]);
+ assert.deepEqual(vas.detail.rows,[{group:"Qoala",product:"Qoala 24 Bulan 5-10 Juta",staff:"C",qty:1,value:550000}]);
+ assert.doesNotMatch(JSON.stringify(acc),/HIDDEN_INV|fixture2|QA-A/);
+});
+test("portrait detail paginates without dropping rows; empty report still has a single page",()=>{
+ const rows=Array.from({length:38},(_,i)=>({group:"Dino",staff:"A",product:"SKU "+i,qty:0,value:0}));
+ const pages=alerts.focusDetailPages(rows);
+ assert.deepEqual(pages.map(p=>p.length),[16,16,6]);assert.deepEqual(pages.flat(),rows);assert.deepEqual(alerts.focusDetailPages([]),[[]]);
+});
