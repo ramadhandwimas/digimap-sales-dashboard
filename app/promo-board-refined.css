@@ -80,3 +80,7 @@
 .pb-page .pb-filters{box-shadow:none}
 .pb-page [role=dialog]{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 @media(max-width:380px){.pb-page .pb-installments{gap:7px;padding:10px}.pb-page .pb-installments>div+div{padding-left:7px}.pb-page .pb-installments b{font-size:12px}.pb-page .pb-installments small{font-size:9px}}
+
+/* Only the outer toolbar sticks on the Accessories catalog. */
+.pb-page .pb-toolbar-accessories{background:#f7f8fc}
+.dark .pb-page .pb-toolbar-accessories{background:#10151f}

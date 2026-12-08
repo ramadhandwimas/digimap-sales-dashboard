@@ -103,3 +103,19 @@ test('Device lists blocking issues before nonblocking New Article notes',async()
   assert.doesNotMatch(text(view.toJSON()),/TEST-NOTE/);
  }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch}
 });
+
+test('Accessories reserves a scan control in the only sticky header, not inside the scrollable filters',async()=>{
+ const originalFetch=globalThis.fetch;let view;
+ globalThis.fetch=async()=>response({active:null,rows:[]});
+ const slot={fixture:"sticky scan slot"};
+ try{
+  await act(async()=>{view=create(React.createElement(Board),{createNodeMock:node=>node.props["data-acc-scan-slot"]===true?slot:null});await tick()});
+  assert.equal(view.root.findAllByProps({"data-acc-scan-slot":true}).length,0);
+  await act(async()=>button(view,"Accessories").props.onClick());
+  const header=view.root.findByType("header");
+  assert.match(header.props.className,/sticky top-0/);
+  assert.equal(header.findAllByProps({"data-acc-scan-slot":true}).length,1);
+  await act(async()=>button(view,"Promo").props.onClick());
+  assert.equal(header.findAllByProps({"data-acc-scan-slot":true}).length,0);
+ }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch}
+});
