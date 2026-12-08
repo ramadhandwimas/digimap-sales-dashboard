@@ -23,9 +23,34 @@ export function expandUpce(code:string){
   f==="4"?n+a+b+c+d+"00000"+e+check:n+a+b+c+d+e+"0000"+f+check;
 }
 
+// Similar codes are search hints, never exact scan results or a persistent mapping.
+type Hint="Pola kode cocok"|"Kode produk mirip"|"Label terhubung ke beberapa produk";
+export type AccessoryBarcodeSuggestion<T>={product:T;reason:Hint};
+const hintKey=(v:string)=>articleKey(v).replace(/[^A-Z0-9]/g,"");
+const demoPattern=/(?:[-_/]D|[-_/]DEMO)$/i;
+function nearArticleRank(input:string,known:string){
+ if(input.length<8||known.length<8||input.length>32||known.length>32||!/[0-9]/.test(input))return 0;
+ if(input===known)return 4;
+ if(/^\d+$/.test(input)){
+  // The full numeric body may be printed without the supplier prefix.
+  const digits=known.match(/^[A-Z]{2,8}(\d{8,14})$/)?.[1];
+  if(!digits)return 0;
+  if(retailBarcodeKey(input)===retailBarcodeKey(digits))return 4;
+  return digits.length-input.length>=1&&digits.length-input.length<=3&&digits.endsWith(input)?2:0;
+ }
+ if(!/[A-Z]/.test(input)||!/[A-Z]/.test(known)||input.slice(0,3)!==known.slice(0,3))return 0;
+ const shortest=Math.min(input.length,known.length),delta=Math.abs(input.length-known.length);
+ if(shortest>=10&&delta>0&&delta<=3&&(input.startsWith(known)||known.startsWith(input)))return 3;
+ if(delta!==0||shortest<10)return 0;
+ let changes=0;
+ for(let i=0;i<input.length;i++)if(input[i]!==known[i]&&++changes>1)return 0;
+ return changes===1?1:0;
+}
+
 export function buildAccessoryBarcodeLookup<T extends AccessoryPriceProduct>(products:readonly T[],aliases:Readonly<Record<string,string>>={}){
  const sap=new Map<string,Set<T>>(),mapemall=new Map<string,Set<T>>(),retail=new Map<string,Set<T>>();
  const aliasIndex=new Map<string,Set<string>>();
+ const hints:Array<{product:T;fields:string[]}>=[];
  const add=<V,>(map:Map<string,Set<V>>,key:string,item:V)=>{if(!key)return;const set=map.get(key);if(set)set.add(item);else map.set(key,new Set([item]))};
  const retailField=(field:string,item:T)=>{
   const code=barcodeKey(field);
@@ -40,20 +65,35 @@ export function buildAccessoryBarcodeLookup<T extends AccessoryPriceProduct>(pro
   add(mapemall,articleKey(product.articleMapemall),product);
   for(const code of product.barcodes??[])if(isRetailBarcode(code))add(retail,retailBarcodeKey(code),product);
   retailField(product.sapArticle,product);retailField(product.articleMapemall,product);
+  if(!demoPattern.test(product.sapArticle)&&!/\bDEMO\b/i.test(product.sapDescription??""))hints.push({product,fields:[...new Set([product.sapArticle,product.articleMapemall].filter(Boolean).map(hintKey))]});
  }
  for(const bank of [confirmedAliases,aliases])for(const [raw,code] of Object.entries(bank)){
   const key=barcodeKey(raw);
   add(aliasIndex,isRetailBarcode(key)?retailBarcodeKey(key):articleKey(key),articleKey(code));
  }
- return (value:unknown):{product?:T;ambiguous:boolean}=>{
+ const similar=(raw:string):AccessoryBarcodeSuggestion<T>[]=>{
+  const input=hintKey(raw);
+  if(input.length<8||input.length>32)return [];
+  const scores=hints.map(({product,fields})=>({product,score:Math.max(0,...fields.map(field=>nearArticleRank(input,field)))})).filter(x=>x.score>0);
+  if(!scores.length)return [];
+  const highest=scores.reduce((a,x)=>Math.max(a,x.score),0);
+  // Show ties instead of choosing a color or variant; keep the list short on mobile.
+  return scores.filter(x=>x.score===highest).sort((a,b)=>a.product.sapArticle.localeCompare(b.product.sapArticle)).slice(0,4).map(({product})=>({product,reason:highest>=2?"Pola kode cocok":"Kode produk mirip"}));
+ };
+ const resolve=(matches:Set<T>,raw:string):{product?:T;ambiguous:boolean;suggestions?:AccessoryBarcodeSuggestion<T>[]}=>{
+  if(matches.size===1)return {product:matches.values().next().value,ambiguous:false};
+  if(matches.size>1)return {ambiguous:true,suggestions:[...matches].slice(0,4).map(product=>({product,reason:"Label terhubung ke beberapa produk"}))};
+  return {ambiguous:false,suggestions:similar(raw)};
+ };
+ return (value:unknown):{product?:T;ambiguous:boolean;suggestions?:AccessoryBarcodeSuggestion<T>[]}=>{
   const raw=barcodeKey(value),key=articleKey(raw),numeric=isRetailBarcode(raw);
   if(!key)return {ambiguous:false};
   if(!numeric){
-   const exact=sap.get(key)??mapemall.get(key);
-   if(exact?.size)return {product:exact.size===1?[...exact][0]:undefined,ambiguous:exact.size>1};
+   const exact=new Set([...(sap.get(key)??[]),...(mapemall.get(key)??[])]);
+   if(exact.size)return resolve(exact,raw);
   }
   const id=numeric?retailBarcodeKey(raw):key,matched=new Set(retail.get(id)??[]);
   for(const article of aliasIndex.get(id)??[])for(const product of sap.get(article)??[])matched.add(product);
-  return {product:matched.size===1?[...matched][0]:undefined,ambiguous:matched.size>1};
+  return resolve(matched,raw);
  };
 }

@@ -30,3 +30,31 @@ test("manual UPC map uses active SAP; conflicts are not silently suppressed and 
  assert.equal(scan("12345679").product,red);
  assert.equal(expandUpce("04252614"),"042100005264");
 });
+
+test("an incomplete printed article and a near variant produce suggestions, not a price result",()=>{
+ const blue=p("SIM50201000015"), red=p("SIM50201000017"), demo={...p("SIM50201000018-D"),sapDescription:"DEMO"};
+ const scan=buildAccessoryBarcodeLookup([red,demo,blue,p("FOO90201000012")]);
+ let hit=scan("SIM5020100001");
+ assert.equal(hit.product,undefined);
+ assert.deepEqual(hit.suggestions.map(x=>x.product),[blue,red]);
+ hit=scan("SIM50201000018");
+ assert.equal(hit.product,undefined);
+ assert.deepEqual(hit.suggestions.map(x=>x.product),[blue,red]);
+ assert.equal(scan("SIM50201000018-D").product,demo);
+ assert.equal(scan("000015").suggestions.length,0);
+ assert.equal(scan("750001200015").suggestions.length,0);
+});
+test("a long numeric suffix is a hint only, while a supported full UPC still opens the exact item",()=>{
+ const a=p("SIM50036398288"), b=p("SIM50036398299");
+ const scan=buildAccessoryBarcodeLookup([a,b]);
+ assert.equal(scan("36398288").product,undefined);
+ assert.deepEqual(scan("36398288").suggestions.map(r=>r.product),[a]);
+ assert.equal(scan("050036398288").product,a);
+ assert.deepEqual(scan("050036398287").suggestions,[]);
+});
+test("same label on two items exposes candidates but never resolves a price by preference",()=>{
+ const a=p("SIMCODE001"), b=p("OTHER001",100,[],"SIMCODE001");
+ const scan=buildAccessoryBarcodeLookup([a,b]), hit=scan("SIMCODE001");
+ assert.equal(hit.ambiguous,true);assert.equal(hit.product,undefined);
+ assert.deepEqual(hit.suggestions.map(x=>x.product),[a,b]);
+});
