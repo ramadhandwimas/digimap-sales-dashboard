@@ -1,5 +1,5 @@
 import {dailyTargetFromConfig} from "@/lib/daily-target-plan";
-import {allocateRupiah,mtWithoutSalesTarget} from "@/lib/daily-target-plan";
+import {allocateRupiah,mtWithoutSalesTarget,withDatedTargetRange,withM238DatedRoster} from "@/lib/daily-target-plan";
 import {buildTargetRecovery} from "@/lib/target-recovery";
 import {loadDailyRecoveryRows} from "@/lib/m238-daily-recovery-source";
 import {readExchangeState} from "@/lib/exchange-detail-store";
@@ -63,7 +63,7 @@ export async function GET(req:NextRequest){
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
  if(!email||!key)return NextResponse.json({error:"Koneksi Google Sheets belum tersedia"},{status:503});
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return NextResponse.json({error:"Tanggal Sales tidak valid."},{status:400});
- const exchange=readExchangeState({email,key}),config=getSheetRanges(SOURCE_ID,["Config!A1:AZ120"],email,key).then(rows=>rows[0]||[]);
+ const exchange=readExchangeState({email,key}),config=getSheetRanges(SOURCE_ID,withDatedTargetRange(["Config!A1:AZ120"],date),email,key).then(([rows=[],dated=[]])=>withM238DatedRoster(rows,dated,date));
  void config.catch(()=>{});
  const recoveryTask=date===current?Promise.all([config,loadDailyRecoveryRows(email,key,date,exchange)]).then(([cfg,rows])=>buildTargetRecovery(cfg,rows,date),()=>null):null;
  let response:Response;

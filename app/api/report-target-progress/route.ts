@@ -3,6 +3,7 @@ import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {getSheetRanges} from "@/lib/google-sheets";
 import {readExchangeState} from "@/lib/exchange-detail-store";
 import {loadTargetBookedRows,loadCurrentDayRows} from "@/lib/m238-daily-recovery-source";
+import {withDatedTargetRange,withM238DatedRoster} from "@/lib/daily-target-plan";
 import {buildTargetProgress,targetWindow} from "@/lib/m238-target-progress";
 
 const ID="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
@@ -18,13 +19,13 @@ export async function GET(req:NextRequest){
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta"}).format(new Date()),end=range.to<today?range.to:today;
  try{
   const exchange=range.from<=end?readExchangeState({email,key}):null;
-  const [[config=[],roster=[]],booked]=await Promise.all([
-   getSheetRanges(ID,["Config!A1:Z120","Config!H28:L55"],email,key),
+  const [[config=[],roster=[],dated=[]],booked]=await Promise.all([
+   getSheetRanges(ID,withDatedTargetRange(["Config!A1:Z120","Config!H28:L55"],period),email,key),
    exchange?loadTargetBookedRows(email,key,range.from,end,exchange):Promise.resolve([]),
    exchange
   ]);
   const live=exchange&&range.from<=today&&range.to>=today&&!booked.some(r=>r.date===today)
    ?await loadCurrentDayRows(email,key,today,exchange,true).catch(()=>null):null;
-  return json(buildTargetProgress(period,mode,range,today,config,roster,booked,live??[]));
+  return json(buildTargetProgress(period,mode,range,today,config,withM238DatedRoster(roster,dated,period,true),booked,live??[]));
  }catch{return json({error:"Data target dan penjualan belum berhasil dibaca. Coba lagi."},503)}
 }

@@ -61,3 +61,19 @@ test("MT at 0% remains in actual sales but has no target, achievement or gap",()
  }
  assert.equal(team.monthlyTeamTargets(period,cfg.map(r=>r.slice(16,21)),[["M238","MT1","Fixture MT","MT","4%"]]).staff[0].share,.04);
 });
+
+test("period policy starts in December without changing legacy weights, store scope or a spanning week",()=>{
+ const baseline=[["M238","A","Fixture A","Manager",.2],["M238","B","Fixture B","Sales",.6],["M238","C","Fixture MT","MT",.2],["M996","D","Other C","Sales",.2]];
+ const policy=[["2026-12","Manager",.25],["2026-12","Sales",.75],["2026-12","MT",0],["2027-03","Sales",.8],["2026-12","Sales","80%"]];
+ assert.equal(plan.effectiveM238TargetWeight("Sales",.6,policy,"2026-11"),.6);
+ assert.deepEqual(plan.withDatedTargetRange(["Config"],"2026-11-30"),["Config"]);
+ assert.equal(plan.withDatedTargetRange(["Config"],"2026-12-01").length,2);
+ assert.deepEqual(plan.withM238DatedRoster(baseline,policy,"2026-12",true).map(r=>r[4]),[.25,.75,0,.2]);
+ assert.deepEqual(baseline.map(r=>r[4]),[.2,.6,.2,.2]);
+ assert.equal(plan.effectiveM238TargetWeight("SALES",.6,policy,"2027-03"),.8);
+ const result=mk(windows[0],[],[],plan.withM238DatedRoster(baseline,policy,period,true));
+ assert.equal(result.from,"2026-12-01");
+ assert.equal(result.shareTotal,1);
+ assert.equal(result.staff.find(r=>r.name==="Fixture MT").target.amount,null);
+ assert.equal(result.staff.reduce((a,r)=>a+(r.target.device||0),0),result.store.target.device);
+});

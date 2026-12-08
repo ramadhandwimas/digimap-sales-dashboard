@@ -36,6 +36,7 @@ test('MTD API reads config and schedule in two batches instead of invoking ten d
   if(id==='@/lib/google-sheets')return{getSheetRanges:async(id,ranges)=>{calls.push(ranges);return ranges.length===1?[config]:[weekly,[]]}};
   if(id==='@/lib/m238-sales-source-cache')return{getCachedSalesSource:async()=>({activeDates,dataCopas:actualSales,rawSales:liveSales})};
   if(id==='@/lib/staff-achievement-report')return report;
+  if(id==='@/lib/daily-target-plan')return plan;
   if(id==='@/lib/staff-report-targets')return allocated;
   if(id==='@/lib/target-recovery')return load('../lib/target-recovery.ts',key=>key==='./daily-target-plan'?plan:sales);
   throw Error('Unexpected dependency '+id);
