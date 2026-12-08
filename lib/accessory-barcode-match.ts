@@ -31,6 +31,12 @@ const demoPattern=/(?:[-_/]D|[-_/]DEMO)$/i;
 function nearArticleRank(input:string,known:string){
  if(input.length<8||known.length<8||input.length>32||known.length>32||!/[0-9]/.test(input))return 0;
  if(input===known)return 4;
+ // Packaging often omits the store's alphabetic prefix (e.g. the brand code).
+ // A whole model suffix with matching letters and digits is still a hint, not a barcode.
+ if(/[A-Z]/.test(input)&&/\d/.test(input)&&known.endsWith(input)){
+  const prefix=known.slice(0,-input.length);
+  if(/^[A-Z]{2,6}$/.test(prefix))return 4;
+ }
  if(/^\d+$/.test(input)){
   // The full numeric body may be printed without the supplier prefix.
   const digits=known.match(/^[A-Z]{2,8}(\d{8,14})$/)?.[1];

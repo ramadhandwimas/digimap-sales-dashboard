@@ -58,3 +58,13 @@ test("same label on two items exposes candidates but never resolves a price by p
  assert.equal(hit.ambiguous,true);assert.equal(hit.product,undefined);
  assert.deepEqual(hit.suggestions.map(x=>x.product),[a,b]);
 });
+
+test("a complete printed model without a store prefix suggests the correct plug and color only",()=>{
+ const eu=p("XYZABC-765-EU-TI"), uk=p("XYZABC-765-UK-TI"), other=p("XYZABC-765-EU-BK");
+ const scan=buildAccessoryBarcodeLookup([uk,other,eu]);
+ const hit=scan("ABC-765-EU-TI");
+ assert.equal(hit.product,undefined);
+ assert.deepEqual(hit.suggestions.map(row=>row.product),[eu]);
+ assert.equal(scan("XYZABC-765-EU-TI").product,eu);
+ assert.equal(scan("ABC-765-EU-TI").ambiguous,false);
+});
