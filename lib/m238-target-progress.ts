@@ -4,7 +4,7 @@ import {isValidSale,saleKind,type SalesRow} from "./m238-sales-sanitize";
 
 export type TargetMode="weekly"|"monthly";
 export type TargetValues=Record<TeamTargetKind,number|null>;
-export type TargetProgressRow={name:string;target:TargetValues;actual:TargetValues};
+export type TargetProgressRow={name:string;target:TargetValues;actual:TargetValues;targetExempt?:boolean};
 export type TargetProgress={period:string;mode:TargetMode;from:string;to:string;asOf:string|null;missingDates:string[];live:boolean;store:TargetProgressRow;staff:TargetProgressRow[];shareTotal:number};
 export const TARGET_LABELS={amount:"Total Value",device:"Device",accessories:"ACC",vas:"VAS"} as const;
 const date=(v:number)=>new Date(v).toISOString().slice(0,10);
@@ -45,7 +45,7 @@ export function buildTargetProgress(period:string,mode:TargetMode,window:{from:s
   }
   return out;
  }
- const store={name:"TOTAL TOKO",target:targets(monthly.store),actual:numValues(asOf?0:null)},people=new Map(monthly.staff.map(p=>[p.id,{name:p.name,target:targets(p.targets),actual:numValues(asOf?0:null)}]));
+ const store={name:"TOTAL TOKO",target:targets(monthly.store),actual:numValues(asOf?0:null)},people=new Map(monthly.staff.map(p=>[p.id,{name:p.name,target:targets(p.targets),actual:numValues(asOf?0:null),...(p.targetExempt?{targetExempt:true}:{})}]));
  // When the roster accounts for the whole target, preserve both the published
  // weekly store total and each person's monthly total, including rounding.
  if(mode==="weekly"&&Math.abs(monthly.shareTotal-1)<1e-7){

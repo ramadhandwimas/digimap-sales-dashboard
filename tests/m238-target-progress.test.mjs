@@ -50,3 +50,14 @@ test("missing and partial Config shares are never filled in or inflated",()=>{
  const noVas=t.buildTargetProgress(period,"weekly",windows[1],"2026-12-08",blank,roster,[],[]);
  assert.equal(noVas.store.target.vas,null);
 });
+
+test("MT at 0% remains in actual sales but has no target, achievement or gap",()=>{
+ const rows=[["M238","A","Alpha","Sales",.965],["M238","MT1","Fixture MT","MT",0]];
+ const sale=row("2026-12-06","MT1","VAS",21);
+ for(const w of [mk(windows[1],[sale],[],rows),t.buildTargetProgress(period,"monthly",t.targetWindow(period,"monthly"),"2026-12-08",cfg,rows,[sale],[])]){
+  const mt=w.staff.find(s=>s.name==="Fixture MT");assert.equal(mt.targetExempt,true);assert.equal(w.shareTotal,.965);
+  assert.deepEqual(mt.target,{amount:null,device:null,accessories:null,vas:null});assert.equal(mt.actual.vas,21);
+  assert.equal(w.store.actual.vas,21);assert.deepEqual(t.targetProgressMetric(mt,"vas"),{target:null,actual:21,ach:null,gap:null});
+ }
+ assert.equal(team.monthlyTeamTargets(period,cfg.map(r=>r.slice(16,21)),[["M238","MT1","Fixture MT","MT","4%"]]).staff[0].share,.04);
+});

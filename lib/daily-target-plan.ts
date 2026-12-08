@@ -22,3 +22,11 @@ export function monthlyDailyTargets(config:unknown[][],period:string){
 export function dailyTargetFromConfig(config:unknown[][],date:string):PlannedTarget{
  const plan=monthlyDailyTargets(config,date.slice(0,7));return plan.days.find(d=>d.date===date)||{amount:0,device:0,accessories:0,vas:0};
 }
+
+// A management trainee with no Config allocation must not pick up the
+// automatic daily backup weight. A later explicit positive Config %T restores it.
+export function mtWithoutSalesTarget(position:unknown,share:unknown){
+ const role=String(position??"").trim().replace(/\s+/g," ");
+ const weight=Number(String(share??"").trim().replace(/%$/,"").replace(",","."));
+ return /^(?:MT|Management Trainee)$/i.test(role)&&!(weight>0);
+}

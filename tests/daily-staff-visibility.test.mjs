@@ -13,11 +13,12 @@ const schedule=[['NOVEMBER','','',1,2,3,4,5,6,7],['NIK','NAME','POSITION'],
  ['100003','Training seller','Sales Assistant','TRAINING','TRAINING','TRAINING','TRAINING','TRAINING'],
  ['100004','Bagas','Sales Assistant','OFF','OFF','OFF','OFF','OFF']];
 function sale(id,name,amount){return {date,id,name,store:'M238',amount,qty:1,invoices:1,iphone:1,validation:'MATCH'}}
-async function run({fresh=false,weekly=schedule}={}){
+async function run({fresh=false,weekly=schedule,mt=false}={}){
  const fast=[sale('100001','Active',100),sale('100002','Sekar',200),sale('100003','Training seller',300),sale('100005','Outside roster',400)];
  const config=Array.from({length:31},()=>[]);config[0][22]='kamis';config[0][23]=1000;
  config[27]=[,,,,,,,'M238','100001','Active','Sales Assistant',1];
- const fixed=fast.map(r=>({...r,position:'Sales Assistant',status:'EXTRA',share:0,targets:{amount:0,accessories:0,vas:0}}));
+ if(mt){fast.push(sale('100006','Training MT',150));config[28]=[,,,,,,,'M238','100006','Training MT','MT',0]}
+ const fixed=fast.map(r=>({...r,position:'Sales Assistant',...(mt&&r.id==='100006'?{liveStatus:'Tanpa target'}:{}),status:'EXTRA',share:0,targets:{amount:0,accessories:0,vas:0}}));
  const next={NextRequest:class{constructor(url){this.nextUrl=url}},NextResponse:{json:(body,init={})=>({body,status:init.status||200,json:async()=>body})}};
  const loaded={exports:{}},mocks={
   '@/lib/daily-target-plan':planModule.exports,
@@ -27,7 +28,7 @@ async function run({fresh=false,weekly=schedule}={}){
   '@/lib/exchange-detail-store':{readExchangeState:async()=>({details:[],legacy:[]})},
   '@/lib/google-sheets':{getSheetRanges:async(_id,ranges)=>ranges[0].includes('Schedule weekly')?[weekly]:ranges[0].includes('Config!')?[config]:[fast,weekly]},
   '@/lib/m238-fast-sales':{cacheFromValues:r=>r,isoDate:v=>v??date},
-  '@/app/api/daily-fixed/route':{GET:async()=>next.NextResponse.json({date,staff:fixed,total:{amount:1000}})}
+  '@/app/api/daily-fixed/route':{GET:async()=>next.NextResponse.json({date,staff:fixed,total:{amount:mt?1150:1000}})}
  };
  new Function('require','module','exports',code)(id=>{if(!(id in mocks))throw Error(id);return mocks[id]},loaded,loaded.exports);
  const oldEmail=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,oldKey=process.env.GOOGLE_PRIVATE_KEY;
@@ -47,4 +48,11 @@ for(const fresh of [false,true])test(`daily ${fresh?'live fallback':'cache'} inc
 });
 test('missing schedule still displays sellers with zero target',async()=>{
  const data=await run({fresh:true,weekly:[]});assert.equal(data.staff.length,4);assert.equal(data.staff.reduce((sum,p)=>sum+p.amount,0),1000);assert.ok(data.staff.every(p=>p.targets.amount===0));
+});
+
+for(const fresh of [false,true])test(`MT with Config 0 is not allocated a daily fallback target (${fresh?"live":"cache"})`,async()=>{
+ const weekly=[...schedule,['100006','Training MT','Sales Assistant','D047','D047','D047','D047','D047']];
+ const data=await run({fresh,weekly,mt:true}),trainee=data.staff.find(p=>p.id==='100006');
+ assert.equal(trainee.amount,150);assert.equal(trainee.targets.amount,0);assert.equal(trainee.liveStatus,"Tanpa target");assert.equal(data.total.amount,1150);
+ if(!fresh)assert.equal(data.staff.find(p=>p.id==='100001').targets.amount,1000);
 });

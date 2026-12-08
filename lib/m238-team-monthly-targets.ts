@@ -1,9 +1,9 @@
-import {allocateRupiah} from "./daily-target-plan";
+import {allocateRupiah,mtWithoutSalesTarget} from "./daily-target-plan";
 
 export const TEAM_TARGET_KEYS=["amount","device","accessories","vas"] as const;
 export type TeamTargetKind=typeof TEAM_TARGET_KEYS[number];
 type Targets=Record<TeamTargetKind,number|null>;
-export type MonthlyTeamTargets={period:string;store:Targets;allocated:Targets;shareTotal:number;staff:{id:string;name:string;position:string;share:number|null;targets:Targets}[]};
+export type MonthlyTeamTargets={period:string;store:Targets;allocated:Targets;shareTotal:number;staff:{id:string;name:string;position:string;share:number|null;targetExempt?:boolean;targets:Targets}[]};
 const text=(value:unknown)=>String(value??"").trim();
 const fields=(values:Array<number|null>):Targets=>({amount:values[0],device:values[1],accessories:values[2],vas:values[3]});
 function currency(value:unknown){
@@ -23,11 +23,12 @@ export function monthlyTeamTargets(period:string,configTargets:unknown[][],confi
  const label=new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")).toLowerCase();
  const source=configTargets.find(row=>text(row[0]).toLowerCase()===label);
  const amounts=TEAM_TARGET_KEYS.map((_,i)=>currency(source?.[i+1]));
- const roster=new Map<string,{id:string;name:string;position:string;share:number|null}>();
+ const roster=new Map<string,{id:string;name:string;position:string;share:number|null;targetExempt?:boolean}>();
  for(const row of configStaff){
   const[store,id,name,position]=row.map(text);
   if(store?.toUpperCase()!=="M238"||!id||!name||/SUPERVISOR|\bSPV\b|\bONLINE\b|digimap\.co\.id/i.test(`${name} ${position}`))continue;
-  roster.set(id,{id,name,position:position||"Staff M238",share:ratio(row[4])});
+  const targetExempt=mtWithoutSalesTarget(position,row[4]);
+  roster.set(id,{id,name,position:position||"Staff M238",share:targetExempt?null:ratio(row[4]),...(targetExempt?{targetExempt}:{} )});
  }
  const members=[...roster.values()],weights=members.map(m=>m.share??0),shareTotal=weights.reduce((sum,q)=>sum+q,0);
  const distribution=amounts.map(amount=>amount===null?null:members.length&&Math.abs(shareTotal-1)<1e-7?allocateRupiah(amount,weights):weights.map(w=>Math.round(amount*w)));

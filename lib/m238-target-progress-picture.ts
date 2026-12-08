@@ -29,7 +29,7 @@ export async function targetProgressPicture(data:TargetProgress,key:TeamTargetKi
   rows.forEach((r,i)=>{
    const y=top+head+i*h;
    x.fillStyle=i===0?"#dfebff":i%2?"#f8fafc":"#fff";x.fillRect(p,y,w-2*p,h-1);
-   write(r.name,p+14,y+32,28,"#10172b",800);
+   write(r.targetExempt?`${r.name} · Tanpa target`:r.name,p+14,y+32,28,"#10172b",800);
    TEAM_TARGET_KEYS.forEach((k,j)=>{
     const b=p+j*width,v=targetProgressMetric(r,k);
     if(j){x.fillStyle="#dbe5f2";x.fillRect(b,y+44,1,112)}
@@ -46,7 +46,7 @@ export async function targetProgressPicture(data:TargetProgress,key:TeamTargetKi
  rows.forEach((r,i)=>{
   const y=top+head+i*h,v=targetProgressMetric(r,key);
   x.fillStyle=i===0?"#dfebff":i%2?"#f8fafc":"#fff";x.fillRect(p,y,w-2*p,h-1);
-  [r.name,targetMoney(v.target),targetMoney(v.actual),targetPercent(v.ach),targetMoney(v.gap)].forEach((s,j)=>write(s,columns[j].x,y+47,j?28:27,j===4&&v.gap!==null?(v.gap>0?"#b42318":"#187343"):"#10172b",i===0||j===4?800:650,j?"right":"left",columns[j].width));
+  [r.targetExempt?`${r.name} · Tanpa target`:r.name,targetMoney(v.target),targetMoney(v.actual),targetPercent(v.ach),targetMoney(v.gap)].forEach((s,j)=>write(s,columns[j].x,y+47,j?28:27,j===4&&v.gap!==null?(v.gap>0?"#b42318":"#187343"):"#10172b",i===0||j===4?800:650,j?"right":"left",columns[j].width));
  });
  }
  write("Sisa target = target periode − aktual (minimum Rp0). Target staff mengikuti bobot Config.",p,bottom+37,23,"#475569");

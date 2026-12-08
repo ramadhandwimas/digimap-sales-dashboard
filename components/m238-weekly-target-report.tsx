@@ -83,7 +83,7 @@ export default function WeeklyTargetReport({period,anchor,anchorLabel,selected}:
  </div>;
  const renderRow=(r:TargetProgressRow,store=false)=>{
   const v=targetProgressMetric(r,category);
-  return <div className={`m238m-target-progress-row ${store?"store":""}`}><div><strong>{r.name}</strong><b className={v.gap===null?"":v.gap>0?"behind":"met"}>{v.gap===null?"Belum tersedia":v.gap>0?`Kurang ${targetMoney(v.gap)}`:"Target tercapai"}</b></div><dl><div><dt>Target</dt><dd>{targetMoney(v.target)}</dd></div><div><dt>Aktual</dt><dd>{targetMoney(v.actual)}</dd></div><div><dt>Ach</dt><dd>{targetPercent(v.ach)}</dd></div></dl></div>
+  return <div className={`m238m-target-progress-row ${store?"store":""}`}><div><strong>{r.name}</strong><b className={v.gap===null?"":v.gap>0?"behind":"met"}>{r.targetExempt?"Tanpa target":v.gap===null?"Belum tersedia":v.gap>0?`Kurang ${targetMoney(v.gap)}`:"Target tercapai"}</b></div><dl><div><dt>Target</dt><dd>{targetMoney(v.target)}</dd></div><div><dt>Aktual</dt><dd>{targetMoney(v.actual)}</dd></div><div><dt>Ach</dt><dd>{targetPercent(v.ach)}</dd></div></dl></div>
  };
  return <section className="m238m-card m238m-target-progress" aria-label="Target dan Gap">
   <button className="m238m-target-progress-opener" aria-expanded={expanded} onClick={()=>{if(expanded)resetPhoto();setExpanded(!expanded)}}>
@@ -109,7 +109,7 @@ export default function WeeklyTargetReport({period,anchor,anchorLabel,selected}:
     {photoError&&!shownPhoto?<p role="status" className="m238m-notice">{photoError}</p>:null}
     <div className="m238m-section-head"><h2>Per staff</h2><button className="m238m-mini-action" onClick={()=>{resetPhoto();setRetry(v=>v+1)}}>Update aktual</button></div>
     {data.staff.map((r,i)=>view==="combined"?<details key={i} className="m238m-target-combined-person">
-     <summary><strong>{r.name}</strong><span>Sisa total: {targetMoney(targetProgressMetric(r,"amount").gap)}</span></summary>
+     <summary><strong>{r.name}</strong><span>{r.targetExempt?"Tanpa target":`Sisa total: ${targetMoney(targetProgressMetric(r,"amount").gap)}`}</span></summary>
      {renderCombined(r)}
     </details>:<div key={i}>{renderRow(r)}</div>)}
    </>:null}

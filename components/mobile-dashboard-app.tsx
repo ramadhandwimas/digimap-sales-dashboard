@@ -350,7 +350,7 @@ export default function MobileDashboardApp(){
   const teamAll=useMemo(()=>(overview?.staff||[]).filter(x=>!/digimap\.co\.id|online/i.test(`${x.name} ${x.position||""}`)).sort((a,b)=>b.amount-a.amount),[overview]);
   const team=useMemo(()=>{
     if(teamFilter==="top")return [...teamAll].slice(0,3);
-    if(teamFilter==="low")return teamAll.filter(s=>{const target=s.targets?.amount||s.target||0,ar=target?s.amount/target*100:(s.achievement||0);return ar<100}).sort((a,b)=>{const ta=a.targets?.amount||a.target||0,tb=b.targets?.amount||b.target||0,aa=ta?a.amount/ta*100:(a.achievement||0),ab=tb?b.amount/tb*100:(b.achievement||0);return aa-ab||(tb-b.amount)-(ta-a.amount)});
+    if(teamFilter==="low")return teamAll.filter(s=>{const target=s.targets?.amount||s.target||0,ar=target?s.amount/target*100:(s.achievement||0);return target>0&&ar<100}).sort((a,b)=>{const ta=a.targets?.amount||a.target||0,tb=b.targets?.amount||b.target||0,aa=ta?a.amount/ta*100:(a.achievement||0),ab=tb?b.amount/tb*100:(b.achievement||0);return aa-ab||(tb-b.amount)-(ta-a.amount)});
     return teamAll;
   },[teamAll,teamFilter]);
 
@@ -1161,7 +1161,7 @@ function TeamScreen({rows,allRows,filter,setFilter,onStaff,period,showMonthActua
  const scored=rows.map((s,i)=>{const target=s.targets?.amount||s.target||0,ar=target?s.amount/target*100:(s.achievement||0);return{...s,rank:i+1,ar,target}});
  const allScored=allRows.map(s=>{const target=s.targets?.amount||s.target||0,ar=target?s.amount/target*100:(s.achievement||0);return{...s,ar,target}});
  const achieved=allScored.filter(s=>s.ar>=100).length;
- const follow=allScored.filter(s=>s.ar<100).length;
+ const follow=allScored.filter(s=>s.target>0&&s.ar<100).length;
  const avgUpt=allScored.length?allScored.reduce((a,s)=>a+Number(s.upt||0),0)/allScored.length:0;
  const actualById=new Map(allRows.map(row=>[row.id,row]));
  const withActual=showActual&&showMonthActual;
@@ -1181,7 +1181,7 @@ function TeamScreen({rows,allRows,filter,setFilter,onStaff,period,showMonthActua
    <div className="m238m-chips m238m-target-kind">{targetLabels.map(([key,label])=><button type="button" key={key} className={targetKind===key?"active":""} aria-pressed={targetKind===key} onClick={()=>setTargetKind(key)}>{label}</button>)}</div>
    {snap&&showMonthActual?<button type="button" className="m238m-target-actual-toggle" aria-expanded={withActual} onClick={()=>setShowActual(v=>!v)}>{withActual?"Sembunyikan aktual":"Lihat aktual, Ach, dan Gap"}</button>:null}
    {targetLoading&&!snap?<p role="status" className="m238m-empty">Memuat target bulanan…</p>:null}
-   {snap?<div className="m238m-monthly-target-table-wrap"><table className={`m238m-monthly-target-table${withActual?"":" target-only"}`}><thead><tr><th>Staff</th><th>Target {targetName}</th>{withActual?<><th>Aktual</th><th>Ach</th><th>Gap</th></>:null}</tr></thead><tbody>{targetRows.map(s=><tr key={s.id}><td><strong>{shortStaffName(s.name)}</strong><small>{s.position}</small>{targetKind==="amount"?<small className="m238m-staff-target-split">Device {displayedMoney(s.targets.device)} · ACC {displayedMoney(s.targets.accessories)} · VAS {displayedMoney(s.targets.vas)}</small>:null}</td><td>{displayedMoney(s.target)}</td>{withActual?<><td>{displayedMoney(s.actual)}</td><td><b className={s.achievement!==null&&s.achievement>=100?"positive":"warning"}>{s.achievement===null?"—":pct(s.achievement)}</b></td><td>{displayedMoney(s.gap)}</td></>:null}</tr>)}</tbody><tfoot><tr><td>Total alokasi staff</td><td>{displayedMoney(totalTarget)}</td>{withActual?<><td>{displayedMoney(totalActual)}</td><td>{totalTarget&&totalActual!==null?pct(totalActual/totalTarget*100):"—"}</td><td>{totalTarget!==null&&totalActual!==null?displayedMoney(Math.max(0,totalTarget-totalActual)):"—"}</td></>:null}</tr></tfoot></table>{!targetRows.length?<p className="m238m-empty">Daftar staff M238 belum tercatat.</p>:null}</div>:null}
+   {snap?<div className="m238m-monthly-target-table-wrap"><table className={`m238m-monthly-target-table${withActual?"":" target-only"}`}><thead><tr><th>Staff</th><th>Target {targetName}</th>{withActual?<><th>Aktual</th><th>Ach</th><th>Gap</th></>:null}</tr></thead><tbody>{targetRows.map(s=><tr key={s.id}><td><strong>{shortStaffName(s.name)}</strong><small>{s.position}</small>{targetKind==="amount"?<small className="m238m-staff-target-split">Device {displayedMoney(s.targets.device)} · ACC {displayedMoney(s.targets.accessories)} · VAS {displayedMoney(s.targets.vas)}</small>:null}</td><td>{s.targetExempt?"Tanpa target":displayedMoney(s.target)}</td>{withActual?<><td>{displayedMoney(s.actual)}</td><td><b className={s.achievement!==null&&s.achievement>=100?"positive":"warning"}>{s.achievement===null?"—":pct(s.achievement)}</b></td><td>{displayedMoney(s.gap)}</td></>:null}</tr>)}</tbody><tfoot><tr><td>Total alokasi staff</td><td>{displayedMoney(totalTarget)}</td>{withActual?<><td>{displayedMoney(totalActual)}</td><td>{totalTarget&&totalActual!==null?pct(totalActual/totalTarget*100):"—"}</td><td>{totalTarget!==null&&totalActual!==null?displayedMoney(Math.max(0,totalTarget-totalActual)):"—"}</td></>:null}</tr></tfoot></table>{!targetRows.length?<p className="m238m-empty">Daftar staff M238 belum tercatat.</p>:null}</div>:null}
    <Card className="m238m-team-disclaimer"><strong>Sumber Target</strong><p>Target bulanan diambil dari Config dan dialokasikan sesuai %T staff. Staff tetap ditampilkan meski belum ada penjualan, libur, atau training. Tanda — berarti target belum diisi.</p></Card>
   </>:<>
   <div className="m238m-team-summary">
@@ -1192,12 +1192,12 @@ function TeamScreen({rows,allRows,filter,setFilter,onStaff,period,showMonthActua
   <div className="m238m-chips">{[["all","Semua"],["top","Top"],["low","Perlu Follow-up"]].map(([k,l])=><button key={k} className={filter===k?"active":""} onClick={()=>setFilter(k)}>{l}</button>)}</div>
   <div className="m238m-section-head"><h2>Team Performance</h2><span>{label}</span></div>
   <div className="m238m-team-cards">{scored.map(s=><button key={s.id} className="m238m-team-card-button" onClick={()=>onStaff(s)}>
-    <Card className={"m238m-team-performance-card "+(s.ar>=100?"achieve":"follow")}>
+    <Card className={"m238m-team-performance-card "+(s.target<=0?"":s.ar>=100?"achieve":"follow")}>
       <div className="m238m-team-performance-head">
         <div className="m238m-team-rank">#{s.rank}</div>
         <div className="m238m-avatar">{initials(s.name)}</div>
         <div className="m238m-team-name"><strong>{shortStaffName(s.name)}</strong><span>{s.position||"Staff M238"}</span></div>
-        <div className={"m238m-status-pill "+(s.ar>=100?"positive":"warning")}>{s.ar>=100?"Achieve":"Follow-up"}</div>
+        <div className={"m238m-status-pill "+(s.target<=0?"":s.ar>=100?"positive":"warning")}>{s.target<=0?"Tanpa target":s.ar>=100?"Achieve":"Follow-up"}</div>
       </div>
       <div className="m238m-team-sales"><span>Sales</span><strong>{money.format(s.amount)}</strong><b>{pct(s.ar)}</b></div>
       <Progress value={s.ar}/>
