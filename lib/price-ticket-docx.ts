@@ -1,5 +1,4 @@
-import {readFile} from "node:fs/promises";
-import path from "node:path";
+import {readOriginalTicket} from "@/lib/price-ticket-platform";
 import JSZip from "jszip";
 import {monthly,ticketMonthly,type PriceTicketTemplate,type TicketSyncResult} from "@/lib/price-ticket";
 
@@ -35,7 +34,7 @@ function replaceAcrossTextRuns(paragraph:string,before:string,after:string){
 
 export async function renderPriceTicketDocx(ticket:PriceTicketTemplate,resolved:TicketSyncResult){
   if(resolved.status==="BLOCKED")throw new PriceTicketDocxError("Word diblokir karena ada SKU yang belum ditemukan atau memiliki harga konflik. Periksa status sinkronisasi lebih dulu.");
-  const source=await readFile(path.join(process.cwd(),"public","price-tickets","master",ticket.masterFile));
+  const source=await readOriginalTicket("master",ticket.masterFile);
   if(!resolved.changedCount)return source;
   const replacements=new Map<number,number>();
   for(const item of resolved.slots){

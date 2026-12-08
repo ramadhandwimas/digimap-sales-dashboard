@@ -15,6 +15,7 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "cloudflare:check": "vinext check",
+    "precloudflare:build": "node scripts/prepare-pdf-assets.mjs",
     "cloudflare:build": "vinext build",
     "cloudflare:deploy": "vinext deploy",
     "prebuild": "node scripts/prepare-pdf-assets.mjs",

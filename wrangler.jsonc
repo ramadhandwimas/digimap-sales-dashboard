@@ -5,7 +5,10 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
-  "main": "vinext/server/app-router-entry",
+  "main": "./m238-cloudflare-entry.ts",
+  "d1_databases": [
+    {"binding":"PRICE_TICKET_DB","database_name":"m238-price-tickets","database_id":"ab646ae2-a561-4c22-95dc-0fb34165edb4"}
+  ],
   "assets": {
     "directory": "./dist/client",
     "not_found_handling": "none",

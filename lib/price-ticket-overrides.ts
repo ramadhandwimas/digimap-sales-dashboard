@@ -4,12 +4,12 @@ export type ManualPriceOverrides=Record<string,number>;
 
 export function parsePriceOverrides(value:string|null):ManualPriceOverrides{
   if(!value)return{};
-  const result:ManualPriceOverrides={};
+  const result:ManualPriceOverrides=Object.create(null);
   for(const pair of value.split(",")){
     const divider=pair.indexOf(":");
     if(divider<1)continue;
     const id=pair.slice(0,divider),price=Number(pair.slice(divider+1));
-    if(id&&Number.isSafeInteger(price)&&price>0)result[id]=price;
+    if(/^[a-z0-9-]{1,48}$/.test(id)&&Number.isSafeInteger(price)&&price>0)result[id]=price;
   }
   return result;
 }

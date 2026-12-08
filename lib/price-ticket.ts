@@ -109,8 +109,7 @@ export type TicketSlotResult=TicketPriceSlot&{status:"CURRENT"|"CHANGED"|"MISSIN
 export type TicketSyncResult=PriceTicketTemplate&{status:"CURRENT"|"CHANGED"|"BLOCKED";slots:TicketSlotResult[];changedCount:number;warningCount:number};
 
 const same=(actual:string,expected:string)=>actual.toLowerCase()===expected.toLowerCase();
-function matches(product:PromoProduct,match:TicketMatch){
-  const meta=parsePromoSku(product);
+function matches(meta:ReturnType<typeof parsePromoSku>,match:TicketMatch){
   if(!same(meta.model,match.model))return false;
   if(match.capacity&&!same(meta.capacity,match.capacity))return false;
   if(match.connectivity&&!same(meta.connectivity,match.connectivity))return false;
@@ -120,10 +119,16 @@ function matches(product:PromoProduct,match:TicketMatch){
   return true;
 }
 
-export function resolvePriceTickets(products:PromoProduct[]):TicketSyncResult[]{
-  return PRICE_TICKETS.map(ticket=>{
+export function resolvePriceTickets(products:PromoProduct[],templates=PRICE_TICKETS):TicketSyncResult[]{
+  const byModel=new Map<string,{meta:ReturnType<typeof parsePromoSku>;product:PromoProduct}[]>();
+  for(const product of products){
+    if(!(product.normalPrice>0))continue;
+    const meta=parsePromoSku(product),key=meta.model.toLowerCase(),list=byModel.get(key);
+    if(list)list.push({meta,product});else byModel.set(key,[{meta,product}]);
+  }
+  return templates.map(ticket=>{
     const slots=ticket.slots.map<TicketSlotResult>(source=>{
-      const found=products.filter(product=>matches(product,source.match)&&product.normalPrice>0);
+      const found=(byModel.get(source.match.model.toLowerCase())||[]).filter(entry=>matches(entry.meta,source.match)).map(entry=>entry.product);
       const prices=[...new Set(found.map(product=>product.normalPrice))];
       if(!found.length)return{...source,status:"MISSING",currentFullPrice:null,articles:[]};
       if(prices.length!==1)return{...source,status:"CONFLICT",currentFullPrice:null,articles:found.map(product=>product.sapArticle)};
