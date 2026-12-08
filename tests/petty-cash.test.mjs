@@ -22,7 +22,7 @@ test('history reopens the latest saved version of each form without losing other
 });
 function apiFixture({session={nik:'spv',name:'SPV'},allowed=true,rows=[]}={}){
  const calls=[],sheets={ensureSheet:async()=>calls.push('ensure'),getSheetRangesFresh:async()=>[rows],sheetRequestOnce:async(...args)=>{calls.push(JSON.parse(args[4].body));return {ok:true}}};
- const api=load('../app/api/spv/petty-cash/route.ts',id=>id==='next/server'?{NextResponse:{json:(data,options)=>({data,status:options?.status||200,cookies:{set:(...args)=>calls.push({cookie:args})}})}}:id==='@/lib/auth-session'?{SESSION_COOKIE:'session',verifySessionToken:()=>session,createSessionToken:()=> 'qa-signed-spv',sessionCookieOptions:{}}:id==='@/lib/google-sheets'?sheets:id==='@/lib/spv-access'?{isStoreSpv:async()=>allowed}:cash);
+ const api=load('../app/api/spv/petty-cash/route.ts',id=>id==='next/server'?{NextResponse:{json:(data,options)=>({data,status:options?.status||200,cookies:{set:(...args)=>calls.push({cookie:args})}})}}:id==='@/lib/auth-session'?{SESSION_COOKIE:'session',verifySessionToken:()=>session,createSessionToken:()=> 'qa-signed-spv',existingSessionCookieOptions:()=>({})}:id==='@/lib/google-sheets'?sheets:id==='@/lib/spv-access'?{isStoreSpv:async()=>allowed}:cash);
  const req=(body,query='')=>({cookies:{get:()=>({value:'test'})},headers:new Map(),nextUrl:new URL('https://dashboard.test/api/spv/petty-cash'+query),json:async()=>body});
  return {api,calls,req};
 }

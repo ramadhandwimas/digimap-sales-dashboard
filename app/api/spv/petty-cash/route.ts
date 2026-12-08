@@ -1,5 +1,5 @@
 import {NextRequest,NextResponse} from "next/server";
-import {createSessionToken,SESSION_COOKIE,sessionCookieOptions,verifySessionToken} from "@/lib/auth-session";
+import {createSessionToken,SESSION_COOKIE,existingSessionCookieOptions,verifySessionToken} from "@/lib/auth-session";
 import {ensureSheet,getSheetRangesFresh,sheetRequestOnce} from "@/lib/google-sheets";
 import {isStoreSpv} from "@/lib/spv-access";
 import {latestCashRecords,validatePettyCash} from "@/lib/petty-cash";
@@ -14,7 +14,7 @@ async function authorize(req:NextRequest){
  if(!await isStoreSpv(session.nik,email,key))return {error:"Menu ini khusus SPV M238.",status:403} as const;
  return {session,email,key,upgrade:true};
 }
-function upgraded(response:NextResponse,auth:{session:{nik:string;name:string};upgrade:boolean}){if(auth.upgrade)response.cookies.set(SESSION_COOKIE,createSessionToken(auth.session.nik,auth.session.name,true),sessionCookieOptions);return response}
+function upgraded(response:NextResponse,auth:{session:{nik:string;name:string;exp:number};upgrade:boolean}){if(auth.upgrade)response.cookies.set(SESSION_COOKIE,createSessionToken(auth.session.nik,auth.session.name,true,auth.session.exp),existingSessionCookieOptions(auth.session.exp));return response}
 async function readRecords(email:string,key:string){
  await ensureSheet(MASTER,TAB,["ID","Revision","Updated At","Updated By","Form JSON"],email,key);
  const [rows]=await getSheetRangesFresh(MASTER,[`'${TAB}'!A2:E`],email,key);

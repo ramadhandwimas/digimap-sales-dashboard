@@ -4,7 +4,6 @@ import "./globals.css";
 import "./mobile-dashboard.css";
 import "./mobile-settings.css";
 import "./promo-board-refined.css";
-import IdleLogout from "@/components/idle-logout";
 import MobileTabScrollReset from "@/components/mobile-tab-scroll-reset";
 import MobileInvoiceTapFix from "@/components/mobile-invoice-tap-fix";
 import DashboardAccessTracker from "@/components/dashboard-access-tracker";
@@ -57,7 +56,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
-      <body className="m238-apple-ui antialiased"><IdleLogout/><MobileTabScrollReset/><MobileInvoiceTapFix/><DashboardAccessTracker/><DashboardPresenceTracker/>{children}</body>
+      <body className="m238-apple-ui antialiased"><MobileTabScrollReset/><MobileInvoiceTapFix/><DashboardAccessTracker/><DashboardPresenceTracker/>{children}</body>
     </html>
   );
 }

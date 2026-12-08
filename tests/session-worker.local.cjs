@@ -1,0 +1,20 @@
+const {Miniflare}=require("miniflare"),{MockAgent}=require("undici"),assert=require("node:assert/strict"),{generateKeyPairSync}=require("node:crypto"),fs=require("node:fs"),path=require("node:path");
+const dir=path.resolve("dist/server"),files=fs.readdirSync(dir,{recursive:true}).filter(f=>f!=="index.js"&&/\.(js|css|json)$/.test(f)&&!f.startsWith(".")).sort();
+const {privateKey}=generateKeyPairSync("rsa",{modulusLength:2048,privateKeyEncoding:{type:"pkcs8",format:"pem"},publicKeyEncoding:{type:"spki",format:"pem"}});
+const mock=new MockAgent();mock.disableNetConnect();
+mock.get("https://oauth2.googleapis.com").intercept({path:"/token",method:"POST"}).reply(200,{access_token:"fixture-token"}).persist();
+let warmups=0;
+mock.get("https://sheets.googleapis.com").intercept({path:/\/values:batchGet\?/}).reply(200,()=>{warmups++;return{valueRanges:[{values:[["M238","99999999","Synthetic Staff","Sales Assistant"]]},{values:[]}]}}).persist();
+mock.get("https://sheets.googleapis.com").intercept({path:/\/values\/.*:append\?/,method:"POST"}).reply(200,{updates:{updatedRows:1}}).persist();
+const mf=new Miniflare({modules:["index.js",...files].map(f=>({type:f.endsWith(".js")?"ESModule":"Text",path:dir+"/"+f})),modulesRoot:dir,compatibilityDate:"2026-05-22",compatibilityFlags:["nodejs_compat"],bindings:{GOOGLE_SERVICE_ACCOUNT_EMAIL:"qa@example.invalid",GOOGLE_PRIVATE_KEY:privateKey,DASHBOARD_AUTH_SECRET:"local-session-qa-only",DASHBOARD_LOGIN_PASSWORD:"local-pass-only"},fetchMock:mock});
+(async()=>{try{
+ const base=(await mf.ready).origin;
+ const get=(url,policy={})=>mf.dispatchFetch(base+url,{redirect:"manual",...policy});
+ let res=await get("/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({nik:"99999999",password:"local-pass-only"})});const body=await res.json();assert.equal(res.status,200,JSON.stringify(body));
+ const set=res.headers.get("set-cookie");assert.match(set,/Max-Age=86400/i);assert.match(set,/HttpOnly/i);assert.match(set,/SameSite=Strict/i);const token=set.split(";")[0];
+ const before=warmups;res=await get("/api/auth/login",{headers:{cookie:token}});assert.deepEqual(await res.json(),{ok:true,signedIn:true});
+ assert.equal(res.headers.get("set-cookie"),null);assert.equal(warmups,before);
+ res=await get("/api/auth/logout",{method:"POST",headers:{cookie:token}});assert.equal(res.status,303);assert.match(res.headers.get("set-cookie"),/Max-Age=0/i);
+ res=await get("/api/auth/login");assert.deepEqual(await res.json(),{ok:true});
+ console.log("PASS Worker: login issues 24-hour Strict HttpOnly session; reopening reuses it without renewal or extra Google read; manual logout clears it");
+}finally{await mf.dispose();await mock.close()}})().catch(e=>{console.error(e);process.exitCode=1});
