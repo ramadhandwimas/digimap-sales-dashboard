@@ -3,7 +3,7 @@ import {getSheetColumns} from "@/lib/google-sheets";
 import {buildWeekPeriods,type WeekPeriod} from "@/lib/m238-week-periods";
 
 const source="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
-const ranges=["'Data Copas'!A2:A50000","'Data Copas'!O2:P50000"];
+const ranges=["'Data Copas'!A2:A","'Data Copas'!O2:P"];
 const headers={"Cache-Control":"private, no-store"};
 let cache:{expires:number;weeks:WeekPeriod[]}|undefined;
 export async function GET(){

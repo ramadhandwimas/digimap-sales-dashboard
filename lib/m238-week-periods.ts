@@ -4,11 +4,21 @@ export type WeekPeriod={id:string;label:string;year:string;from:string;to:string
 export function buildWeekPeriods(dates:unknown[],labels:unknown[],stores:unknown[]){
  const byWeek=new Map<string,{label:string;year:string;first:string}>();
  const seenDates=new Map<unknown,string>();
+ const seenLabels=new Map<unknown,string>();
+ let priorRawDate:unknown,priorRawLabel:unknown;
  for(let i=0;i<dates.length;i++){
   if(stores[i]!=="M238"&&String(stores[i]??"").trim().toUpperCase()!=="M238")continue;
-  const label=String(labels[i]??"").trim().replace(/^week (\d+) q(\d+)$/i,"Week $1 Q$2");
-  if(!/^Week (?:[1-9]|1[0-4]) Q[1-4]$/.test(label))continue;
-  const raw=dates[i];let date=seenDates.get(raw);
+  const raw=dates[i],rawLabel=labels[i];
+  if(raw===priorRawDate&&rawLabel===priorRawLabel)continue;
+  priorRawDate=raw;priorRawLabel=rawLabel;
+  let label=seenLabels.get(rawLabel);
+  if(label===undefined){
+   const match=String(rawLabel??"").trim().match(/^-?\s*week\s+(0?[1-9]|1[0-4])\s+q([1-4])$/i);
+   label=match?`Week ${match[1]} Q${match[2]}`:"";
+   if(seenLabels.size<256)seenLabels.set(rawLabel,label);
+  }
+  if(!label)continue;
+  let date=seenDates.get(raw);
   if(date===undefined){
    const value=String(raw??"").trim();
    const match=value.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);

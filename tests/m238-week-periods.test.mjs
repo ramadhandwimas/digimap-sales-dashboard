@@ -10,11 +10,11 @@ function load(path,mocks={}){
 }
 const helper=load("lib/m238-week-periods.ts");
 test("picker reads real Apple labels, ignores M996, and handles a December/January overlap",()=>{
- const weeks=helper.buildWeekPeriods(["2026-12-07","2026-12-06","2026-12-15","2026-12-29","2027-01-01","2025-12-08"],["Week 11 Q1","week 11 q1","Week 12 Q1","Week 1 Q2","Week 1 Q2","Week 11 Q1"],["M238","M238","M996","M238","M238"," M238 "]);
+ const weeks=helper.buildWeekPeriods(["2026-12-07","2026-12-06","2026-12-15","2026-12-29","2027-01-01","2025-12-08"],["Week 11 Q1","week 11 q1","Week 12 Q1","-Week 01 Q2","-Week 01 Q2","Week 11 Q1"],["M238","M238","M996","M238","M238"," M238 "]);
  assert.deepEqual(weeks,[
    {id:"2025:Week 11 Q1",label:"Week 11 Q1",year:"2025",from:"2025-12-07",to:"2025-12-13"},
    {id:"2026:Week 11 Q1",label:"Week 11 Q1",year:"2026",from:"2026-12-06",to:"2026-12-12"},
-   {id:"2026:Week 1 Q2",label:"Week 1 Q2",year:"2026",from:"2026-12-27",to:"2027-01-02"},
+   {id:"2026:Week 01 Q2",label:"Week 01 Q2",year:"2026",from:"2026-12-27",to:"2027-01-02"},
  ]);
 });
 test("route reads only three columns and does not convert a Sheets error into an empty calendar",async()=>{
@@ -22,7 +22,7 @@ test("route reads only three columns and does not convert a Sheets error into an
  const route=load("app/api/week-periods/route.ts",{
   "next/server":{NextResponse:{json:(body,init)=>({body,...init})}},
   "@/lib/m238-week-periods":helper,
-  "@/lib/google-sheets":{async getSheetColumns(_id,ranges){assert.deepEqual(ranges,["'Data Copas'!A2:A50000","'Data Copas'!O2:P50000"]);throw new Error("fixture offline")}},
+  "@/lib/google-sheets":{async getSheetColumns(_id,ranges){assert.deepEqual(ranges,["'Data Copas'!A2:A","'Data Copas'!O2:P"]);throw new Error("fixture offline")}},
  });
  assert.equal((await route.GET()).status,503);
 });
