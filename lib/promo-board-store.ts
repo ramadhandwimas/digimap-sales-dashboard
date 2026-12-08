@@ -1,5 +1,6 @@
 import {randomUUID} from "node:crypto";
 import {appendSheetValues,ensureSheets,getSheetRanges,getSheetRangesFresh} from "@/lib/google-sheets";
+import {committedRanges,snapshotMetaRows} from "@/lib/promo-board-fast-snapshot";
 import {promoSnapshotRanges} from "@/lib/promo-snapshot-ranges";
 import {refreshPromoStatus,type PromoParseResult,type PromoProduct} from "@/lib/promo-board-parser";
 import {MASTER_ID} from "@/lib/accessory-pricelist-store";
@@ -59,13 +60,30 @@ export async function savePromoSnapshot(credentials:Credentials,result:PromoPars
   return{id,uploadedAt};
 }
 
-export async function readPromoSnapshots(credentials:Credentials,limit=6,options:{fresh?:boolean}={}):Promise<StoredPromoSnapshot[]>{
-  const read=options.fresh===false?getSheetRanges:getSheetRangesFresh;
-  const [metaRows]=await read(MASTER_ID,[`'${META_SHEET}'!A2:G2000`],credentials.email,credentials.key);
-  const metas=(metaRows??[]).filter(row=>text(row[0])).map(row=>({
+function promoMetadata(metaRows:unknown[][],limit:number){
+  return (metaRows??[]).filter(row=>text(row[0])).map(row=>({
     id:text(row[0]),fileName:text(row[1]),priceListDate:text(row[2])||null,uploadedAt:text(row[3]),totalRows:number(row[4]),totalSku:number(row[5]),
     warnings:(()=>{try{return JSON.parse(text(row[6])||"[]") as string[]}catch{return[]}})(),
   })).sort((a,b)=>b.uploadedAt.localeCompare(a.uploadedAt)).slice(0,Math.max(1,limit));
+}
+export async function readActivePromoCatalog(credentials:Credentials):Promise<StoredPromoSnapshot|null>{
+ const [metaCols=[],[ids=[]]=[]]=await getSheetRanges(MASTER_ID,[`'${META_SHEET}'!A2:G`,`'${PRODUCT_SHEET}'!A2:A`],credentials.email,credentials.key,true);
+ const [meta]=promoMetadata(snapshotMetaRows(metaCols),1);
+ if(!meta)return null;
+ const ranges=committedRanges(ids,meta.id,meta.totalSku,PRODUCT_SHEET,"S");
+ const result=await getSheetRanges(MASTER_ID,ranges,credentials.email,credentials.key);
+ const keys=new Set<string>(),products:PromoProduct[]=[];
+ for(const rows of result)for(const row of rows){
+  const sku=text(row[1]);if(row[0]!==meta.id||!sku||keys.has(sku))throw new Error("Artikel pricelist aktif berubah saat dibaca.");
+  keys.add(sku);products.push(rowToProduct(row));
+ }
+ if(products.length!==meta.totalSku)throw new Error("Isi pricelist aktif belum lengkap. Coba lagi.");
+ return {...meta,sheetName:"PRICE LIST APPLE DEVICE",products,issues:[],blockingErrors:0};
+}
+export async function readPromoSnapshots(credentials:Credentials,limit=6,options:{fresh?:boolean}={}):Promise<StoredPromoSnapshot[]>{
+  const read=options.fresh===false?getSheetRanges:getSheetRangesFresh;
+  const [metaRows]=await read(MASTER_ID,[`'${META_SHEET}'!A2:G2000`],credentials.email,credentials.key);
+  const metas=promoMetadata(metaRows??[],limit);
   if(!metas.length)return[];
   const wanted=new Set(metas.map(meta=>meta.id));
   const [idRows]=await read(MASTER_ID,[`'${PRODUCT_SHEET}'!A2:A100000`],credentials.email,credentials.key);

@@ -342,6 +342,7 @@ test("product rows written without metadata never become a visible active snapsh
   const calls=[];
   const store=load("lib/promo-board-store.ts",{
     "@/lib/promo-snapshot-ranges":load("lib/promo-snapshot-ranges.ts"),
+    "@/lib/promo-board-fast-snapshot":load("lib/promo-board-fast-snapshot.ts"),
     "@/lib/google-sheets":{ensureSheets:async()=>{},getSheetRangesFresh:async()=>[[],[]],appendSheetValues:async(_id,range)=>{calls.push(range);if(range.includes("Promo Price Lists"))throw new Error("metadata failed")}},
     "@/lib/promo-board-parser":parser,
     "@/lib/accessory-pricelist-store":{MASTER_ID:"master"},

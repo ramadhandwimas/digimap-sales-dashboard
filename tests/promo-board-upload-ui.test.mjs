@@ -8,7 +8,7 @@ import ts from 'typescript';
 const require=createRequire(import.meta.url);
 const source=fs.readFileSync(new URL('../components/promo-board-v9.tsx',import.meta.url),'utf8');
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,module={exports:{}};
-const mocks={'@/lib/promo-board-insights':{activePromoPrice:p=>p.promotionPrice},'@/lib/promo-board-catalog':{buildPromoCatalog:()=>[],mergeFirstPartyAccessoryProducts:products=>products},'@/components/promo-board-promo-list':{default:()=>null},'@/components/promo-board-accessories':{default:()=>null}};
+const mocks={'@/lib/promo-board-accessory-client':{activeAccessory:async()=>null},'@/lib/promo-board-insights':{activePromoPrice:p=>p.promotionPrice},'@/lib/promo-board-catalog':{buildPromoCatalog:()=>[],mergeFirstPartyAccessoryProducts:products=>products},'@/components/promo-board-promo-list':{default:()=>null},'@/components/promo-board-accessories':{default:()=>null}};
 const cacheModule={exports:{}};new Function('module','exports',ts.transpileModule(fs.readFileSync(new URL('../lib/promo-board-client.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(cacheModule,cacheModule.exports);
 mocks['@/lib/promo-board-client']=cacheModule.exports;
 mocks['@/components/qoala-bundle-quote']={default:()=>null};
@@ -21,6 +21,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const response=(body,ok=true,status=200)=>({ok,status,json:async()=>body});
 const preview={fileName:'device.xlsx',products:[],issues:[],blockingErrors:0,totalSku:8,totalRows:8,priceListDate:'2026-10-23',warnings:[]};
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+globalThis.window={setTimeout,clearTimeout};
 async function openUpload(view){await act(async()=>view.root.findByProps({'aria-label':'Manage Pricelist'}).props.onClick());await act(async()=>button(view,'Update Device Pricelist').props.onClick())}
 
 test('Device update uses a visible native file input, sends one preview then activates the same file',async()=>{
@@ -74,6 +75,8 @@ test('device prices finish loading before a slow stock response and accessories 
   assert.ok(calls.includes('/api/promo-board?view=catalog'));
   assert.ok(!calls.some(url=>url.includes('accessories')));
   assert.ok(!calls.includes('/api/promo-board'));
+  await new Promise(resolve=>setTimeout(resolve,160));
+  assert.equal(typeof finishStock,"function");
   await act(async()=>{finishStock();await tick()});
  }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch}
 });

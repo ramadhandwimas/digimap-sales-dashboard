@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import {DEVICE_PRICELIST_URL,promoJson} from "@/lib/promo-board-client";
 import {useEffect,useState,type MouseEvent} from "react";
 
 const loadPromoBoard=()=>import("@/components/promo-board-v9");
@@ -17,7 +18,7 @@ export default function MobilePromoPanel(){
   const[mounted,setMounted]=useState(false);
 
   useEffect(()=>{
-    const onOpen=()=>{setMounted(true);setOpen(true)};
+    const onOpen=()=>{void promoJson(DEVICE_PRICELIST_URL).catch(()=>{});setMounted(true);setOpen(true)};
     const onClose=()=>setOpen(false);
     window.addEventListener(OPEN_EVENT,onOpen);
     window.addEventListener(CLOSE_EVENT,onClose);
@@ -28,7 +29,7 @@ export default function MobilePromoPanel(){
   },[]);
 
   useEffect(()=>{
-    const warm=()=>{void loadPromoBoard()};
+    const warm=()=>{void loadPromoBoard().catch(()=>{})};
     if(typeof window.requestIdleCallback==="function"){
       const id=window.requestIdleCallback(warm,{timeout:2500});
       return()=>window.cancelIdleCallback(id);
@@ -92,7 +93,7 @@ export default function MobilePromoPanel(){
       }
     `}</style>
     <div className="m238-mobile-promo-panel min-h-full" onClick={closeFromDashboardLink}>
-      <PromoBoardV9 />
+      <PromoBoardV9 enabled={open} />
     </div>
   </div>;
 }

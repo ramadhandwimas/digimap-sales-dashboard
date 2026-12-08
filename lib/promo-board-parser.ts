@@ -102,8 +102,9 @@ function parseFullDate(text: string): Date | null {
   return match?makeDate(match[1],match[2],match[3]):null;
 }
 
+const jakartaDateFormat=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"});
 function jakartaToday(now:Date){
-  const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);
+  const parts=jakartaDateFormat.formatToParts(now);
   const read=(type:Intl.DateTimeFormatPartTypes)=>Number(parts.find(part=>part.type===type)?.value||0);
   return new Date(Date.UTC(read("year"),read("month")-1,read("day")));
 }

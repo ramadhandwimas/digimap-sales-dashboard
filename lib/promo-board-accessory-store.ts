@@ -2,6 +2,7 @@ import {randomUUID} from "node:crypto";
 import {appendSheetValues,ensureSheets,getSheetColumns,getSheetRanges,getSheetRangesFresh,streamSheetRanges} from "@/lib/google-sheets";
 import {MASTER_ID} from "@/lib/accessory-pricelist-store";
 import {promoSnapshotRanges} from "@/lib/promo-snapshot-ranges";
+import {committedRanges,snapshotMetaRows} from "@/lib/promo-board-fast-snapshot";
 import {rowAccessoryProduct} from "@/lib/promo-board-accessory-row";
 import type {AccessoryParseResult,AccessoryPriceProduct} from "@/lib/promo-board-accessory";
 
@@ -38,13 +39,27 @@ export async function saveAccessorySnapshot(credentials:Credentials,result:Acces
   return{id,uploadedAt};
 }
 
-export async function readAccessoryMetadata(credentials:Credentials,limit=6){
-  const[metaRows]=await getSheetRanges(MASTER_ID,[`'${META_SHEET}'!A2:I1000`],credentials.email,credentials.key);
+function accessoryMetadata(metaRows:unknown[][],limit:number){
   const metas=(metaRows??[]).filter(r=>text(r[0])).map(r=>({
     id:text(r[0]),fileName:text(r[1]),priceListDate:text(r[2])||null,uploadedAt:text(r[3]),totalRows:number(r[4]),totalSku:number(r[5]),totalBrand:number(r[6]),totalCategory:number(r[7]),
     warnings:(()=>{try{return JSON.parse(text(r[8])||"[]") as string[]}catch{return[]}})(),
   })).sort((a,b)=>b.uploadedAt.localeCompare(a.uploadedAt)).slice(0,Math.max(1,limit));
   return metas;
+}
+
+export async function readAccessoryMetadata(credentials:Credentials,limit=6){
+ const [rows=[]]=await getSheetRanges(MASTER_ID,[`'${META_SHEET}'!A2:I1000`],credentials.email,credentials.key);
+ return accessoryMetadata(rows,limit);
+}
+
+export async function streamActiveAccessory(credentials:Credentials){
+ const [metaCols=[],[ids=[]]=[]]=await getSheetRanges(MASTER_ID,[`'${META_SHEET}'!A2:I`,`'${PRODUCT_SHEET}'!A2:A`],credentials.email,credentials.key,true);
+ const [meta]=accessoryMetadata(snapshotMetaRows(metaCols),1);
+ if(!meta)return null;
+ const ranges=committedRanges(ids,meta.id,meta.totalSku,PRODUCT_SHEET,"N");
+ const sheet=await streamSheetRanges(MASTER_ID,ranges,credentials.email,credentials.key);
+ if(!sheet.body)throw new Error("Server pricelist belum berhasil mengirimkan data.");
+ return {meta,body:sheet.body};
 }
 
 export async function streamAccessorySnapshot(credentials:Credentials,selector:"active"|"previous",expected:string){

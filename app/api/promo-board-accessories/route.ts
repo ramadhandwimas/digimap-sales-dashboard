@@ -1,10 +1,12 @@
 import {NextRequest,NextResponse} from "next/server";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {compareAccessoryPriceLists,parseAccessoryPriceWorkbook,sameAccessoryPriceList} from "@/lib/promo-board-accessory";
-import {readAccessoryMetadata,readAccessorySnapshots,saveAccessorySnapshot,streamAccessorySnapshot} from "@/lib/promo-board-accessory-store";
+import {readAccessoryMetadata,readAccessorySnapshots,saveAccessorySnapshot,streamActiveAccessory,streamAccessorySnapshot} from "@/lib/promo-board-accessory-store";
 import {MASTER_ID} from "@/lib/accessory-pricelist-store";
 import {validateAccessoryProducts} from "@/lib/accessory-master-validation";
 import {firstPartyAccessoryLob} from "@/lib/promo-board-catalog";
+
+import {activeJsonStream} from "@/lib/promo-board-fast-snapshot";
 
 export const runtime="nodejs";export const maxDuration=60;const MAX_BYTES=8*1024*1024;
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"cache-control":"no-store"}});
@@ -16,6 +18,11 @@ export async function GET(request:NextRequest){
  if(!authorized(request))return json({error:"Sesi login berakhir. Silakan login kembali."},401);const credentials=auth();if(!credentials)return json({error:"Koneksi Google Sheets belum dikonfigurasi."},503);
  try{
  const params=request.nextUrl.searchParams,view=params.get("view");
+ if(view==="catalog"){
+  const snapshot=await streamActiveAccessory(credentials);
+  if(!snapshot)return json({active:null});
+  return new Response(activeJsonStream(snapshot.meta,snapshot.body),{headers:{"cache-control":"private, no-store","content-type":"application/json","x-content-type-options":"nosniff"}});
+ }
  if(view==="manifest"){const [active,...history]=await readAccessoryMetadata(credentials);return json({ok:true,active:active??null,history});}
  if(view==="rows"){
   const selector=params.get("which"),id=params.get("id")??"";

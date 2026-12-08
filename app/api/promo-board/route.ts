@@ -3,12 +3,12 @@ import {revalidateTag,unstable_cache} from "next/cache";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {parsePromoWorkbook} from "@/lib/promo-board-parser";
 import {comparePromoPriceLists,samePromoPriceList} from "@/lib/promo-board-insights";
-import {readPromoSnapshots,savePromoSnapshot} from "@/lib/promo-board-store";
+import {readActivePromoCatalog,readPromoSnapshots,savePromoSnapshot} from "@/lib/promo-board-store";
 
 export const runtime="nodejs";
 export const maxDuration=60;
 const MAX_BYTES=8*1024*1024;
-const CATALOG_TAG="promo-board-catalog-v1";
+const CATALOG_TAG="promo-board-catalog-v2";
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"cache-control":"no-store"}});
 
 function credentials(){
@@ -34,8 +34,7 @@ function displaySnapshot<T extends {products?:Array<{normalPrice:number;promotio
 const readCachedCatalog=unstable_cache(async()=>{
   const auth=credentials();
   if(!auth)throw new Error("Koneksi Google Sheets belum dikonfigurasi.");
-  const snapshots=await readPromoSnapshots(auth,1,{fresh:false});
-  return displaySnapshot(snapshots[0]??null);
+  return displaySnapshot(await readActivePromoCatalog(auth));
 },[CATALOG_TAG],{revalidate:120,tags:[CATALOG_TAG]});
 
 export async function GET(request:NextRequest){
