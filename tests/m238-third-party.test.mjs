@@ -68,12 +68,14 @@ test("desktop Third Party renders a discovered vendor, products, and its saved t
  const m={exports:{}};
  const src=fs.readFileSync(new URL("../components/product-focus-3pp-final-page.tsx",import.meta.url),"utf8");
  const code=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
- new Function("require","module","exports",code)(id=>id==="@/lib/m238-third-party"?helper:require(id),m,m.exports);
+ const photo=load("lib/m238-third-party-picture.ts");
+ const FakePhoto=({data})=>React.createElement("output",{"data-period":data.periodLabel,"data-mode":data.mode,"data-vendor":data.supplier||"all","data-total":data.total.value});
+ new Function("require","module","exports",code)(id=>id==="@/lib/m238-third-party"?helper:id==="@/lib/m238-third-party-picture"?photo:id==="@/components/m238-third-party-photo"?{default:FakePhoto}:require(id),m,m.exports);
  const originalFetch=globalThis.fetch,priorAct=globalThis.IS_REACT_ACT_ENVIRONMENT;
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
  const h=harness([row({vendor:"Galaxy Ion",brand:"SanDisk",type:"Flash Drive Simulasi",qty:2,value:40000})]);
- const detail=(await h.get()).body.thirdParty;
- globalThis.fetch=async url=>({ok:true,json:async()=>String(url).startsWith("/api/manual-target")?{targets:{"galaxy ion":{target:50000}},staff:[]}:{thirdParty:detail,week:"Week 10 Q1",availableWeeks:["Week 10 Q1"],availableMonths:["2026-12"]}});
+ const [monthly,weekly]=[(await h.get()).body,(await h.get("mode=week&week=Week%2010%20Q1")).body];
+ globalThis.fetch=async url=>({ok:true,json:async()=>String(url).startsWith("/api/manual-target")?{targets:{"galaxy ion":{target:50000}},staff:[]}:String(url).includes("mode=week")?weekly:monthly});
  let root;
  try{
   await renderer.act(async()=>{root=renderer.create(React.createElement(m.exports.default));});
@@ -83,5 +85,10 @@ test("desktop Third Party renders a discovered vendor, products, and its saved t
   const page=JSON.stringify(root.toJSON());
   assert.match(page,/Flash Drive Simulasi/);
   assert.match(page,/50\.000/);
+  assert.deepEqual(root.root.findAllByType("output").map(x=>[x.props["data-mode"],x.props["data-vendor"],x.props["data-total"]]),[["week","all",40000],["week","GALAXY ION",40000]]);
+  const bulan=root.root.findAllByType("button").find(x=>x.children.includes("Bulan"));
+  await renderer.act(async()=>bulan.props.onClick());
+  assert.deepEqual(root.root.findAllByType("output").map(x=>[x.props["data-mode"],x.props["data-vendor"],x.props["data-total"]]),[["month","all",40000],["month","GALAXY ION",40000]]);
+
  }finally{if(root)await renderer.act(async()=>root.unmount());globalThis.fetch=originalFetch;globalThis.IS_REACT_ACT_ENVIRONMENT=priorAct;}
 });

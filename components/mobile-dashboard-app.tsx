@@ -1,5 +1,7 @@
 "use client";
 
+import ThirdPartyPhoto from "@/components/m238-third-party-photo";
+import {thirdPartyPhotoPeriod} from "@/lib/m238-third-party-picture";
 import type {WeekPeriod} from "@/lib/m238-week-periods";
 import {isCopasActivity,thirdPartyTargets} from "@/lib/m238-third-party";
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from "react";
@@ -915,7 +917,10 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
  const focusUrl=periodMode==="week"&&activeRange?`/api/lob-target-focus?mode=range&from=${activeRange.from}&to=${activeRange.to}`:`/api/lob-target-focus?mode=month&month=${period}`;
  const thirdUrl=periodMode==="week"&&activeRange?`/api/product-focus-3pp?mode=range&from=${activeRange.from}&to=${activeRange.to}`:periodMode==="week"&&selectedWeek?`/api/product-focus-3pp?mode=week&week=${encodeURIComponent(selectedWeek)}`:`/api/product-focus-3pp?mode=month&month=${period}`;
  const staffUrl=periodMode==="week"&&activeRange?`/api/staff-performance-month?period=${activeRange.from.slice(0,7)}&from=${activeRange.from}&to=${activeRange.to}`:`/api/staff-performance-month?period=${period}`;
+ const focusLoadId=useRef(0);
+ const [loadedThirdKey,setLoadedThirdKey]=useState("");
  const load=useCallback(async(force=false)=>{
+  const request=++focusLoadId.current;
   setLoading(true);
   try{
    if(tab==="lob"){
@@ -924,6 +929,7 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
       cachedJson<any>(`/api/manual-target?scope=${targetScope}&period=${encodeURIComponent(targetPeriod)}&group=lob-focus`,180000,force),
       cachedJson<any>(`/api/manual-target?scope=${targetScope}&period=${encodeURIComponent(targetPeriod)}&group=lob-focus-active`,180000,force)
     ]);
+    if(request!==focusLoadId.current)return;
     setFocus(fp);
     setLobTargets(Object.fromEntries(Object.entries(lt.targets||{}).map(([k,v]:any)=>[k,Number(v.target||0)])));
     setLobActive(Object.fromEntries(Object.entries(la.targets||{}).map(([k,v]:any)=>[k,Number(v.target||0)])));
@@ -934,6 +940,7 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
       cachedJson<any>(`/api/manual-target?scope=${targetScope}&period=${encodeURIComponent(targetPeriod)}&group=vas-focus`,180000,force),
       cachedJson<{staff:Staff[]}>(staffUrl,180000,force)
     ]);
+    if(request!==focusLoadId.current)return;
     setFocus(fp);setStaffPerf(sp.staff||[]);
     setVasTargets(Object.fromEntries(Object.entries(vt.targets||{}).map(([k,v]:any)=>[k,Number(v.target||0)])));
     setShares((vt.staff||[]).map((x:any)=>({id:String(x.id),name:String(x.name),share:Number(x.share||0)})));
@@ -943,13 +950,14 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
       cachedJson<any>(`/api/manual-target?scope=${targetScope}&period=${encodeURIComponent(targetPeriod)}&group=product-focus-value`,180000,force),
       cachedJson<any>(`/api/manual-target?scope=${targetScope}&period=${encodeURIComponent(targetPeriod)}&group=vas-focus`,180000,force)
     ]);
-    setThirdData(third);
+    if(request!==focusLoadId.current)return;
+    setThirdData(third);setLoadedThirdKey(thirdUrl);
     setThirdTargets(thirdPartyTargets(tt.targets));
     setShares((vt.staff||[]).map((x:any)=>({id:String(x.id),name:String(x.name),share:Number(x.share||0)})));
    }
-  }finally{setLoading(false)}
+  }catch{if(request===focusLoadId.current&&tab==="third"){setLoadedThirdKey("");setThirdData(null);setNotice("Data Third Party belum bisa dimuat. Coba refresh.")}}finally{if(request===focusLoadId.current)setLoading(false)}
  },[tab,period,periodMode,selectedWeek,activeRange,focusUrl,thirdUrl,staffUrl,targetScope,targetPeriod]);
- useEffect(()=>{void load()},[load]);
+ useEffect(()=>{void load();return()=>{focusLoadId.current++}},[load]);
  useEffect(()=>{
   if(tab!=="third")return;
   const onActivity=(e:Event)=>{if(isCopasActivity(e))void load(true)};
@@ -1003,6 +1011,8 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
  }).sort((a,b)=>b.actual-a.actual):[];
  const thirdSuppliers=(thirdData?.thirdParty?.suppliers||[]) as Array<{supplier:string;qty:number;value:number;brands:Array<{code:string;name:string;qty:number;value:number;details:Array<{name:string;article:string;qty:number;value:number}>}>;staff:Array<{name:string;qty:number;value:number}>}>;
  const thirdRows=thirdSuppliers;
+ const photoPeriod=tab==="third"&&!loading&&loadedThirdKey===thirdUrl?thirdPartyPhotoPeriod({mode:periodMode,period,week:selectedWeek,range:activeRange},thirdData):null;
+ const photoTotal={qty:Number(thirdData?.thirdParty?.total?.qty||0),value:Number(thirdData?.thirdParty?.total?.value||0)};
  const thirdKeys=thirdRows.map(row=>row.supplier);
  const selectedThirdData=selectedThird?thirdRows.find(x=>x.supplier.toLowerCase()===selectedThird.toLowerCase()):undefined;
  const thirdShareTotal=shares.reduce((a,x)=>a+Math.max(0,x.share),0);
@@ -1046,6 +1056,7 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
   {tab==="third"?<>
     <div className="m238m-section-head"><h2>Third Party</h2><button className="m238m-text-action" onClick={()=>setEditThird(!editThird)}>{editThird?"Tutup":"Atur Target"}</button></div>
     <Card className="m238m-vas-total"><span>Total 3PP • {num.format(Number(thirdData?.thirdParty?.total?.qty||0))} qty</span><strong>{money.format(Number(thirdData?.thirdParty?.total?.value||0))}</strong></Card>
+    {photoPeriod&&thirdRows.length?<ThirdPartyPhoto key={thirdUrl} data={{periodLabel:photoPeriod,mode:periodMode,total:photoTotal,rows:thirdRows.map(r=>({name:r.supplier,qty:r.qty,value:r.value})).sort((a,b)=>b.value-a.value||b.qty-a.qty)}}/>:null}
     {editThird?<Card className="m238m-vas-target-editor"><strong>Target Manual Third Party • {periodMode==="week"?selectedWeek:monthLabel(period)}</strong><p>Target menggunakan Value dan otomatis dibagi ke staff mengikuti %T existing. Setelah disimpan editor akan tertutup.</p>{thirdKeys.map(name=><label key={name}><span>{name}</span><input type="number" inputMode="numeric" min={0} step={1000} value={thirdTargets[name]||0} onChange={e=>setThirdTargets(v=>({...v,[name]:Number(e.target.value)}))}/></label>)}<button className="m238m-primary" disabled={saving} onClick={()=>void saveThird()}>{saving?"Menyimpan…":"Simpan Target Third Party"}</button></Card>:null}
     {notice?<small className="m238m-notice">{notice}</small>:null}
     {loading?<Card>Memuat Third Party…</Card>:<div className="m238m-list">{thirdRows.map(row=>{const target=Number(thirdTargets[row.supplier]||0),ar=target?Number(row.value||0)/target*100:0,gap=Math.max(0,target-Number(row.value||0));return <button key={row.supplier} className="m238m-click-card" onClick={()=>setSelectedThird(row.supplier)}><Card className="m238m-third-sales-row"><div><strong>{row.supplier}</strong><span>{num.format(Number(row.qty||0))} qty • Target {money.format(target)}</span></div><div className="m238m-row-chevron"><div><b>{money.format(Number(row.value||0))}</b><small>{target?`AR ${pct(ar)} • Gap ${money.format(gap)}`:"Target belum diisi"}</small></div><ChevronRight size={16}/></div></Card></button>})}</div>}
@@ -1066,6 +1077,7 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
   <Sheet open={!!selectedThird} onClose={()=>setSelectedThird(null)} title={selectedThird?`${selectedThird} • Detail 3PP`:"Third Party"}>
    {selectedThird&&selectedThirdData?<div className="m238m-stack">
     <Card className="m238m-detail-sales"><span>{selectedThird} • Actual</span><strong>{money.format(Number(selectedThirdData.value||0))}</strong><small>{num.format(Number(selectedThirdData.qty||0))} qty • Target {money.format(selectedThirdTarget)} • {selectedThirdTarget?`AR ${pct(Number(selectedThirdData.value||0)/selectedThirdTarget*100)}`:"Target belum diisi"}</small></Card>
+    {photoPeriod&&selectedThirdStaff.length?<ThirdPartyPhoto key={thirdUrl+":"+selectedThird} data={{periodLabel:photoPeriod,mode:periodMode,supplier:selectedThird,total:{qty:Number(selectedThirdData.qty||0),value:Number(selectedThirdData.value||0)},rows:selectedThirdStaff.map(r=>({name:r.name,qty:r.qty,value:r.actual}))}}/>:null}
     <div className="m238m-section-head"><h2>Penjualan Staff</h2><span>{selectedThirdStaff.filter(x=>x.actual>0).length} staff sales</span></div>
     <div className="m238m-list">{selectedThirdStaff.map((r,i)=><Card key={r.name} className="m238m-vas-staff-row"><div className="m238m-vas-staff-head"><span>#{i+1}</span><strong>{shortStaffName(r.name)}</strong><b className={r.target&&r.ar>=100?"positive":""}>{r.target?pct(r.ar):"AR —"}</b></div><div className="m238m-vas-staff-meta"><span>Actual <b>{money.format(r.actual)}</b> • {num.format(r.qty)} qty</span><span>Target <b>{money.format(r.target)}</b> • %T {thirdShareTotal?pct(r.share/thirdShareTotal*100):"0%"}</span></div><Progress value={r.ar}/></Card>)}</div>
     <div className="m238m-section-head"><h2>Detail Accessories Terjual</h2><span>{selectedThirdProducts.length} item</span></div>
