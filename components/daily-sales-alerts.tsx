@@ -1,5 +1,6 @@
 "use client";
 import {useEffect} from "react";
+import {FOCUS_ACC,FOCUS_VAS,type DailyFocusReport} from "@/lib/daily-focus-report";
 
 type LiveRow={name:string;liveStatus?:string;statusTone?:string;shiftStart?:string;shiftEnd?:string;shiftProgress?:number;paceTarget?:number};
 type VasMetric={qty:number;value:number};
@@ -15,14 +16,47 @@ const shareTime=()=>new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-di
 function rr(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,r:number){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
 function clip(ctx:CanvasRenderingContext2D,text:string,max:number){if(ctx.measureText(text).width<=max)return text;let s=text;while(s.length>2&&ctx.measureText(s+"…").width>max)s=s.slice(0,-1);return s+"…"}
 async function fetchDaily():Promise<DailyPayload>{const d=today(),r=await fetch(`/api/daily-fast?date=${d}&t=${Date.now()}`,{cache:"no-store"}),j=await r.json();if(!r.ok||j?.error)throw new Error(j?.error||"Gagal membaca Daily Sales");return j}
-export async function makeDailySalesPicture(data:DailyPayload){
- const rows=data.staff||[],t=data.total,W=1800,p=58,g=20,cw=(W-p*2-g*3)/4,rh=72,hy=516,hh=64,H=Math.max(1050,hy+hh+rh*(rows.length+1)+100),c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");if(!x)throw new Error("Canvas tidak tersedia");
- x.fillStyle="#f8fafc";x.fillRect(0,0,W,H);x.fillStyle="#fff";rr(x,28,28,W-56,H-56,28);x.fill();x.fillStyle="#2563eb";x.font="800 22px Arial";x.fillText("M238 • DAILY SALES",p,78);x.fillStyle="#0f172a";x.font="800 42px Arial";x.fillText("Digimap PIM 2",p,130);x.fillStyle="#64748b";x.font="600 24px Arial";x.fillText(new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date()),p,170);x.textAlign="right";x.fillStyle="#94a3b8";x.font="500 18px Arial";x.fillText("Generated from M238 Dashboard",W-p,82);x.textAlign="left";
+export async function fetchDailyFocus(date:string):Promise<DailyFocusReport>{
+ const r=await fetch(`/api/daily-focus-report?date=${encodeURIComponent(date)}`,{cache:"no-store"});
+ const j=await r.json().catch(()=>null);
+ if(!r.ok||!j||j.date!==date||!Array.isArray(j.acc)||!Array.isArray(j.vas))throw new Error(j?.error||"Detail ACC Fokus dan VAS belum berhasil dibaca.");
+ return j;
+}
+function drawFocusPanel(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,title:string,names:readonly string[],data:DailyFocusReport["acc"]|undefined,tone:string,empty:string){
+ ctx.fillStyle="#fff";ctx.strokeStyle="#dbe4ef";ctx.lineWidth=2;rr(ctx,x,y,w,355,20);ctx.fill();ctx.stroke();
+ ctx.fillStyle=tone;ctx.font="800 31px Arial";ctx.fillText(title,x+22,y+48);
+ ctx.fillStyle="#f1f5f9";ctx.fillRect(x+1,y+65,w-2,48);
+ const qtyX=x+Math.floor(w*.62),valueX=x+w-23;
+ ctx.font="800 21px Arial";ctx.fillStyle="#334155";ctx.fillText(title==="ACC Fokus"?"Vendor":"Provider",x+22,y+97);ctx.textAlign="right";ctx.fillText("Qty",qtyX,y+97);ctx.fillText("Value",valueX,y+97);ctx.textAlign="left";
+ const total={qty:0,value:0};
+ names.forEach((name,i)=>{
+  const top=y+113+i*47,value=data?.find(r=>r.label===name);
+  if(i%2){ctx.fillStyle="#f8fafc";ctx.fillRect(x+1,top,w-2,47)}
+  ctx.fillStyle="#0f172a";ctx.font="700 26px Arial";ctx.fillText(name,x+22,top+32);
+  ctx.textAlign="right";ctx.fillText(value?num(value.qty):"—",qtyX,top+32);ctx.fillText(value?money(value.value):"—",valueX,top+32);ctx.textAlign="left";
+  if(value){total.qty+=value.qty;total.value+=value.value}
+ });
+ ctx.fillStyle="#eef2f7";ctx.fillRect(x+1,y+301,w-2,50);
+ ctx.fillStyle="#0f172a";ctx.font="800 25px Arial";ctx.fillText(data?"Subtotal":empty,x+22,y+333);
+ if(data){ctx.textAlign="right";ctx.fillText(num(total.qty),qtyX,y+333);ctx.fillText(money(total.value),valueX,y+333);ctx.textAlign="left"}
+}
+export async function makeDailySalesPicture(data:DailyPayload,focusOverride?:DailyFocusReport|null){
+ const focus=focusOverride===undefined?await fetchDailyFocus(data.date).catch(()=>null):focusOverride;
+ const rows=data.staff||[],t=data.total,W=1800,p=58,g=20,cw=(W-p*2-g*3)/4,rh=72,hy=516,hh=64,detailY=hy+hh+rh*(rows.length+1)+49,H=detailY+465,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");if(!x)throw new Error("Canvas tidak tersedia");
+ x.fillStyle="#f8fafc";x.fillRect(0,0,W,H);x.fillStyle="#fff";rr(x,28,28,W-56,H-56,28);x.fill();x.fillStyle="#2563eb";x.font="800 22px Arial";x.fillText("M238 • DAILY SALES",p,78);x.fillStyle="#0f172a";x.font="800 42px Arial";x.fillText("Digimap PIM 2",p,130);x.fillStyle="#64748b";x.font="600 24px Arial";x.fillText(new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(data.date+"T12:00:00+07:00")),p,170);x.textAlign="right";x.fillStyle="#94a3b8";x.font="500 18px Arial";x.fillText("Generated from M238 Dashboard",W-p,82);x.textAlign="left";
  const cards=[{a:"Target vs Achievement",b:`${money(t.amount)} / ${money(t.target)}`,c:pct(ach(t.amount,t.target)),d:"#2563eb"},{a:"VAS vs Achievement",b:`${money(t.vas)} / ${money(t.vasTarget)}`,c:pct(ach(t.vas,t.vasTarget)),d:"#059669"},{a:"ACC vs Achievement",b:`${money(t.accessories)} / ${money(t.accTarget)}`,c:pct(ach(t.accessories,t.accTarget)),d:"#7c3aed"},{a:"UPT",b:(t.upt||0).toFixed(1),c:`${num(t.qty)} unit / ${num(t.invoices)} transaksi`,d:"#d97706"}];
  cards.forEach((z,i)=>{const xx=p+i*(cw+g),y=215;x.fillStyle="#fff";x.strokeStyle="#e2e8f0";x.lineWidth=2;rr(x,xx,y,cw,160,20);x.fill();x.stroke();x.fillStyle=z.d;rr(x,xx+20,y+20,44,44,12);x.fill();x.fillStyle="#475569";x.font="700 20px Arial";x.fillText(z.a,xx+78,y+49);x.fillStyle="#0f172a";x.font="800 26px Arial";x.fillText(clip(x,z.b,cw-40),xx+20,y+102);x.fillStyle="#64748b";x.font="700 20px Arial";x.fillText(z.c,xx+20,y+137)});
  x.fillStyle="#0f172a";x.font="800 30px Arial";x.fillText("Daily Sales Staff",p,454);x.fillStyle="#64748b";x.font="500 19px Arial";x.fillText("Staff sesuai schedule + staff libur/training yang ada penjualan",p,487);
  const cols=[{l:"Nama",w:360,a:"left"},{l:"Status",w:150,a:"left"},{l:"Target",w:205,a:"right"},{l:"ACC",w:170,a:"right"},{l:"VAS",w:170,a:"right"},{l:"Achievement",w:220,a:"right"},{l:"%",w:100,a:"right"},{l:"UPT",w:95,a:"right"},{l:"ATV",w:220,a:"right"}] as const;let xx=p;x.fillStyle="#f8fafc";x.fillRect(p,hy,W-p*2,hh);x.strokeStyle="#e2e8f0";x.strokeRect(p,hy,W-p*2,hh);x.font="800 18px Arial";x.fillStyle="#334155";for(const col of cols){x.textAlign=col.a==="right"?"right":"left";x.fillText(col.l,col.a==="right"?xx+col.w-14:xx+14,hy+39);xx+=col.w}x.textAlign="left";
- const row=(r:DailyStaff|undefined,i:number,total=false)=>{const y=hy+hh+i*rh;x.fillStyle=total?"#f1f5f9":i%2?"#fbfdff":"#fff";x.fillRect(p,y,W-p*2,rh);x.strokeStyle="#e2e8f0";x.beginPath();x.moveTo(p,y+rh);x.lineTo(W-p,y+rh);x.stroke();const v=total?["TOTAL","—",money(t.target),money(t.accessories),money(t.vas),money(t.amount),pct(ach(t.amount,t.target)),(t.upt||0).toFixed(1),money(t.invoices?t.amount/t.invoices:0)]:[r!.name,r!.status,money(r!.targets.amount),money(r!.accessories),money(r!.vas),money(r!.amount),pct(ach(r!.amount,r!.targets.amount)),r!.upt.toFixed(1),money(r!.atv)];let rx=p;cols.forEach((col,j)=>{x.textAlign=col.a==="right"?"right":"left";x.fillStyle="#0f172a";x.font=`${total?"800":"700"} ${j===0?19:18}px Arial`;const tx=col.a==="right"?rx+col.w-14:rx+14;x.fillText(clip(x,v[j],col.w-28),tx,y+(total?43:30));if(!total&&j===0){x.fillStyle="#94a3b8";x.font="500 15px Arial";x.fillText(clip(x,r!.position||"Sales Advisor",col.w-28),tx,y+54)}rx+=col.w});x.textAlign="left"};rows.forEach((r,i)=>row(r,i));row(undefined,rows.length,true);x.fillStyle="#94a3b8";x.font="500 17px Arial";x.fillText("Daily sales report • M238 PIM 2",p,H-45);return new Promise<Blob>((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error("Gagal membuat PNG")),"image/png",1))
+ const row=(r:DailyStaff|undefined,i:number,total=false)=>{const y=hy+hh+i*rh;x.fillStyle=total?"#f1f5f9":i%2?"#fbfdff":"#fff";x.fillRect(p,y,W-p*2,rh);x.strokeStyle="#e2e8f0";x.beginPath();x.moveTo(p,y+rh);x.lineTo(W-p,y+rh);x.stroke();const v=total?["TOTAL","—",money(t.target),money(t.accessories),money(t.vas),money(t.amount),pct(ach(t.amount,t.target)),(t.upt||0).toFixed(1),money(t.invoices?t.amount/t.invoices:0)]:[r!.name,r!.status,money(r!.targets.amount),money(r!.accessories),money(r!.vas),money(r!.amount),pct(ach(r!.amount,r!.targets.amount)),r!.upt.toFixed(1),money(r!.atv)];let rx=p;cols.forEach((col,j)=>{x.textAlign=col.a==="right"?"right":"left";x.fillStyle="#0f172a";x.font=`${total?"800":"700"} ${j===0?19:18}px Arial`;const tx=col.a==="right"?rx+col.w-14:rx+14;x.fillText(clip(x,v[j],col.w-28),tx,y+(total?43:30));if(!total&&j===0){x.fillStyle="#94a3b8";x.font="500 15px Arial";x.fillText(clip(x,r!.position||"Sales Advisor",col.w-28),tx,y+54)}rx+=col.w});x.textAlign="left"};rows.forEach((r,i)=>row(r,i));row(undefined,rows.length,true);
+ const same=focus?.date===data.date&&focus.rowCount>0,accOK=same&&Math.abs(focus.accValue-t.accessories)<1,vasOK=same&&Math.abs(focus.vasValue-t.vas)<1;
+ const missing=!focus?"Detail belum terbaca":!focus.rowCount?"Belum ada transaksi terbaca":"Data belum sinkron";
+ const panelW=(W-2*p-g)/2;
+ drawFocusPanel(x,p,detailY,panelW,"ACC Fokus",FOCUS_ACC,accOK?focus.acc:undefined,"#6d28d9",missing);
+ drawFocusPanel(x,p+panelW+g,detailY,panelW,"VAS",FOCUS_VAS,vasOK?focus.vas:undefined,"#047857",missing);
+ x.fillStyle="#64748b";x.font="600 21px Arial";
+ x.fillText(accOK&&vasOK?"Subtotal hanya mencakup vendor/provider di atas. Retur mengurangi Qty dan Value.":"Tanda — berarti detail belum terverifikasi; bukan penjualan nol.",p,detailY+399);
+ x.fillStyle="#94a3b8";x.font="500 18px Arial";x.fillText("Daily sales report • M238 PIM 2",p,H-31);return new Promise<Blob>((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error("Gagal membuat PNG")),"image/png",1))
 }
 
 function baseReportCanvas(title:string,sub:string,rows:number){

@@ -383,14 +383,41 @@ export default function MobileDashboardApp(){
     finally{setMoreBusy(false)}
   };
 
-  const shareDailyKind=async(kind:"daily"|"lob"|"vas")=>{
+  const[dailyPhoto,setDailyPhoto]=useState<{file:File;caption:string;url:string}|null>(null),[dailyPhotoBusy,setDailyPhotoBusy]=useState(false),[dailyPhotoError,setDailyPhotoError]=useState("");
+  const dailyPhotoPending=useRef(false);
+  useEffect(()=>()=>{if(dailyPhoto)URL.revokeObjectURL(dailyPhoto.url)},[dailyPhoto]);
+  useEffect(()=>{if(sheet!=="share"){setDailyPhoto(null);setDailyPhotoError("");}},[sheet]);
+  const sharePreparedDaily=async()=>{
+    if(!dailyPhoto)return;
+    setDailyPhotoError("");
     try{
-      const d=daily||await cachedJson<Daily>(`/api/daily-fast?date=${today()}`,90000);
+      if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[dailyPhoto.file]}))){
+        await navigator.share({files:[dailyPhoto.file],title:"M238 Daily Sales",text:dailyPhoto.caption});setSheet(null);return;
+      }
+      const a=document.createElement("a");a.href=dailyPhoto.url;a.download=dailyPhoto.file.name;a.click();
+    }catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))setDailyPhotoError("WhatsApp belum bisa dibuka. Pakai Unduh PNG, lalu kirim fotonya.")}
+  };
+  const shareDailyKind=async(kind:"daily"|"lob"|"vas")=>{
+    if(kind==="daily"){
+      if(dailyPhotoPending.current)return;
+      dailyPhotoPending.current=true;setDailyPhotoBusy(true);setDailyPhotoError("");setDailyPhoto(null);
+      try{
+        const date=today(),{fetchDailyFocus,makeDailySalesPicture}=await import("@/components/daily-sales-alerts");
+        const [base,focus]=await Promise.all([daily?.date===date?Promise.resolve(daily):cachedJson<Daily>(`/api/daily-fast?date=${date}`,90000),fetchDailyFocus(date).catch(()=>null)]);
+        const stamp=new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Jakarta"}).format(new Date()).replace(":",".");
+        const blob=await makeDailySalesPicture(base as any,focus),file=new File([blob],`M238-Daily-Sales-${date}-${stamp}.png`,{type:"image/png"});
+        setDailyPhoto({file,url:URL.createObjectURL(file),caption:`M238 PIM 2\nUpdate sales jam ${stamp} WIB`});
+        if(!focus)setDailyPhotoError("Detail belum terbaca. Foto tetap tersedia dengan tanda —; tap buat ulang untuk mencoba lagi.");
+      }catch(e){setDailyPhotoError(e instanceof Error?e.message:"Gagal menyiapkan foto Daily Sales.")}
+      finally{dailyPhotoPending.current=false;setDailyPhotoBusy(false)}
+      return;
+    }
+    try{
+      const d=daily?.date===today()?daily:await cachedJson<Daily>(`/api/daily-fast?date=${today()}`,90000);
       const stamp=new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Jakarta"}).format(new Date()).replace(":",".");
-      const {makeDailySalesPicture,makeLobPicture,makeVasPicture}=await import("@/components/daily-sales-alerts");
+      const {makeLobPicture,makeVasPicture}=await import("@/components/daily-sales-alerts");
       let blob:Blob,title="",fileName="",text="";
-      if(kind==="daily"){blob=await makeDailySalesPicture(d as any);title="M238 Daily Sales";fileName=`M238-Daily-Sales-${d.date}-${stamp}.png`;text=`M238 PIM 2\nUpdate sales jam ${stamp} WIB`}
-      else if(kind==="lob"){blob=await makeLobPicture(d as any,stamp);title="M238 LOB Daily";fileName=`M238-LOB-Daily-${d.date}-${stamp}.png`;text=`M238 PIM 2\nLOB Daily • Update sales jam ${stamp} WIB`}
+      if(kind==="lob"){blob=await makeLobPicture(d as any,stamp);title="M238 LOB Daily";fileName=`M238-LOB-Daily-${d.date}-${stamp}.png`;text=`M238 PIM 2\nLOB Daily • Update sales jam ${stamp} WIB`}
       else{blob=await makeVasPicture(d as any,stamp);title="M238 VAS Daily";fileName=`M238-VAS-Daily-${d.date}-${stamp}.png`;text=`M238 PIM 2\nVAS Daily • Update sales jam ${stamp} WIB`}
       const file=new File([blob],fileName,{type:"image/png"});
       if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]})))await navigator.share({files:[file],title,text});
@@ -461,7 +488,9 @@ export default function MobileDashboardApp(){
     <Sheet open={sheet==="share"} onClose={()=>setSheet(null)} title="Share Report">
       <div className="m238m-action-list">
         <button onClick={()=>setSheet("staff-report")}><MessageCircle/>Pencapaian Staff · Harian / Mingguan</button>
-        {tab==="sales"?<><button onClick={()=>void shareDailyKind("daily")}><MessageCircle/>Daily Sales Staff</button><button onClick={()=>void shareDailyKind("lob")}><Share2/>LOB Daily</button><button onClick={()=>void shareDailyKind("vas")}><Share2/>VAS Daily</button></>:null}
+        {tab==="sales"?<><button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("daily")}><MessageCircle/>{dailyPhotoBusy?"Menyiapkan foto…":dailyPhoto?"Buat ulang Daily Sales Staff":"Daily Sales Staff + ACC Fokus & VAS"}</button>
+        {dailyPhoto?<div className="space-y-2 rounded-2xl border bg-white p-3 dark:bg-slate-950"><p className="text-sm font-bold">Foto Daily Sales siap</p><img src={dailyPhoto.url} alt="Preview foto Daily Sales, ACC Fokus, dan VAS" className="w-full rounded-lg border"/><button type="button" onClick={()=>void sharePreparedDaily()}><Share2/>Share foto ke WhatsApp</button><a href={dailyPhoto.url} download={dailyPhoto.file.name} className="inline-flex min-h-10 items-center text-sm font-bold text-blue-700">Unduh PNG</a></div>:null}
+        {dailyPhotoError?<p role="status" className="p-2 text-xs font-semibold text-amber-700">{dailyPhotoError}</p>:null}<button onClick={()=>void shareDailyKind("lob")}><Share2/>LOB Daily</button><button onClick={()=>void shareDailyKind("vas")}><Share2/>VAS Daily</button></>:null}
         <button onClick={()=>void doShare("wa")}><MessageCircle/>WhatsApp Summary</button>
         <button onClick={()=>void doShare("copy")}><Copy/>Copy Summary</button>
         <button onClick={()=>void doShare("png")}><Share2/>Download Picture</button>
