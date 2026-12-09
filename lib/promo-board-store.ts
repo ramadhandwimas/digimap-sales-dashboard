@@ -67,7 +67,7 @@ function promoMetadata(metaRows:unknown[][],limit:number){
   })).sort((a,b)=>b.uploadedAt.localeCompare(a.uploadedAt)).slice(0,Math.max(1,limit));
 }
 export async function readActivePromoCatalog(credentials:Credentials):Promise<StoredPromoSnapshot|null>{
- const [metaCols=[],[ids=[]]=[]]=await getSheetRanges(MASTER_ID,[`'${META_SHEET}'!A2:G`,`'${PRODUCT_SHEET}'!A2:A`],credentials.email,credentials.key,true);
+ const [metaCols=[],[ids=[]]=[]]=await getSheetRangesFresh(MASTER_ID,[`'${META_SHEET}'!A2:G`,`'${PRODUCT_SHEET}'!A2:A`],credentials.email,credentials.key,true);
  const [meta]=promoMetadata(snapshotMetaRows(metaCols),1);
  if(!meta)return null;
  const ranges=committedRanges(ids,meta.id,meta.totalSku,PRODUCT_SHEET,"S");

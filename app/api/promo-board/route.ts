@@ -1,5 +1,4 @@
 import {NextRequest,NextResponse} from "next/server";
-import {revalidateTag,unstable_cache} from "next/cache";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {partialMessage,planPartialUpload} from "@/lib/promo-partial-upload";
 import {parsePromoWorkbook} from "@/lib/promo-board-parser";
@@ -9,7 +8,6 @@ import {readActivePromoCatalog,readPromoSnapshots,savePromoSnapshot} from "@/lib
 export const runtime="nodejs";
 export const maxDuration=60;
 const MAX_BYTES=8*1024*1024;
-const CATALOG_TAG="promo-board-catalog-v3";
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"cache-control":"no-store"}});
 
 function credentials(){
@@ -21,27 +19,21 @@ function authorized(request:NextRequest){
   return verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
 }
 
-const readCachedCatalog=unstable_cache(async()=>{
-  const auth=credentials();
-  if(!auth)throw new Error("Koneksi Google Sheets belum dikonfigurasi.");
-  return readActivePromoCatalog(auth);
-},[CATALOG_TAG],{revalidate:120,tags:[CATALOG_TAG]});
-
 export async function GET(request:NextRequest){
   if(!authorized(request))return json({error:"Sesi login berakhir. Silakan login kembali."},401);
   const auth=credentials();
   if(!auth)return json({error:"Koneksi Google Sheets belum dikonfigurasi."},503);
   try{
     const compact=request.nextUrl?.searchParams?.get("view")==="catalog";
-    if(compact)return json({ok:true,active:await readCachedCatalog()});
-    const snapshots=await readPromoSnapshots(auth,compact?1:6,{fresh:!compact});
+    if(compact)return json({ok:true,active:await readActivePromoCatalog(auth)});
+    const snapshots=await readPromoSnapshots(auth,6,{fresh:true});
     const rawActive=snapshots[0]??null,previous=snapshots[1]??null;
     const active=rawActive;
     const history=snapshots.slice(1).map(snapshot=>({id:snapshot.id,uploadedAt:snapshot.uploadedAt,fileName:snapshot.fileName,priceListDate:snapshot.priceListDate,totalRows:snapshot.totalRows,totalSku:snapshot.totalSku,warnings:snapshot.warnings}));
     return json({ok:true,active,history,comparison:comparePromoPriceLists(previous,rawActive)});
   }catch(error){
     console.error("Promo Board read failed",error);
-    return json({error:error instanceof Error?error.message:"Promo Board gagal dibaca."},500);
+    return json({error:"Pricelist belum berhasil dimuat. Coba lagi sebentar."},503);
   }
 }
 
@@ -81,7 +73,6 @@ export async function POST(request:NextRequest){
     if(identicalToActive)return json({ok:true,noChange:true,message:"Pricelist ini sama dengan data aktif. Tidak ada perubahan yang disimpan.",active});
 
     const saved=await savePromoSnapshot(auth,candidate);
-    revalidateTag(CATALOG_TAG,{expire:0});
     return json({ok:true,message:plan?`Pricelist Device aktif. ${partialMessage(plan.summary)}`:`Pricelist ${parsed.fileName} berhasil dijadikan aktif.`,saved,active:{...candidate,...saved},previous:active,comparison});
   }catch(error){
     console.error("Promo Board upload failed",error);

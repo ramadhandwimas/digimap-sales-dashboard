@@ -30,7 +30,7 @@ test("active Device prices read in two Sheets calls and fail closed if a snapsho
  const calls=[],id="active",fixtureMeta=[[id],["new.xlsx"],["2026-11-23"],["2026-11-23"],[2],[2]];
  let incomplete=false;
  const read=async (_id, ranges, _email, _key, cols)=>{calls.push({ranges,cols});return cols?[fixtureMeta,[["old",id,"orphan",incomplete?"orphan":id]]]:[[[id,"D-1","iPhone 1","DEVICE","iPhone",100,85]],[[id,"D-2","iPhone 2","DEVICE","iPhone",200,180]]]};
- const store=load("lib/promo-board-store.ts",{"@/lib/google-sheets":{getSheetRanges:read},"@/lib/promo-snapshot-ranges":ranges,"@/lib/promo-board-fast-snapshot":fast,"@/lib/promo-board-parser":{refreshPromoStatus:p=>p},"@/lib/accessory-pricelist-store":{MASTER_ID:"fixture"}});
+ const store=load("lib/promo-board-store.ts",{"@/lib/google-sheets":{getSheetRanges:read,getSheetRangesFresh:read},"@/lib/promo-snapshot-ranges":ranges,"@/lib/promo-board-fast-snapshot":fast,"@/lib/promo-board-parser":{refreshPromoStatus:p=>p},"@/lib/accessory-pricelist-store":{MASTER_ID:"fixture"}});
  const s=await store.readActivePromoCatalog({email:"e",key:"k"});assert.equal(s.id,id);assert.equal(s.products[1].promotionPrice,180);
  assert.deepEqual(calls,[{ranges:["'Promo Price Lists'!A2:G","'Promo Products'!A2:A"],cols:true},{ranges:["'Promo Products'!A3:S3","'Promo Products'!A5:S5"],cols:undefined}]);
  incomplete=true;await assert.rejects(store.readActivePromoCatalog({email:"e",key:"k"}),/belum lengkap/);assert.equal(calls.length,3);

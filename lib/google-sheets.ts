@@ -9,10 +9,8 @@ type TokenCache={email:string;accessToken:string;expiresAt:number}
 type ReadCache={at:number;values:unknown[][][]}
 type MetaCache={at:number;titles:Set<string>}
 let tokenCache:TokenCache|undefined
-let tokenRequest:Promise<string>|undefined
 let sheetApiRequestCount=0
 const readCache=new Map<string,ReadCache>()
-const readInflight=new Map<string,Promise<unknown[][][]>>()
 const metaCache=new Map<string,MetaCache>()
 
 export function getGoogleSheetRequestCount(){return sheetApiRequestCount}
@@ -20,23 +18,43 @@ export function getGoogleSheetRequestCount(){return sheetApiRequestCount}
 function base64Url(input:string|Uint8Array){const raw=typeof input==="string"?new TextEncoder().encode(input):input;let binary="";raw.forEach(byte=>{binary+=String.fromCharCode(byte)});return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")}
 function pemBuffer(pem:string){const clean=pem.replace(/\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");const binary=atob(clean);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return bytes.buffer}
 function sleep(ms:number){return new Promise(resolve=>setTimeout(resolve,ms))}
-function readKey(id:string,ranges:string[]){return `${id}::${ranges.join("||")}`}
+function readKey(id:string,ranges:string[],email:string){return `${id}::${email}::${ranges.join("||")}`}
 function clearReadCacheForSheet(id:string){for(const key of readCache.keys())if(key.startsWith(`${id}::`))readCache.delete(key)}
 async function requestWithRetry(input:RequestInfo|URL,init?:RequestInit){let response:Response|undefined;const waits=[1000,2000,4000,8000],url=String(input);for(let attempt=0;attempt<=waits.length;attempt++){if(url.includes("sheets.googleapis.com"))sheetApiRequestCount++;response=await fetch(input,init);if(response.ok)return response;const retryable=response.status===429||response.status>=500;if(!retryable||attempt===waits.length)return response;await sleep(waits[attempt]+Math.floor(Math.random()*250))}return response!}
 
 async function requestToken(email:string,privateKey:string){const now=Math.floor(Date.now()/1000);const header=base64Url(JSON.stringify({alg:"RS256",typ:"JWT"}));const claims=base64Url(JSON.stringify({iss:email,scope:SCOPE,aud:TOKEN_URL,exp:now+3600,iat:now}));const unsigned=`${header}.${claims}`;const key=await crypto.subtle.importKey("pkcs8",pemBuffer(privateKey),{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);const signature=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(unsigned));const assertion=`${unsigned}.${base64Url(new Uint8Array(signature))}`;const response=await requestWithRetry(TOKEN_URL,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion})});if(!response.ok)throw new Error(`Google OAuth gagal (${response.status})`);return((await response.json())as{access_token:string}).access_token}
 
-async function token(email:string,privateKey:string){const now=Date.now();if(tokenCache?.email===email&&tokenCache.expiresAt>now)return tokenCache.accessToken;if(tokenRequest)return tokenRequest;tokenRequest=requestToken(email,privateKey).then(accessToken=>{tokenCache={email,accessToken,expiresAt:Date.now()+TOKEN_TTL};return accessToken}).finally(()=>{tokenRequest=undefined});return tokenRequest}
+// Cloudflare ties pending I/O and Response bodies to their creating request.
+// A completed token string or parsed values can be reused; pending work cannot.
+async function token(email:string,privateKey:string){
+ const now=Date.now();
+ if(tokenCache?.email===email&&tokenCache.expiresAt>now)return tokenCache.accessToken;
+ const accessToken=await requestToken(email,privateKey);
+ tokenCache={email,accessToken,expiresAt:Date.now()+TOKEN_TTL};
+ return accessToken;
+}
 
 export async function streamSheetRanges(id:string,ranges:string[],email:string,privateKey:string,columns=false){const access=await token(email,privateKey),url=new URL(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet`);ranges.forEach(range=>url.searchParams.append("ranges",range));url.searchParams.set("valueRenderOption","UNFORMATTED_VALUE");if(columns)url.searchParams.set("majorDimension","COLUMNS");const response=await requestWithRetry(url,{headers:{authorization:`Bearer ${access}`},cache:"no-store"});if(!response.ok)throw new Error(`Google Sheets gagal (${response.status})`);return response}
 
 async function fetchSheetRanges(id:string,ranges:string[],email:string,privateKey:string,columns=false){const response=await streamSheetRanges(id,ranges,email,privateKey,columns);const json=await response.json()as{valueRanges?:Array<{values?:unknown[][]}>};return(json.valueRanges??[]).map(x=>x.values??[])}
 
-export async function getSheetRanges(id:string,ranges:string[],email:string,privateKey:string,columns=false){const key=readKey(id,ranges)+(columns?"::cols":""),now=Date.now(),cached=readCache.get(key);if(cached&&now-cached.at<READ_CACHE_TTL)return cached.values;const active=readInflight.get(key);if(active)return active;const request=fetchSheetRanges(id,ranges,email,privateKey,columns).then(values=>{readCache.set(key,{at:Date.now(),values});return values}).catch(error=>{const stale=readCache.get(key);if(stale&&Date.now()-stale.at<STALE_CACHE_TTL)return stale.values;throw error}).finally(()=>{readInflight.delete(key)});readInflight.set(key,request);return request}
+export async function getSheetRanges(id:string,ranges:string[],email:string,privateKey:string,columns=false){
+ const key=readKey(id,ranges,email)+(columns?"::cols":""),now=Date.now(),cached=readCache.get(key);
+ if(cached&&now-cached.at<READ_CACHE_TTL)return cached.values;
+ try{
+  const values=await fetchSheetRanges(id,ranges,email,privateKey,columns);
+  readCache.set(key,{at:Date.now(),values});
+  return values;
+ }catch(error){
+  const stale=readCache.get(key);
+  if(stale&&Date.now()-stale.at<STALE_CACHE_TTL)return stale.values;
+  throw error;
+ }
+}
 
 export async function getSheetColumns(id:string,ranges:string[],email:string,privateKey:string){return fetchSheetRanges(id,ranges,email,privateKey,true)}
 
-export async function getSheetRangesFresh(id:string,ranges:string[],email:string,privateKey:string,columns=false){const values=await fetchSheetRanges(id,ranges,email,privateKey,columns);readCache.set(readKey(id,ranges)+(columns?"::cols":""),{at:Date.now(),values});return values}
+export async function getSheetRangesFresh(id:string,ranges:string[],email:string,privateKey:string,columns=false){const values=await fetchSheetRanges(id,ranges,email,privateKey,columns);readCache.set(readKey(id,ranges,email)+(columns?"::cols":""),{at:Date.now(),values});return values}
 
 export async function clearAndWrite(id:string,clearRange:string|null,writeRange:string,values:unknown[][],email:string,privateKey:string,valueInputOption:"RAW"|"USER_ENTERED"="USER_ENTERED"){const access=await token(email,privateKey),headers={authorization:`Bearer ${access}`,"content-type":"application/json"};if(clearRange){const cleared=await requestWithRetry(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(clearRange)}:clear`,{method:"POST",headers,body:"{}"});if(!cleared.ok)throw new Error(`Gagal membersihkan data lama (${cleared.status})`)}const written=await requestWithRetry(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(writeRange)}?valueInputOption=${valueInputOption}`,{method:"PUT",headers,body:JSON.stringify({range:writeRange,majorDimension:"ROWS",values})});if(!written.ok)throw new Error(`Gagal menulis Google Sheet (${written.status})`);clearReadCacheForSheet(id);return written.json()}
 
@@ -67,14 +85,7 @@ export async function sheetRequestOnce(id:string,suffix:string,email:string,priv
 }
 
 // Metadata reads are safe to retry; mutation callers keep sheetRequestOnce.
-const sheetReadsInflight=new Map<string,Promise<Response>>();
 export async function sheetReadRequest(id:string,suffix:string,email:string,privateKey:string){
- const key=`${email}::${id}::${suffix}`;
- let active=sheetReadsInflight.get(key);
- if(!active){
-  active=(async()=>{const access=await token(email,privateKey);return requestWithRetry(`https://sheets.googleapis.com/v4/spreadsheets/${id}${suffix}`,{headers:{authorization:`Bearer ${access}`},cache:"no-store"})})();
-  sheetReadsInflight.set(key,active);
-  void active.finally(()=>{if(sheetReadsInflight.get(key)===active)sheetReadsInflight.delete(key)}).catch(()=>{});
- }
- return (await active).clone();
+ const access=await token(email,privateKey);
+ return requestWithRetry(`https://sheets.googleapis.com/v4/spreadsheets/${id}${suffix}`,{headers:{authorization:`Bearer ${access}`},cache:"no-store"});
 }
