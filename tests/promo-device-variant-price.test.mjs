@@ -34,6 +34,9 @@ test('Device selected SKU drives its price, detail and insurance quote even if t
   await act(async()=>{root=create(React.createElement(Board))});
   assert.equal(root.root.findAllByProps({'data-quote-price':130}).length,1);
   const button=(which)=>root.root.findAllByType('button').find(b=>txt(b).startsWith(which));
+  assert.match(txt(button('Burgundy')),/Burgundy.*SOH/);
+  assert.doesNotMatch(txt(button('Burgundy')),/Rp|150/);
+  assert.doesNotMatch(txt(button('Black')),/Rp|130/);
   await act(async()=>button('Burgundy').props.onClick());
   assert.equal(root.root.findAllByProps({'data-quote-price':150}).length,1);
   await act(async()=>button('Lihat Detail').props.onClick());
