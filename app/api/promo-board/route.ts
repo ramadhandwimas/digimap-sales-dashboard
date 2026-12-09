@@ -9,7 +9,7 @@ import {readActivePromoCatalog,readPromoSnapshots,savePromoSnapshot} from "@/lib
 export const runtime="nodejs";
 export const maxDuration=60;
 const MAX_BYTES=8*1024*1024;
-const CATALOG_TAG="promo-board-catalog-v2";
+const CATALOG_TAG="promo-board-catalog-v3";
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"cache-control":"no-store"}});
 
 function credentials(){
@@ -21,21 +21,10 @@ function authorized(request:NextRequest){
   return verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
 }
 
-function displaySnapshot<T extends {products?:Array<{normalPrice:number;promotionPrice:number;promoStatus:string}>}|null>(snapshot:T):T{
-  if(!snapshot)return snapshot;
-  return{
-    ...snapshot,
-    products:(snapshot.products??[]).map(product=>{
-      const hasPriceListDiscount=product.normalPrice>0&&product.promotionPrice>0&&product.promotionPrice<product.normalPrice;
-      return hasPriceListDiscount?{...product,promoStatus:"ACTIVE"}:product;
-    }),
-  } as T;
-}
-
 const readCachedCatalog=unstable_cache(async()=>{
   const auth=credentials();
   if(!auth)throw new Error("Koneksi Google Sheets belum dikonfigurasi.");
-  return displaySnapshot(await readActivePromoCatalog(auth));
+  return readActivePromoCatalog(auth);
 },[CATALOG_TAG],{revalidate:120,tags:[CATALOG_TAG]});
 
 export async function GET(request:NextRequest){
@@ -47,7 +36,7 @@ export async function GET(request:NextRequest){
     if(compact)return json({ok:true,active:await readCachedCatalog()});
     const snapshots=await readPromoSnapshots(auth,compact?1:6,{fresh:!compact});
     const rawActive=snapshots[0]??null,previous=snapshots[1]??null;
-    const active=displaySnapshot(rawActive);
+    const active=rawActive;
     const history=snapshots.slice(1).map(snapshot=>({id:snapshot.id,uploadedAt:snapshot.uploadedAt,fileName:snapshot.fileName,priceListDate:snapshot.priceListDate,totalRows:snapshot.totalRows,totalSku:snapshot.totalSku,warnings:snapshot.warnings}));
     return json({ok:true,active,history,comparison:comparePromoPriceLists(previous,rawActive)});
   }catch(error){
@@ -89,11 +78,11 @@ export async function POST(request:NextRequest){
     const identicalToActive=(!parsed.blockingErrors||Boolean(plan))&&samePromoPriceList(active,candidate);
     if(mode==="preview")return json({ok:true,preview:parsed,comparison,identicalToActive,partial:plan?.summary});
     if(partialRequested&&(!plan||form.get("baseId")!==plan.summary.baseId))return json({error:"Pricelist aktif berubah atau file tidak bisa diproses sebagian. Periksa ulang file."},409);
-    if(identicalToActive)return json({ok:true,noChange:true,message:"Pricelist ini sama dengan data aktif. Tidak ada perubahan yang disimpan.",active:displaySnapshot(active)});
+    if(identicalToActive)return json({ok:true,noChange:true,message:"Pricelist ini sama dengan data aktif. Tidak ada perubahan yang disimpan.",active});
 
     const saved=await savePromoSnapshot(auth,candidate);
     revalidateTag(CATALOG_TAG,{expire:0});
-    return json({ok:true,message:plan?`Pricelist Device aktif. ${partialMessage(plan.summary)}`:`Pricelist ${parsed.fileName} berhasil dijadikan aktif.`,saved,active:displaySnapshot({...candidate,...saved}),previous:active,comparison});
+    return json({ok:true,message:plan?`Pricelist Device aktif. ${partialMessage(plan.summary)}`:`Pricelist ${parsed.fileName} berhasil dijadikan aktif.`,saved,active:{...candidate,...saved},previous:active,comparison});
   }catch(error){
     console.error("Promo Board upload failed",error);
     return json({error:error instanceof Error?error.message:"Pricelist gagal diproses."},500);
