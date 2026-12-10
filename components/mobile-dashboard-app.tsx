@@ -163,7 +163,7 @@ export default function MobileDashboardApp(){
   const[moreTaskBusy,setMoreTaskBusy]=useState(false);
   const[tab,setTab]=useState<Tab>("home"),[period,setPeriod]=useState(periodNow()),[draftPeriod,setDraftPeriod]=useState(periodNow()),[periodMode,setPeriodMode]=useState<"month"|"week">("month"),[draftPeriodMode,setDraftPeriodMode]=useState<"month"|"week">("month"),[selectedWeek,setSelectedWeek]=useState(""),[draftWeek,setDraftWeek]=useState(""),[activeRange,setActiveRange]=useState<{from:string;to:string}|null>(null),[sheet,setSheet]=useState<SheetName>(null),[moreKind,setMoreKind]=useState(""),[moreData,setMoreData]=useState<any>(null),[moreBusy,setMoreBusy]=useState(false);
   const[weekPeriods,setWeekPeriods]=useState<WeekPeriod[]>([]),[weekPeriodsState,setWeekPeriodsState]=useState<"idle"|"loading"|"ready"|"error">("idle");
-  const[overview,setOverview]=useState<Overview|null>(null),[fullOverview,setFullOverview]=useState<Overview|null>(null),[traffic,setTraffic]=useState<Traffic|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summary,setSummary]=useState<DailySummary|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
+  const[overviewResult,setOverviewResult]=useState<{url:string;data:Overview}|null>(null),[fullOverviewResult,setFullOverviewResult]=useState<{period:string;data:Overview}|null>(null),[trafficResult,setTrafficResult]=useState<{url:string;data:Traffic}|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summary,setSummary]=useState<DailySummary|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
   const[homeMode,setHomeMode]=useState<HomeMode>("monthly"),[salesMode,setSalesMode]=useState<SalesMode>("daily"),[reportMode,setReportMode]=useState<ReportMode>("weekly"),[teamFilter,setTeamFilter]=useState("all"),[adminStart,setAdminStart]=useState<"soh"|"bnpl">("soh"),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(""),[dark,setDark]=useState(false),[themePreset,setThemePreset]=useState<ThemePreset>("classic"),[motionPreset,setMotionPreset]=useState<MotionPreset>("smooth"),[motionStyle,setMotionStyle]=useState<MotionStyle>("clean"),[fontPreset,setFontPreset]=useState<FontPreset>("system");
   const[dailyError,setDailyError]=useState(""),[summaryError,setSummaryError]=useState("");
   const rootRef=useRef<HTMLDivElement>(null),touchStart=useRef<number|null>(null);
@@ -175,31 +175,38 @@ export default function MobileDashboardApp(){
   const overviewUrl=useMemo(()=>periodMode==="week"&&activeRange?`/api/overview?lite=1&period=${activeDates.from.slice(0,7)}&from=${activeDates.from}&to=${activeDates.to}&label=${encodeURIComponent(selectedWeek)}`:`/api/overview?lite=1&period=${period}`,[period,periodMode,activeRange,activeDates,selectedWeek]);
   const trafficUrl=useMemo(()=>`/api/traffic?from=${activeDates.from}&to=${activeDates.to}`,[activeDates]);
 
+  // A previous month's response must never be rendered under the current filter.
+  const overview=overviewResult?.url===overviewUrl?overviewResult.data:null;
+  const fullOverview=fullOverviewResult?.period===period?fullOverviewResult.data:null;
+  const traffic=trafficResult?.url===trafficUrl?trafficResult.data:null;
+  const overviewRequest=useRef(0),fullOverviewRequest=useRef(0);
   const loadOverview=useCallback(async(force=false)=>{
+    const sequence=++overviewRequest.current,isCurrent=()=>sequence===overviewRequest.current;
     setError("");
-    const hadOverview=!!peekJsonCache<Overview>(overviewUrl);
-    if(!hadOverview)setLoading(true);else setRefreshing(true);
-    const warning=(e:Error)=>setError(e.message==="OFFLINE"?"Offline. Menampilkan data terakhir.":"Gagal memperbarui data. Menampilkan data terakhir.");
-    const overviewPromise=swrJson<Overview>(force?`${overviewUrl}&refresh=1`:overviewUrl,300000,(data)=>setOverview(data),{force,scope:"overview",onRefreshError:warning});
-    // Traffic remains independent and never blocks the main overview.
-    void swrJson<Traffic>(trafficUrl,300000,(value)=>setTraffic(value),{force,scope:"traffic",onRefreshError:warning}).catch(()=>undefined);
+    let hasMatchingData=!!peekJsonCache<Overview>(overviewUrl);
+    if(!hasMatchingData)setLoading(true);else setRefreshing(true);
+    const warning=(e:Error)=>{
+      if(!isCurrent())return;
+      const lead=e.message==="OFFLINE"?"Koneksi offline.":"Periode ini belum berhasil dimuat.";
+      setError(hasMatchingData?lead+" Menampilkan data terakhir untuk periode ini.":lead+" Tekan Refresh untuk mencoba lagi.");
+    };
+    const overviewPromise=swrJson<Overview>(force?`${overviewUrl}&refresh=1`:overviewUrl,300000,(data)=>{if(isCurrent()){hasMatchingData=true;setOverviewResult({url:overviewUrl,data});}},{force,onRefreshError:warning});
+    // The URL identifies the period; matching requests can still be deduplicated.
+    void swrJson<Traffic>(trafficUrl,300000,(data)=>{if(isCurrent())setTrafficResult({url:trafficUrl,data});},{force}).catch(()=>undefined);
     try{
       return await overviewPromise;
-    }finally{setLoading(false);setRefreshing(false)}
+    }catch(e){
+      warning(e instanceof Error?e:new Error("Data gagal dimuat"));throw e;
+    }finally{if(isCurrent()){setLoading(false);setRefreshing(false);}}
   },[overviewUrl,trafficUrl]);
 
   const loadFullOverview=useCallback(async(force=false)=>{
+    const sequence=++fullOverviewRequest.current;
     const url=`/api/overview?period=${period}`;
-    const cached=peekJsonCache<Overview>(url);if(cached)setFullOverview(cached.data);
-    const d=await swrJson<Overview>(url,180000,(data)=>setFullOverview(data),{force,scope:"overview-full",onRefreshError:()=>setError("Gagal memperbarui data. Menampilkan data terakhir.")});
-    return d;
+    return swrJson<Overview>(url,180000,(data)=>{if(sequence===fullOverviewRequest.current)setFullOverviewResult({period,data});},{force});
   },[period]);
-  useEffect(()=>{
-    let cancelled=false;
-    void loadOverview().catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:"Gagal memuat dashboard")}).finally(()=>{if(!cancelled)setLoading(false)});
-    return()=>{cancelled=true};
-  },[loadOverview]);
-  useEffect(()=>{if(tab==="home"&&homeMode!=="monthly"&&!fullOverview)void loadFullOverview()},[tab,homeMode,fullOverview,loadFullOverview]);
+  useEffect(()=>{void loadOverview().catch(()=>undefined)},[loadOverview]);
+  useEffect(()=>{if(tab==="home"&&homeMode!=="monthly"&&!fullOverview)void loadFullOverview().catch(()=>undefined)},[tab,homeMode,fullOverview,loadFullOverview]);
   useEffect(()=>{
     if(!overview)return;
     clearExpiredLocalCache();
@@ -207,8 +214,8 @@ export default function MobileDashboardApp(){
   },[overview]);
   useEffect(()=>{
     let backgroundAt=0;
-    const onVisibility=()=>{if(document.hidden){backgroundAt=Date.now();return}if(backgroundAt&&Date.now()-backgroundAt>180000)void loadOverview(false)};
-    const onOnline=()=>void loadOverview(true);
+    const onVisibility=()=>{if(document.hidden){backgroundAt=Date.now();return}if(backgroundAt&&Date.now()-backgroundAt>180000)void loadOverview(false).catch(()=>undefined)};
+    const onOnline=()=>void loadOverview(true).catch(()=>undefined);
     document.addEventListener("visibilitychange",onVisibility);
     window.addEventListener("online",onOnline);
     return()=>{document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("online",onOnline)};
@@ -299,7 +306,7 @@ export default function MobileDashboardApp(){
       else if(tab==="sales"){if(salesMode==="lob")window.dispatchEvent(new CustomEvent("m238:third-party-refresh"));if(salesMode==="champion")window.dispatchEvent(new CustomEvent("m238:lob-champion-refresh"));else await (salesMode==="daily"?loadDaily(true):loadSummary(true))}
       else if(tab==="report")await (reportMode==="weekly"?loadWeekly(true):reportMode==="feedback"?loadFeedback(true):loadCx(true));
       else if(tab==="team")await loadOverview(true);
-    }catch{if(tab!=="sales")setError("Data belum berhasil diperbarui. Coba lagi.");}finally{setRefreshing(false)}
+    }catch{if(tab!=="sales"&&tab!=="home"&&tab!=="team")setError("Data belum berhasil diperbarui. Coba lagi.");}finally{setRefreshing(false)}
   },[tab,salesMode,reportMode,loadOverview,loadDaily,loadSummary,loadWeekly,loadFeedback,loadCx]);
 
   const refreshSettingsData=useCallback(async()=>{
@@ -372,7 +379,7 @@ export default function MobileDashboardApp(){
     setPeriodMode("month");setActiveRange(null);setSelectedWeek("");setPeriod(draftPeriod);setSummary(null);setWeeklySummary(null);setFeedback(null);setCx(null);setSheet(null);
   };
   const shareText=`M238 PIM 2 • ${overview?.label||monthLabel(period)}\nSales ${money.format(overview?.summary.amount||0)}\nAchievement ${pct(achievement)}\nUPT ${(overview?.summary.upt||0).toFixed(1)}`;
-  const doShare=async(kind:string)=>{if(kind==="wa")window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`,"_blank");else if(kind==="copy")await navigator.clipboard.writeText(shareText);else if(rootRef.current&&kind==="png")await exportReportPng(rootRef.current,`M238-${period}`);else if(rootRef.current&&kind==="pdf")await exportReportPdf(rootRef.current,`M238-${period}`);else if(kind==="xlsx"&&overview)await exportReportXlsx([{name:"Overview",rows:[["Periode",overview.label],["Sales",overview.summary.amount],["Target",overview.target.amount],["Achievement",achievement],["UPT",overview.summary.upt],[],["Staff","Sales","Achievement"],...overview.staff.map(s=>[s.name,s.amount,s.achievement??0])]}],`M238-${period}`);setSheet(null)};
+  const doShare=async(kind:string)=>{if(!overview&&(kind==="wa"||kind==="copy"||kind==="xlsx"||tab==="home"||tab==="team"))return;if(kind==="wa")window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`,"_blank");else if(kind==="copy")await navigator.clipboard.writeText(shareText);else if(rootRef.current&&kind==="png")await exportReportPng(rootRef.current,`M238-${period}`);else if(rootRef.current&&kind==="pdf")await exportReportPdf(rootRef.current,`M238-${period}`);else if(kind==="xlsx"&&overview)await exportReportXlsx([{name:"Overview",rows:[["Periode",overview.label],["Sales",overview.summary.amount],["Target",overview.target.amount],["Achievement",achievement],["UPT",overview.summary.upt],[],["Staff","Sales","Achievement"],...overview.staff.map(s=>[s.name,s.amount,s.achievement??0])]}],`M238-${period}`);setSheet(null)};
 
   const handleMore=async(action:string)=>{
     if(action==="soh"||action==="bnpl"){setAdminStart(action);setTab("admin");setSheet(null);return}
@@ -458,10 +465,10 @@ export default function MobileDashboardApp(){
       {tab==="sales"&&salesMode==="champion"?null:<button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(weekly?.labelB||"Week berjalan")}</small><ChevronRight size={15}/></button>}
       {refreshing?<div className="m238m-refreshing"><RefreshCw size={14} className="spin"/> Memperbarui data…</div>:null}
       {error?<Card className="m238m-error">{error}</Card>:null}
-      {loading&&!overview&&tab==="home"?<Skeleton/>:null}
+      {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
       {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} onOpenPromo={()=>window.dispatchEvent(new CustomEvent("m238:promo-open"))} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
       {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily?.date===today()?daily:null} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true)).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day")}} onShare={()=>setSheet("share")}/>:null}
-      {tab==="team"?<TeamScreen rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
+      {tab==="team"&&overview?<TeamScreen rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
       {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly} weeklySummary={weeklySummary} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek}/>:null}
       {tab==="admin"?<AdminScreen initialTab={adminStart} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
       {tab==="more"?<MoreScreen theme={themePreset} motion={motionPreset} motionStyle={motionStyle} font={fontPreset} onTheme={applyTheme} onMotion={applyMotion} onMotionStyle={applyMotionStyle} onFont={applyFont} onAction={handleMore} onBusyChange={setMoreTaskBusy} onChanged={refreshSettingsData}/>:null}
@@ -521,11 +528,11 @@ export default function MobileDashboardApp(){
         </div>:null}
         {dailyPhotoError?<p role="status" className="p-2 text-xs font-semibold text-amber-700">{dailyPhotoError}</p>:null}
         <button onClick={()=>void shareDailyKind("lob")}><Share2/>LOB Daily</button><button onClick={()=>void shareDailyKind("vas")}><Share2/>VAS Daily</button></>:null}
-        <button onClick={()=>void doShare("wa")}><MessageCircle/>WhatsApp Summary</button>
-        <button onClick={()=>void doShare("copy")}><Copy/>Copy Summary</button>
-        <button onClick={()=>void doShare("png")}><Share2/>Download Picture</button>
-        <button onClick={()=>void doShare("pdf")}><FileDown/>Download PDF</button>
-        <button onClick={()=>void doShare("xlsx")}><FileSpreadsheet/>Download Excel</button>
+        <button disabled={!overview} onClick={()=>void doShare("wa")}><MessageCircle/>WhatsApp Summary</button>
+        <button disabled={!overview} onClick={()=>void doShare("copy")}><Copy/>Copy Summary</button>
+        <button disabled={!overview&&(tab==="home"||tab==="team")} onClick={()=>void doShare("png")}><Share2/>Download Picture</button>
+        <button disabled={!overview&&(tab==="home"||tab==="team")} onClick={()=>void doShare("pdf")}><FileDown/>Download PDF</button>
+        <button disabled={!overview} onClick={()=>void doShare("xlsx")}><FileSpreadsheet/>Download Excel</button>
       </div>
       <button className="m238m-cancel" onClick={()=>setSheet(null)}>Cancel</button>
     </Sheet>
