@@ -35,5 +35,7 @@ test("all three mobile formats prepare before a separate native share tap, and p
  assert.match(build,/epoch!==photoEpoch\.current/);
  assert.match(mobile,/window\.addEventListener\("m238:data-activity",clearDailyPhoto\)/);
  assert.match(mobile,/dailyPhoto&&photoIsCurrent/);
- assert.match(route,/get\("share"\)==="1"\?liveRequest\(\):req/);
+ assert.match(route,/fallbackRequest=forShare\?liveRequest\(\):req/);
+ assert.match(route,/readSnapshot=forShare\?getSheetRangesFresh:getSheetRanges/);
+ assert.match(route,/snapshot=fresh\?null:readSnapshot\(/);
 });

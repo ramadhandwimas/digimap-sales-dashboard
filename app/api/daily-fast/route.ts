@@ -4,7 +4,7 @@ import {buildTargetRecovery} from "@/lib/target-recovery";
 import {loadDailyRecoveryRows} from "@/lib/m238-daily-recovery-source";
 import {readExchangeState} from "@/lib/exchange-detail-store";
 import {NextRequest,NextResponse} from "next/server";
-import {getSheetRanges} from "@/lib/google-sheets";
+import {getSheetRanges,getSheetRangesFresh} from "@/lib/google-sheets";
 import {cacheFromValues,isoDate} from "@/lib/m238-fast-sales";
 import {GET as fixedDailyGET} from "@/app/api/daily-fixed/route";
 
@@ -35,8 +35,9 @@ async function baseGET(req:NextRequest,date:string,fresh:boolean,email:string,ke
  // Both resources are independent. Do not make the usual cache path wait to
  // start reading the roster while Sheets confirms exchange state.
  const liveRequest=()=>{const url=req.nextUrl.clone();url.searchParams.set("refresh","1");return new NextRequest(url,{headers:req.headers})};
- const fallbackRequest=req.nextUrl.searchParams.get("share")==="1"?liveRequest():req;
- const snapshot=fresh?null:getSheetRanges(MASTER_ID,[`'${CACHE}'!A2:Z20000`,"'Schedule weekly'!A1:J600"],email,key).then(rows=>({rows,error:null}),error=>({rows:null,error}));
+ const forShare=req.nextUrl.searchParams.get("share")==="1",fallbackRequest=forShare?liveRequest():req;
+ const readSnapshot=forShare?getSheetRangesFresh:getSheetRanges;
+ const snapshot=fresh?null:readSnapshot(MASTER_ID,[`'${CACHE}'!A2:Z20000`,"'Schedule weekly'!A1:J600"],email,key).then(rows=>({rows,error:null}),error=>({rows:null,error}));
  const exchange=await exchangePromise,exchangeDate=exchange.details.some(r=>r[3]==="CONFIRMED"&&r[5]===date)||exchange.legacy.length>0;
  if(fresh||exchangeDate){const live=await fixedDailyGET(liveRequest()),json=await live.json();const staff=await filterFallbackToSchedule(json.staff,date,email,key);return NextResponse.json({...json,staff,fastSource:"fixed-refresh-schedule",validationStatus:"LIVE_REFRESH",dataSource:"daily-fixed",warning:null,scheduleSource:"MASTER DATA M238 → Schedule weekly",fastUpdatedAt:new Date().toISOString()},{status:live.status,headers:{"cache-control":"no-store"}})}
  try{

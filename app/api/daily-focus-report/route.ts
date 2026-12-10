@@ -23,7 +23,7 @@ export async function GET(req:NextRequest){
   const [scoped,[vendors=[]]]=await Promise.all([loadCurrentDayRows(email,key,date,exchange,true),master,exchange]);
   let rows=scoped;
   if(rows===null){
-   const source=await getCachedSalesSource(email,key);
+   const source=await getCachedSalesSource(email,key,true);
    rows=(source.activeDates.includes(date)?source.rawSales:source.dataCopas).filter(row=>row.date===date);
   }
   return json(dailyFocusReport(date,rows,vendors,detail??undefined));
