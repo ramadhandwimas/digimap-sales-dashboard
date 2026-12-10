@@ -62,3 +62,42 @@ test('Promo cards show the exact eligible colors and SKU without swallowing same
   assert.ok(!cards.join().includes('SKU-OLD'));
  }finally{if(root)await act(async()=>root.unmount());globalThis.IS_REACT_ACT_ENVIRONMENT=prev}
 });
+
+for(const [title,stock,expected] of [
+ ['all colors', [43,24,56,22], '145'],
+ ['one unknown color', [43,24,56,null], '123+'],
+ ['no known colors', [null,null,null,null], '-'],
+ ['known zero stock', [0,0,0,0], '0'],
+])test(`Device total covers ${title} for selected capacity and does not change on color selection`,async()=>{
+ const prev=globalThis.IS_REACT_ACT_ENVIRONMENT;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+ const originalWindow=globalThis.window;globalThis.window={setTimeout,clearTimeout};
+ const colors=['Black','Burgundy','Glacier','Silver'];
+ const items=colors.map((color,i)=>product('TEST-256-'+i,color,250+i,170+i,{sapDescription:'iPhone 18 Pro Max 256GB '+color}));
+ const larger=product('TEST-512','Black',300,210,{sapDescription:'iPhone 18 Pro Max 512GB Black'});
+ const rows=[...items.flatMap((p,i)=>stock[i]===null?[]:[{article:p.sapArticle,description:p.sapDescription,qty:stock[i],soldQty:0,category:'iPhone'}]),{article:larger.sapArticle,description:larger.sapDescription,qty:7,soldQty:0,category:'iPhone'}];
+ const snapshot={active:{products:[...items,larger]},rows};
+ const grouped=catalog.buildPromoCatalog(snapshot.active.products,rows);
+ assert.ok(grouped.filter(i=>i.capacity==='256GB').length>1,'different prices create separate price groups');
+ const Board=load('components/promo-board-v9.tsx',{
+  'next/dynamic':()=>()=>null,'@/lib/promo-board-client':{peekPromo:()=>snapshot,promoJson:async()=>snapshot},
+  '@/lib/promo-board-accessory-client':{},'@/lib/promo-board-insights':insights,'@/lib/promo-board-catalog':catalog,
+  '@/components/qoala-bundle-quote':({price})=>React.createElement('strong',{'data-quote-price':price},price),
+ }).default;
+ let root;
+ try{
+  await act(async()=>{root=create(React.createElement(Board))});
+  const byClass=prefix=>root.root.findAllByType('div').find(n=>String(n.props.className).startsWith(prefix+' '));
+  const getTotal=()=>txt(byClass('pb-stock-total').findByType('strong'));
+  const button=which=>root.root.findAllByType('button').find(b=>txt(b).startsWith(which));
+  assert.equal(getTotal(),expected);
+  assert.match(txt(byClass('pb-selected')),stock[0]===null?/Stok belum terbaca/:new RegExp('Stok '+stock[0]+'$'));
+  await act(async()=>button('Burgundy').props.onClick());
+  assert.equal(getTotal(),expected);
+  assert.match(txt(byClass('pb-selected')),stock[1]===null?/Stok belum terbaca/:new RegExp('Stok '+stock[1]+'$'));
+  await act(async()=>button('Lihat Detail').props.onClick());
+  assert.ok(txt(root.root.findByProps({role:'dialog'})).includes('Total '+expected+' •'));
+  await act(async()=>root.root.findByProps({'aria-label':'Tutup detail produk'}).props.onClick());
+  await act(async()=>button('512GB').props.onClick());
+  assert.equal(getTotal(),'7');
+ }finally{if(root)await act(async()=>root.unmount());globalThis.window=originalWindow;globalThis.IS_REACT_ACT_ENVIRONMENT=prev}
+});

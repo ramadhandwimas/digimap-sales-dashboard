@@ -261,7 +261,7 @@ test("mobile Promo Board explains incomplete and unread SOH without hiding conte
   const panel=fs.readFileSync(new URL("../components/mobile-promo-panel.tsx",import.meta.url),"utf8");
   assert.match(board,/Stok Belum Lengkap/);
   assert.match(board,/SOH belum terbaca/);
-  assert.match(board,/dari \{item\.totalVariants\} varian terbaca/);
+  assert.match(board,/dari \{typeStock\.totalVariants\} varian terbaca/);
   assert.match(panel,/padding-bottom:calc\(120px \+ env\(safe-area-inset-bottom\)\)/);
 });
 
