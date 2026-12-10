@@ -36,7 +36,7 @@ test("Daily fallback can skip old invoices but not replace normalized SPW with o
 });
 test("Mobile Sales has an independent loading/error state with retry instead of the Home skeleton",()=>{
  const ui=fs.readFileSync(new URL("../components/mobile-dashboard-app.tsx",import.meta.url),"utf8");
- assert.match(ui,/loading&&!overview&&tab==="home"/);
+ assert.match(ui,/loading&&!overview&&\(tab==="home"\|\|tab==="team"\)/);
  assert.match(ui,/scope:"daily",timeoutMs:12000,retries:0/);
  assert.match(ui,/loadError\?<Card[\s\S]{0,420}Coba lagi/);
 });
