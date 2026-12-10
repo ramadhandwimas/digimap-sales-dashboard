@@ -36,6 +36,8 @@ type MotionStyle="clean"|"ios-spring"|"glass-flow"|"playful-bounce"|"executive"|
 type FontPreset="system"|"rounded"|"compact"|"modern"|"editorial"|"tech"|"soft"|"bold"|"mono";
 type CompareLob={lob:string;amount2025:number;amount2026:number|null;qty2025:number;qty2026:number|null;diff:number|null;growth:number|null;qtyDiff:number|null;qtyGrowth:number|null};
 type CompareMonth={month:number;period2025:string;period2026:string;amount2025:number;amount2026:number|null;qty2025:number;qty2026:number|null;diff:number|null;growth:number|null;qtyDiff:number|null;qtyGrowth:number|null;device2025:number;device2026:number|null;deviceQty2025:number;deviceQty2026:number|null;deviceDiff:number|null;deviceGrowth:number|null;deviceQtyDiff:number|null;deviceQtyGrowth:number|null;lobs:CompareLob[];started:boolean};
+type DailyShareKind="daily"|"lob"|"vas"|"acc-detail"|"vas-detail";
+const DAILY_PHOTO_MS=60_000;
 type SheetName="period"|"share"|"staff-report"|"staff"|"day"|"home-sales"|"more"|null;
 type ProviderMetric={qty:number;value:number};
 type Staff={
@@ -394,72 +396,86 @@ export default function MobileDashboardApp(){
     finally{setMoreBusy(false)}
   };
 
-  const[dailyPhoto,setDailyPhoto]=useState<{files:{file:File;url:string}[];caption:string;title:string}|null>(null),[dailyPhotoBusy,setDailyPhotoBusy]=useState(false),[dailyPhotoError,setDailyPhotoError]=useState("");
-  const dailyPhotoPending=useRef(false),photoEpoch=useRef(0);
+  const[dailyPhoto,setDailyPhoto]=useState<{files:{file:File;url:string}[];caption:string;title:string;date:string;started:number;context:string}|null>(null),[dailyPhotoBusy,setDailyPhotoBusy]=useState(false),[dailyPhotoError,setDailyPhotoError]=useState("");
+  const photoEpoch=useRef(0),shareInProgress=useRef(false);
+  const photoContext=`${tab}:${salesMode}:${overviewUrl}`;
+  const clearDailyPhoto=useCallback(()=>{
+    photoEpoch.current++;setDailyPhoto(null);setDailyPhotoBusy(false);setDailyPhotoError("");
+  },[]);
   useEffect(()=>()=>{for(const page of dailyPhoto?.files??[])URL.revokeObjectURL(page.url)},[dailyPhoto]);
-  useEffect(()=>{if(sheet!=="share"){photoEpoch.current++;setDailyPhoto(null);setDailyPhotoError("");}},[sheet]);
-  const sharePreparedDaily=async()=>{
+  useEffect(()=>{clearDailyPhoto()},[sheet,photoContext,clearDailyPhoto]);
+  useEffect(()=>{
+    window.addEventListener("m238:data-activity",clearDailyPhoto);
+    return()=>window.removeEventListener("m238:data-activity",clearDailyPhoto);
+  },[clearDailyPhoto]);
+  const photoIsCurrent=!!dailyPhoto&&dailyPhoto.context===photoContext&&dailyPhoto.date===today()&&Date.now()-dailyPhoto.started<DAILY_PHOTO_MS;
+  const expireDailyPhoto=()=>{
+    clearDailyPhoto();setDailyPhotoError("Preview sudah kedaluwarsa. Pilih jenis report untuk buat ulang.");
+  };
+  useEffect(()=>{
     if(!dailyPhoto)return;
-    setDailyPhotoError("");
+    const expire=()=>{clearDailyPhoto();setDailyPhotoError("Preview sudah kedaluwarsa. Pilih jenis report untuk buat ulang.")};
+    const timer=window.setTimeout(expire,Math.max(0,DAILY_PHOTO_MS-(Date.now()-dailyPhoto.started)));
+    const onVisible=()=>{if(!document.hidden&&(dailyPhoto.date!==today()||Date.now()-dailyPhoto.started>=DAILY_PHOTO_MS))expire()};
+    document.addEventListener("visibilitychange",onVisible);
+    return()=>{window.clearTimeout(timer);document.removeEventListener("visibilitychange",onVisible)};
+  },[dailyPhoto,clearDailyPhoto]);
+  const sharePreparedDaily=async()=>{
+    if(!dailyPhoto||shareInProgress.current)return;
+    if(!photoIsCurrent||Date.now()-dailyPhoto.started>=DAILY_PHOTO_MS||dailyPhoto.date!==today()){expireDailyPhoto();return}
+    shareInProgress.current=true;setDailyPhotoError("");
+    const epoch=photoEpoch.current;
     try{
       const files=dailyPhoto.files.map(page=>page.file);
       if(navigator.share&&(!navigator.canShare||navigator.canShare({files}))){
-        await navigator.share({files,title:dailyPhoto.title,text:dailyPhoto.caption});setSheet(null);return;
+        await navigator.share({files,title:dailyPhoto.title,text:dailyPhoto.caption});
+        if(epoch===photoEpoch.current)setSheet(null);
+        return;
       }
       setDailyPhotoError("Share foto belum didukung di browser ini. Pakai Unduh PNG pada masing-masing foto.");
-    }catch(e){if(!shareWasCancelled(e))setDailyPhotoError("WhatsApp belum bisa dibuka. Pakai Unduh PNG, lalu kirim fotonya.")}
+    }catch(e){if(epoch===photoEpoch.current&&!shareWasCancelled(e))setDailyPhotoError("Bagikan foto belum berhasil. Pakai Unduh PNG, lalu kirim fotonya.")}
+    finally{shareInProgress.current=false}
   };
-  const shareDailyKind=async(kind:"daily"|"lob"|"vas"|"acc-detail"|"vas-detail")=>{
-    if(kind==="daily"||kind==="acc-detail"||kind==="vas-detail"){
-      if(dailyPhotoPending.current)return;
-      dailyPhotoPending.current=true;setDailyPhotoBusy(true);setDailyPhotoError("");setDailyPhoto(null);
-      const epoch=photoEpoch.current;
-      try{
-        const date=today(),reports=await import("@/components/daily-sales-alerts");
-        const stamp=new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Jakarta"}).format(new Date()).replace(":",".");
-        let blobs:Blob[],title:string,label:string,caption:string,warning="";
-        if(kind==="daily"){
-          const [base,focus]=await Promise.all([daily?.date===date?Promise.resolve(daily):cachedJson<Daily>(`/api/daily-fast?date=${date}`,90000),reports.fetchDailyFocus(date).catch(()=>null)]);
-          blobs=[await reports.makeDailySalesPicture(base as any,focus)];title="Daily Sales";label="Daily-Sales";caption=`M238 PIM 2\nUpdate sales jam ${stamp} WIB`;
-          if(!focus)warning="Detail belum terbaca. Foto tetap tersedia dengan tanda —; tap buat ulang untuk mencoba lagi.";
-        }else{
-          const type=kind==="acc-detail"?"acc":"vas";
-          const focus=await reports.fetchDailyFocus(date,type);
-          blobs=await reports.makeFocusDetailPictures(focus,type,stamp);
-          title=type==="acc"?"Detail ACC Fokus":"Detail VAS";label=type==="acc"?"Detail-ACC-Fokus":"Detail-VAS";
-          caption=`M238 PIM 2\n${title} • Update sales jam ${stamp} WIB`;
-        }
-        if(epoch!==photoEpoch.current)return;
-        const files=blobs.map((blob,i)=>{
-          const page=blobs.length>1?`-${String(i+1).padStart(2,"0")}`:"";
-          const file=new File([blob],`M238-${label}-${date}-${stamp}${page}.png`,{type:"image/png"});
-          return {file,url:URL.createObjectURL(file)};
-        });
-        setDailyPhoto({files,title,caption});if(warning)setDailyPhotoError(warning);
-      }catch(e){if(epoch===photoEpoch.current)setDailyPhotoError(e instanceof Error?e.message:"Gagal menyiapkan foto report.")}
-      finally{dailyPhotoPending.current=false;setDailyPhotoBusy(false)}
-      return;
-    }
+  const shareDailyKind=async(kind:DailyShareKind)=>{
+    if(dailyPhotoBusy)return;
+    const epoch=++photoEpoch.current,date=today(),started=Date.now();
+    setDailyPhotoBusy(true);setDailyPhotoError("");setDailyPhoto(null);
     try{
-      const d=daily?.date===today()?daily:await cachedJson<Daily>(`/api/daily-fast?date=${today()}`,90000);
-      const stamp=new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Jakarta"}).format(new Date()).replace(":",".");
-      const {makeLobPicture,makeVasPicture}=await import("@/components/daily-sales-alerts");
-      let blob:Blob,title="",fileName="",text="";
-      if(kind==="lob"){blob=await makeLobPicture(d as any,stamp);title="M238 LOB Daily";fileName=`M238-LOB-Daily-${d.date}-${stamp}.png`;text=`M238 PIM 2\nLOB Daily • Update sales jam ${stamp} WIB`}
-      else{blob=await makeVasPicture(d as any,stamp);title="M238 VAS Daily";fileName=`M238-VAS-Daily-${d.date}-${stamp}.png`;text=`M238 PIM 2\nVAS Daily • Update sales jam ${stamp} WIB`}
-      const file=new File([blob],fileName,{type:"image/png"});
-      if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]})))await navigator.share({files:[file],title,text});
-      else{const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
-      setSheet(null);
-    }catch(e){if(!shareWasCancelled(e))setError(e instanceof Error?e.message:"Gagal membuat report share")}
+      const reports=await import("@/components/daily-sales-alerts");
+      const time=()=>new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Jakarta"}).format(new Date()).replace(":",".");
+      let blobs:Blob[],title:string,label:string,stamp:string,warning="";
+      if(kind==="acc-detail"||kind==="vas-detail"){
+        const type=kind==="acc-detail"?"acc":"vas",focus=await reports.fetchDailyFocus(date,type);
+        stamp=time();blobs=await reports.makeFocusDetailPictures(focus,type,stamp);
+        title=type==="acc"?"Detail ACC Fokus":"Detail VAS";label=type==="acc"?"Detail-ACC-Fokus":"Detail-VAS";
+      }else if(kind==="daily"){
+        const [base,focus]=await Promise.all([reports.fetchDailyShare(date),reports.fetchDailyFocus(date).catch(()=>null)]);
+        stamp=time();blobs=[await reports.makeDailySalesPicture(base,focus,stamp)];title="Daily Sales";label="Daily-Sales";
+        if(!focus||!focus.rowCount||Math.abs(focus.accValue-base.total.accessories)>=1||Math.abs(focus.vasValue-base.total.vas)>=1)warning="Detail bertanda — belum terverifikasi. Buat ulang foto untuk cek lagi.";
+      }else{
+        const base=await reports.fetchDailyShare(date);
+        stamp=time();title=kind==="lob"?"LOB Daily":"VAS Daily";label=kind==="lob"?"LOB-Daily":"VAS-Daily";
+        blobs=[await (kind==="lob"?reports.makeLobPicture(base,stamp):reports.makeVasPicture(base,stamp))];
+      }
+      if(epoch!==photoEpoch.current)return;
+      if(date!==today()||Date.now()-started>=DAILY_PHOTO_MS){expireDailyPhoto();return}
+      const files=blobs.map((blob,i)=>{
+        const page=blobs.length>1?`-${String(i+1).padStart(2,"0")}`:"";
+        const file=new File([blob],`M238-${label}-${date}-${stamp}-${started}${page}.png`,{type:"image/png"});
+        return {file,url:URL.createObjectURL(file)};
+      });
+      setDailyPhoto({files,title,caption:`M238 PIM 2 · ${title}\n${new Intl.DateTimeFormat("id-ID",{dateStyle:"long",timeZone:"Asia/Jakarta"}).format(new Date(date+"T12:00:00+07:00"))} · Foto dibuat ${stamp} WIB`,date,started,context:photoContext});
+      if(warning)setDailyPhotoError(warning);
+    }catch{if(epoch===photoEpoch.current)setDailyPhotoError("Data terbaru belum berhasil dibaca. Belum ada foto yang siap dibagikan. Coba lagi.")}
+    finally{if(epoch===photoEpoch.current)setDailyPhotoBusy(false)}
   };
 
-  const touchMove=(e:React.TouchEvent)=>{if(touchStart.current==null||window.scrollY>0)return;const delta=e.touches[0].clientY-touchStart.current;if(delta>90&&!refreshing){touchStart.current=null;void refresh()}};
+  const touchMove=(e:React.TouchEvent)=>{if(touchStart.current==null||window.scrollY>0)return;const delta=e.touches[0].clientY-touchStart.current;if(delta>90&&!refreshing){touchStart.current=null;clearDailyPhoto();void refresh()}};
 
   return <div ref={rootRef} className="m238m-app" data-theme={themePreset} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset} onTouchStart={e=>{if(window.scrollY===0)touchStart.current=e.touches[0].clientY}} onTouchMove={touchMove} onTouchEnd={()=>{touchStart.current=null}}>
     <header className="m238m-header">
       <div><span>M238 Dashboard</span><strong>Digimap PIM 2</strong></div>
-      <div className="m238m-header-actions"><button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button><button onClick={()=>void refresh()} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
+      <div className="m238m-header-actions"><button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button><button onClick={()=>{clearDailyPhoto();void refresh()}} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
     </header>
     <main className="m238m-content">
       {tab==="sales"&&salesMode==="champion"?null:<button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(weekly?.labelB||"Week berjalan")}</small><ChevronRight size={15}/></button>}
@@ -521,13 +537,13 @@ export default function MobileDashboardApp(){
         <button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("acc-detail")}><Share2/>Detail ACC Fokus (foto terpisah)</button>
         <button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("vas-detail")}><Share2/>Detail VAS (foto terpisah)</button>
         {dailyPhotoBusy?<p role="status" className="p-2 text-xs font-semibold">Menyiapkan foto report…</p>:null}
-        {dailyPhoto?<div className="space-y-2 rounded-2xl border bg-white p-3 dark:bg-slate-950">
+        {dailyPhoto&&photoIsCurrent?<div className="space-y-2 rounded-2xl border bg-white p-3 dark:bg-slate-950">
           <p className="text-sm font-bold">Foto {dailyPhoto.title} siap{dailyPhoto.files.length>1?` · ${dailyPhoto.files.length} foto`:""}</p>
           <button type="button" onClick={()=>void sharePreparedDaily()}><Share2/>Share foto ke WhatsApp</button>
-          {dailyPhoto.files.map(({file,url},i)=><div key={file.name} className="space-y-1"><img src={url} alt={`Preview foto ${dailyPhoto.title}, halaman ${i+1}`} className="w-full rounded-lg border"/><a href={url} download={file.name} className="inline-flex min-h-10 items-center text-sm font-bold text-blue-700">Unduh PNG{dailyPhoto.files.length>1?` ${i+1}`:""}</a></div>)}
+          {dailyPhoto.files.map(({file,url},i)=><div key={file.name} className="space-y-1"><img src={url} alt={`Preview foto ${dailyPhoto.title}, halaman ${i+1}`} className="w-full rounded-lg border"/><a href={url} download={file.name} onClick={e=>{if(Date.now()-dailyPhoto.started>=DAILY_PHOTO_MS||dailyPhoto.date!==today()){e.preventDefault();expireDailyPhoto()}}} className="inline-flex min-h-10 items-center text-sm font-bold text-blue-700">Unduh PNG{dailyPhoto.files.length>1?` ${i+1}`:""}</a></div>)}
         </div>:null}
         {dailyPhotoError?<p role="status" className="p-2 text-xs font-semibold text-amber-700">{dailyPhotoError}</p>:null}
-        <button onClick={()=>void shareDailyKind("lob")}><Share2/>LOB Daily</button><button onClick={()=>void shareDailyKind("vas")}><Share2/>VAS Daily</button></>:null}
+        <button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("lob")}><Share2/>LOB Daily</button><button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("vas")}><Share2/>VAS Daily</button></>:null}
         <button disabled={!overview} onClick={()=>void doShare("wa")}><MessageCircle/>WhatsApp Summary</button>
         <button disabled={!overview} onClick={()=>void doShare("copy")}><Copy/>Copy Summary</button>
         <button disabled={!overview&&(tab==="home"||tab==="team")} onClick={()=>void doShare("png")}><Share2/>Download Picture</button>
