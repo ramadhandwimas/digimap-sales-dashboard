@@ -26,6 +26,8 @@
     "@base-ui/react": "^1.7.0",
     "@hookform/resolvers": "^5.7.1",
     "@shadcn/react": "^0.3.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/ind": "1.0.0",
     "@xmldom/xmldom": "0.9.12",
     "@zxing/browser": "^0.1.5",
     "class-variance-authority": "0.7.1",

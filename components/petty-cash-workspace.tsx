@@ -4,6 +4,7 @@ import type {ReceiptPhoto} from "@/lib/petty-cash-pdf";
 import {useEffect,useRef,useState} from "react";
 import {ArrowLeft,Plus,Printer,Save,Wallet} from "lucide-react";
 import {PETTY_CASH_FUND,CASH_CATEGORIES,CASH_LABELS,cashTotals,emptyCashRow,emptyPettyCash,validatePettyCash,type CashRecord,type CashRow,type PettyCash} from "@/lib/petty-cash";
+import {addReceiptRow,type ReceiptReading} from "@/lib/petty-cash-ocr";
 const PettyCashReceipts=dynamic(()=>import("@/components/petty-cash-receipts"));
 const money=(value:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(value);
 const dateText=(value:string)=>value?new Date(`${value}T00:00:00Z`).toLocaleDateString("id-ID",{timeZone:"UTC",day:"2-digit",month:"long",year:"numeric"}):"";
@@ -22,6 +23,11 @@ export default function PettyCashWorkspace({embedded=false}:{embedded?:boolean})
  useEffect(()=>{if(!dirty&&!photoUnsaved)return;const prevent=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=""};window.addEventListener("beforeunload",prevent);return()=>window.removeEventListener("beforeunload",prevent)},[dirty,photoUnsaved]);
  const update=(key:keyof Omit<PettyCash,"rows">,value:string)=>{setData(previous=>({...previous,[key]:value}));setDirty(true);setNote("")};
  const updateRow=(index:number,key:keyof CashRow,value:string)=>{setData(previous=>({...previous,rows:previous.rows.map((row,i)=>i===index?{...row,[key]:value}:row)}));setDirty(true);setNote("")};
+ const applyReceipt=(reading:ReceiptReading)=>{
+  if(working)throw Error("Tunggu proses simpan atau ekspor selesai.");
+  const rows=addReceiptRow(data.rows,reading);
+  setData({...data,rows});setDirty(true);setNote("Bukti masuk ke tabel. Tekan Simpan Draft setelah semua isian benar.");setError("");
+ };
  const canLeave=()=>!working&&((!dirty&&!photoUnsaved)||window.confirm("Ada isian atau foto yang belum disimpan/diunduh. Lanjut dan tinggalkan perubahan ini?"));
  const newDraft=()=>{if(!canLeave())return;clearPhotos();setData(emptyPettyCash());setId(crypto.randomUUID());setRevision("");setDirty(false);setNote("");setError("")};
  const open=(value:string)=>{if(!value||!canLeave())return;const record=records.find(row=>row.id===value);if(!record)return;clearPhotos();setData(record.data);setId(record.id);setRevision(record.revision);setDirty(false);setError("");setNote(`Draft terakhir disimpan oleh ${record.updatedBy}.`)};
@@ -44,7 +50,7 @@ export default function PettyCashWorkspace({embedded=false}:{embedded?:boolean})
   {ready?<>
    <div className="pc-toolbar pc-no-print"><div><b>Petty Cash Replenishment</b><small>{dirty?"Ada perubahan belum disimpan":revision?"Draft tersimpan":"Form baru · belum ada transaksi"}</small></div><div className="pc-actions"><button disabled={working} onClick={newDraft}><Plus size={17}/>Form kosong</button><button disabled={working} onClick={()=>void save()} className="pc-primary"><Save size={17}/>{saving?"Menyimpan…":"Simpan Draft"}</button><button disabled={working||!!validation} onClick={()=>window.print()}><Printer size={17}/>Cetak Ringkasan</button></div></div>
    <div className="pc-drafts pc-no-print"><label>Buka draft tersimpan<select aria-label="Buka draft tersimpan" value={revision?id:""} disabled={working} onChange={event=>open(event.target.value)}><option value="">Pilih draft…</option>{records.map(record=><option key={record.id} value={record.id}>{record.data.pcrs?`PCRS ${record.data.pcrs}`:"Tanpa nomor PCRS"} · {record.data.date?dateText(record.data.date):"Tanpa tanggal"} · {new Date(record.updatedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} WIB</option>)}</select></label>{dirty&&revision?<button disabled={working} onClick={()=>void save(true)}>Simpan sebagai draft baru</button>:null}</div>
-   <PettyCashReceipts data={data} photos={photos} onChange={next=>{setPhotos(next);setPhotoUnsaved(next.length>0)}} onExported={()=>setPhotoUnsaved(false)} onBusy={setPhotoBusy}/>
+   <PettyCashReceipts key={id} data={data} photos={photos} onApply={applyReceipt} onChange={next=>{setPhotos(next);setPhotoUnsaved(next.length>0)}} onExported={()=>setPhotoUnsaved(false)} onBusy={setPhotoBusy}/>
    <fieldset className="pc-form" disabled={working}><legend className="pc-sr-only">Form petty cash M238</legend>
     <div className="pc-paper">
      <h2>PETTY CASH REPLENISHMENT SUMMARY</h2>

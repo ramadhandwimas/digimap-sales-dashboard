@@ -22,7 +22,9 @@ test('PDF generation stays on the form and only shares after a separate explicit
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
  let exported=0,shared=0;
  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{canShare:()=>true,share:async data=>{shared++;assert.equal(data.files[0].type,'application/pdf');assert.equal(data.files[0].name,'PC M238 Oktober 2026.pdf')}}});
- const Panel=load('components/petty-cash-receipts.tsx',{'@/lib/petty-cash-pdf':{exportPettyCashPdf:async()=>new Blob(['%PDF-test'],{type:'application/pdf'})},'@/lib/petty-cash-import':{MAX_RECEIPT_PAGES:24},'@/lib/petty-cash-share':{sharePettyCashFile,pettyCashFilename}}).default;
+ const pettyCash=load('lib/petty-cash.ts');
+ const ocr=load('lib/petty-cash-ocr.ts',{'./petty-cash':pettyCash});
+ const Panel=load('components/petty-cash-receipts.tsx',{'@/lib/petty-cash-pdf':{exportPettyCashPdf:async()=>new Blob(['%PDF-test'],{type:'application/pdf'})},'@/lib/petty-cash-import':{MAX_RECEIPT_PAGES:24},'@/lib/petty-cash':pettyCash,'@/lib/petty-cash-ocr':ocr,'@/lib/petty-cash-share':{sharePettyCashFile,pettyCashFilename}}).default;
  let view;await act(async()=>{view=create(React.createElement(Panel,{data:{pcrs:'11',date:'2026-11-08'},photos:[],onChange:()=>{},onExported:()=>exported++,onBusy:()=>{}}))});
  const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.children?text(node.children):'';
  const button=label=>view.root.findAllByType('button').find(node=>text(node).includes(label));
@@ -37,4 +39,24 @@ test('file period follows previous submission month including January and Jakart
  assert.equal(pettyCashFilename('2027-01-01'),'PC M238 Desember 2026.pdf');
  assert.equal(pettyCashFilename('2026-09-15'),'PC M238 Agustus 2026.pdf');
  assert.equal(pettyCashFilename('',new Date('2026-10-31T18:00:00Z')),'PC M238 Oktober 2026.pdf');
+});
+
+test('upload photos makes a review and only the corrected preview can populate a row',async()=>{
+ globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+ const cash=load('lib/petty-cash.ts'),ocr=load('lib/petty-cash-ocr.ts',{'./petty-cash':cash}),applied=[];
+ const {default:Panel}=load('components/petty-cash-receipts.tsx',{
+  '@/lib/petty-cash-pdf':{},'@/lib/petty-cash-share':{},'@/lib/petty-cash':cash,'@/lib/petty-cash-ocr':ocr,
+  '@/lib/petty-cash-import':{MAX_RECEIPT_PAGES:24,prepareReceiptFile:async file=>[{name:file.name,blob:file}]},
+  '@/lib/petty-cash-ocr-browser':{openReceiptReader:()=>({read:async()=>ocr.readReceiptText('Tanggal 11 November 2026\nDeskripsi: Print\nTotal Rp42.000'),close(){}})},
+ });
+ function Harness(){const [photos,setPhotos]=React.useState([]);const data=React.useMemo(()=>cash.emptyPettyCash(),[]);return React.createElement(Panel,{data,photos,onChange:setPhotos,onApply:r=>applied.push(r),onExported:()=>{},onBusy:()=>{}})}
+ let view;await act(async()=>{view=create(React.createElement(Harness))});
+ const file=new File(['synthetic'],'receipt.png',{type:'image/png'});
+ const input=(label)=>view.root.findByProps({'aria-label':label});
+ await act(async()=>{input('Upload foto atau PDF bukti pembelian').props.onChange({target:{files:[file],value:'mock'}});await new Promise(r=>setTimeout(r,5))});
+ assert.deepEqual(applied,[]);assert.equal(input('Nominal bukti 1').props.value,'42000');
+ await act(async()=>{input('Nominal bukti 1').props.onChange({target:{value:'45000'}});input('PCV hasil baca bukti 1').props.onChange({target:{value:'2'}})});
+ const button=view.root.findAllByType('button').find(x=>x.children.includes('Masukkan ke Tabel'));
+ await act(async()=>button.props.onClick());assert.equal(applied.length,1);assert.equal(applied[0].amount,'45000');assert.equal(applied[0].pcv,'2');assert.equal(input('PCV foto 1').props.value,'2');
+ await act(async()=>view.unmount());
 });

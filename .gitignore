@@ -44,3 +44,6 @@ next-env.d.ts
 
 # Generated PDF rendering assets
 /public/pdf-assets/
+
+# Generated on-device receipt OCR assets
+/public/ocr-assets/
