@@ -55,7 +55,7 @@ test('upload photos makes a review and only the corrected preview can populate a
  const input=(label)=>view.root.findByProps({'aria-label':label});
  await act(async()=>{input('Upload foto atau PDF bukti pembelian').props.onChange({target:{files:[file],value:'mock'}});await new Promise(r=>setTimeout(r,5))});
  assert.deepEqual(applied,[]);assert.equal(input('Nominal bukti 1').props.value,'42000');
- await act(async()=>{input('Nominal bukti 1').props.onChange({target:{value:'45000'}});input('PCV hasil baca bukti 1').props.onChange({target:{value:'2'}})});
+ await act(async()=>{input('Nominal bukti 1').props.onChange({target:{value:'45000'}});input('PCV foto 1').props.onChange({target:{value:'2'}})});
  const button=view.root.findAllByType('button').find(x=>x.children.includes('Masukkan ke Tabel'));
  await act(async()=>button.props.onClick());assert.equal(applied.length,1);assert.equal(applied[0].amount,'45000');assert.equal(applied[0].pcv,'2');assert.equal(input('PCV foto 1').props.value,'2');
  await act(async()=>view.unmount());

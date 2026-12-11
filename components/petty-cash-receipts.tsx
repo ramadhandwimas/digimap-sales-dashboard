@@ -44,8 +44,8 @@ export default function PettyCashReceipts({data,photos,onChange,onExported,onBus
  const apply=(photo:ReceiptPhoto)=>{
   const review=reviews[photo.id];if(!review||review.applied||review.value.summary||review.value.multiple||busy)return;
   try{
-   onApply(review.value);
-   change(photos.map(item=>item.id===photo.id?{...item,pcv:review.value.pcv.trim()}:item));
+   onApply({...review.value,pcv:photo.pcv});
+   clearResult();
    setReviews(previous=>({...previous,[photo.id]:{...review,applied:true,error:""}}));
   }catch(error){setReviews(previous=>({...previous,[photo.id]:{...review,error:error instanceof Error?error.message:"Baris belum masuk."}}));}
  };
@@ -79,10 +79,10 @@ export default function PettyCashReceipts({data,photos,onChange,onExported,onBus
   {photos.length?<ol className="pc-photo-list">{photos.map((photo,index)=>{const review=reviews[photo.id];return <li key={photo.id} className="pc-photo-item"><div className="pc-photo-top"><a href={photo.url} target="_blank" rel="noopener noreferrer" aria-label={`Lihat bukti pembelian ${index+1}`}><img src={photo.url} alt={`Bukti pembelian ${index+1}`}/></a><div className="pc-photo-meta"><strong>{photo.name}</strong><label>PCV No.<input value={photo.pcv} aria-label={`PCV foto ${index+1}`} disabled={busy} maxLength={30} onChange={event=>change(photos.map(item=>item.id===photo.id?{...item,pcv:event.target.value}:item))}/></label><small>Halaman bukti {index+1}</small></div><div className="pc-photo-actions"><button aria-label={`Pindahkan foto ${index+1} ke atas`} disabled={busy||index===0} onClick={()=>{const next=[...photos];[next[index-1],next[index]]=[next[index],next[index-1]];change(next)}}><ArrowUp size={15}/></button><button aria-label={`Pindahkan foto ${index+1} ke bawah`} disabled={busy||index===photos.length-1} onClick={()=>{const next=[...photos];[next[index+1],next[index]]=[next[index],next[index+1]];change(next)}}><ArrowDown size={15}/></button><button aria-label={`Hapus foto ${index+1}`} disabled={busy} onClick={()=>{URL.revokeObjectURL(photo.url);change(photos.filter(item=>item.id!==photo.id))}}><Trash2 size={15}/></button></div></div>
    {review&&!review.value.summary&&!review.value.multiple&&!review.applied?<details className="pc-ocr-review" open={!scanStatus&&photos.length===1}>
     <summary>Cek isian dari bukti</summary>
-    <p>{review.value.note}</p>
+    <p>{review.value.note} Nomor PCV mengikuti kolom lampiran di atas.</p>
     <div className="pc-ocr-fields">
      <label>Tanggal transaksi<input type="date" aria-label={`Tanggal bukti ${index+1}`} value={review.value.date} disabled={busy} onChange={e=>correct(photo.id,"date",e.target.value)}/></label>
-     <label>PCV No.<input aria-label={`PCV hasil baca bukti ${index+1}`} placeholder="Isi nomor PCV" maxLength={30} value={review.value.pcv} disabled={busy} onChange={e=>correct(photo.id,"pcv",e.target.value)}/></label>
+     <label>PCV dari lampiran<input aria-label={`PCV hasil baca bukti ${index+1}`} value={photo.pcv} readOnly/></label>
      <label className="pc-ocr-description">Deskripsi<input aria-label={`Deskripsi bukti ${index+1}`} maxLength={250} value={review.value.description} disabled={busy} onChange={e=>correct(photo.id,"description",e.target.value)}/></label>
      <label>Nominal (Rp)<input aria-label={`Nominal bukti ${index+1}`} inputMode="numeric" maxLength={15} value={review.value.amount} disabled={busy} onChange={e=>correct(photo.id,"amount",e.target.value)}/></label>
      <label>Kategori<select aria-label={`Kategori bukti ${index+1}`} value={review.value.category} disabled={busy} onChange={e=>correct(photo.id,"category",e.target.value)}><option value="">Pilih kategori</option>{CASH_CATEGORIES.map(key=><option key={key} value={key}>{CASH_LABELS[key]}</option>)}</select></label>

@@ -33,37 +33,55 @@ export function readReceiptText(text:string,confidence=100):ReceiptReading{
  const repeatedLabels=new Map<string,number>();
  for(const m of text.matchAll(/\b(?:no[.,]?\s*(order|struk|invoice)|(receipt|invoice)\s*(?:no[.,]?|#))\b/gi)){const key=(m[1]||m[2]).toLowerCase();repeatedLabels.set(key,(repeatedLabels.get(key)??0)+1);}
  if([...repeatedLabels.values()].some(n=>n>1))return {...blank,multiple:true,note:"Ada beberapa struk pada satu bukti. Unggah foto satu per struk, atau isi transaksi tersebut satu per satu di tabel."};
- const validDates=lines.filter(l=>!/jatuh tempo|due date|estimasi|dikirim|delivery|pay by|kadaluarsa|expir/i.test(l));
- const labeled=validDates.filter(l=>/\b(?:tanggal|date|tgl|waktu)\b/i.test(l)).flatMap(datesFrom);
- const all=validDates.flatMap(datesFrom),date=distinct(labeled).length?only(labeled):only(all);
- const totals:string[]=[];
- const strong=/^(?:\s*\*+\s*)?(?:grand\s*total|total\s*(?:akhir|tagihan|pembayaran|bayar|belanja)|jumlah\s*(?:bayar|tagihan)|amount\s*due|total\s*due)\b\s*[:=]?\s*/i;
- const simple=/^(?:total\b|bayar\b)\s*[:=]?\s*/i;
- const amountOnly=/^(?:Rp\.?\s*)?([\d., ]+)\s*(?:IDR)?\s*$/i;
- const capture=(tail:string)=>{const match=tail.match(amountOnly);return match?normalizeAmount(match[1]):""};
+ const sheet=lines.join(" ");
+ const gramedia=/\bGRAMEDIA\b/i.test(sheet),club=/\bINDOMAR[CG]O\b|CIRACAS\s+CLUB/i.test(sheet);
+ const getDates=(line:string)=>{
+  if(gramedia){const match=line.match(/^\s*(\d{1,2})\/(\d{1,2})\/(20\d{2})(?:\s|$)/);if(match)return [iso(+match[3],+match[1],+match[2])].filter(Boolean)}
+  return datesFrom(line);
+ };
+ const validDates=lines.filter(l=>!/jatuh tempo|due date|estimasi|dikirim|delivery|pay by|kadaluarsa|expir|pengukuhan|npwp|pengesahan/i.test(l));
+ const labeled=validDates.filter(l=>/\b(?:tanggal|date|tgl|waktu)\b/i.test(l)).flatMap(getDates);
+ const timed=gramedia?validDates.filter(l=>/^\d{1,2}\/\d{1,2}\/20\d{2}\s+\d{1,2}:\d{2}/.test(l)).flatMap(getDates):[];
+ const all=validDates.flatMap(getDates),date=only(timed)||(distinct(labeled).length?only(labeled):only(all));
+ const totals:string[]=[],aux:string[]=[],subtotal:string[]=[],gramediaItem:string[]=[];
+ const strong=/^(?:\s*\*+\s*)?(?:grand\s*total|total\s*(?:akhir|tagihan|pembayaran|bayar|belanja)|jumlah\s*(?:bayar|tagihan)|amount\s*due|total\s*due)\b[ .:=]*/i;
+ const simple=/^(?:total|bayar)\b[ .:=]*/i;
+ const tender=/^(?:BCA(?:[- ]CC)?|QRIS|EDC(?:\s+BCA)?|Transfer|Kartu)\b[ .:=]*/i;
+ const amountOnly=/^(?:R(?:p|o)?\.?\s*)?([\d.,; ]+)\s*(?:IDR)?\s*$/i;
+ const capture=(tail:string)=>{const match=tail.replace(/^[‘’'"|]+/,"").match(amountOnly);return match?normalizeAmount(match[1].replace(/;/g,".")):""};
  lines.forEach((line,i)=>{
-  const match=line.match(strong)??line.match(simple);
+  if(gramedia&&/^\d+\s*x\s/i.test(line)){const m=line.match(/Rp\s*([\d.,; ]+)\s*[^\w\s]?$/i);if(m)gramediaItem.push(normalizeAmount(m[1].replace(/;/g,".")))}
+  const gramediaTender=gramedia?line.match(/^BA\s+(?=\d)/i):null;
+  const match=line.match(strong)??line.match(simple)??line.match(tender)??gramediaTender??line.match(/^sub\s*total\b[ .:=]*/i);
   if(!match)return;
   const tail=line.slice(match[0].length).trim();
-  // Values on their own line are considered only after an explicit amount label.
-  const found=capture(tail)||(!tail&&strong.test(line)?capture(lines[i+1]||""):"");
-  if(found)totals.push(found);
+  const nearby=!tail?lines[i+1]||"":"";
+  const found=capture(tail)||capture(nearby);
+  if(found)(/^sub/i.test(line)?subtotal:(tender.test(line)||gramediaTender)?aux:totals).push(found);
  });
- const amount=only(totals);
+ const payable=distinct(totals),paid=distinct(aux);
+ const verified=only(totals);
+ const subtotalMatch=!!paid.length&&only(subtotal)===paid[0];
+ const itemMatch=!!paid.length&&gramediaItem.length===1&&only(gramediaItem)===paid[0]&&!distinct(subtotal).some(n=>n!==paid[0]);
+ const corroborated=gramedia&&paid.length===1&&(subtotalMatch||itemMatch)?paid[0]:"";
+ const conflict=payable.length>1||(!!verified&&paid.length>0&&!paid.includes(verified));
+ const amount=conflict?"":verified||corroborated;
  const pcv=only(lines.map(l=>l.match(/\bPCV\s*(?:NO\.?|#)?\s*[:.\-]?\s*(\d{1,6}(?:[-/.][A-Z0-9]{1,12})?)(?![A-Z0-9])/i)?.[1]??""));
  const labels=lines.map(l=>l.match(/^(?:deskripsi|description|keperluan|keterangan|item|barang|produk)\s*[:=]\s*(.{3,110})$/i)?.[1]??"");
  const cleanProduct=(l:string)=>l.replace(/\s+(?:Rp\.?\s*\d[\d.,]*|\d{1,2}\s*[x×]\s*\d[\d.,]*)\s*$/i,"").trim();
  const known=lines.map(l=>l.match(/\b(?:isi\s*ulang\s+(?:aqua\s*)?galon|print\s*(?:(?:&|dan)\s*laminating)?|laminating|tinta\s+(?:printer|stempel)|kertas\s+hvs|plastik\s+sampah|ti(?:s|ss)ue|tisu|kabel\s+roll|materai|ongkir|biaya\s+admin(?:istrasi)?\b)[^\d]{0,17}/i)?.[0]?.trim()??"");
- const description=only(labels.map(cleanProduct))||only(known);
+ const description=only(labels.map(cleanProduct))||
+  (gramedia&&/paper\s+bag/i.test(sheet)?"Paper bag Gramedia":gramedia&&/paper\s+one|kertas\s+a4/i.test(sheet)?"Kertas A4 Gramedia":only(known))||
+  (club?"Nota CLUB (cek item)":"");
  const choices:CashCategory[]=[];
  if(/\b(parkir|tol|transportasi|bensin|taksi|ojek)\b/i.test(description))choices.push("transport");
  if(/\b(ongkir|kurir|pengiriman|freight)\b/i.test(description))choices.push("freight");
  if(/\b(print|fotokopi|laminating|tinta printer|atk|kertas hvs|stempel|stampel)\b/i.test(description))choices.push("stationery");
  if(/\b(biaya (?:admin(?:istrasi)?|transfer) bank|bank charge)\b/i.test(description))choices.push("bankCharge");
- if(/\b(galon|tissue|tisue|tisu|plastik sampah)\b/i.test(description))choices.push("sundries");
+ if(/\b(galon|tissue|tisue|tisu|plastik sampah|paper bag|nota club)\b/i.test(description))choices.push("sundries");
  const low=confidence<50;
- const issues=[distinct(totals).length>1?"Ada nominal berbeda; cek total di bukti.":"",!amount&&distinct(totals).length<=1?"Total belum terbaca.":"",!date?"Tanggal transaksi belum pasti.":"",low?"Foto kurang jelas; cek ulang isian.":""].filter(Boolean);
- return {date,pcv,description:description.slice(0,250),amount:low?"":amount,category:choices.length===1?choices[0]:"",note:issues.join(" ")||"Cocokkan isian ini dengan bukti sebelum memasukkan ke tabel."};
+ const issues=[conflict?"Ada nominal berbeda; cek total di bukti.":"",!amount&&!conflict?"Total belum terbaca.":"",!date?"Tanggal transaksi belum pasti.":"",low?"Foto kurang jelas; cek ulang isian.":""].filter(Boolean);
+ return {date:low&&!corroborated?"":date,pcv,description:description.slice(0,250),amount:low&&!corroborated&&!(verified&&paid.length===1&&verified===paid[0])?"":amount,category:choices.length===1?choices[0]:"",note:issues.join(" ")||"Cocokkan isian ini dengan bukti sebelum memasukkan ke tabel."};
 }
 const pcvKey=(s:string)=>s.trim().toUpperCase().replace(/^0+(?=\d)/,"");
 export function addReceiptRow(rows:CashRow[],reading:ReceiptReading):CashRow[]{

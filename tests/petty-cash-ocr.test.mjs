@@ -33,6 +33,21 @@ test("user corrections apply to one free row, no overwrite and no duplicate norm
 test("OCR stays on device and only a review action can add a table row",()=>{
  const worker=source("lib/petty-cash-ocr-browser.ts"),ui=source("components/petty-cash-receipts.tsx");
  assert.match(worker,/location\.origin/);assert.doesNotMatch(worker,/fetch\(|https?:\/\//);
- assert.match(ui,/onApply\(review\.value\)/);
+ assert.match(ui,/onApply\(\{\.\.\.review\.value,pcv:photo\.pcv\}\)/);
  assert.doesNotMatch(ui.slice(ui.indexOf("const scanPhotos"),ui.indexOf("const correct")),/onApply\(|\/api\//);
+});
+test("Gramedia reads US date layout, disregards registration date and confirms split payable with card amount",()=>{
+ const r=readReceiptText("PT. GRAMEDIA ASRI MEDIA\nTGL. PENGUKUHAN: 02-04-2012\n12/8/2026 15:57\nPAPER BAG HOKI POLOS XL\nSubtotal Rp58,000.00\nTotal\nRp58, 000.00\nBCA\nRp58,000.00",48);
+ assert.deepEqual([r.date,r.amount,r.description,r.category],["2026-12-08","58000","Paper bag Gramedia","sundries"]);
+ assert.equal(readReceiptText("GRAMEDIA\nSubtotal Rp58,000.00\nTotal Rp48,000.00\nBCA Rp58,000.00",46).amount,"");
+});
+test("an unreadable CLUB order provides context without guessing the item count, date or amount",()=>{
+ const r=readReceiptText("PT INDOMARCO ADI PRIMA\nCIRACAS CLUB\nGALON 19 LT\nTOTAL | 38 Hog.",40);
+ assert.equal(r.description,"Nota CLUB (cek item)");assert.equal(r.amount,"");assert.equal(r.date,"");
+});
+test("a faint one-line Gramedia purchase needs the same printed item amount and card amount",()=>{
+ const text="PT. GRAMEDIA ASRI MEDIA\n12/8/2026 15:57\nPAPER BAG HOKI POLOS XL\n2 x R929,000,00 Rp58, 000,00\nSubtotal 00 *\nBA 058,000.00";
+ const r=readReceiptText(text,54);
+ assert.deepEqual([r.date,r.amount],["2026-12-08","58000"]);
+ assert.equal(readReceiptText(text.replace("058,000.00","057,000.00"),54).amount,"");
 });
