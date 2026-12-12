@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import {
   LABELS_PER_VARIANT,
-  PO_DASHBOARD_URL,
   TOM_JERRY_VARIANTS,
   tomJerryProductDownload,
 } from "@/lib/tom-jerry-labels";
@@ -135,6 +134,5 @@ export default function TomJerryLabels() {
           : family !== "18" && period ? <button className={styles.button} type="button" onClick={() => void prepareDownload()} disabled={busy} aria-busy={busy}><Download size={18} aria-hidden="true"/>{busy ? "Menyiapkan file…" : all ? "Siapkan ZIP semua varian" : "Siapkan Word"}</button>
             : <p role="status">Pilih periode yang valid untuk mengunduh label.</p>}
     </section>
-    <p className={styles.note}>Label iPhone 18 memakai file dari <a href={PO_DASHBOARD_URL} target="_blank" rel="noreferrer">iPhone 18 PO</a>; varian lain memakai format No.110 yang sama. Untuk cetak, ikuti ukuran kertas pada dokumen dan pilih skala 100% (Actual Size), bukan Fit to Page.</p>
   </div>;
 }
