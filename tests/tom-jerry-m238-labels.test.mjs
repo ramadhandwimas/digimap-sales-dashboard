@@ -72,3 +72,24 @@ test("visual preview uses the actual document page, row heights, column widths a
  const ui = readFileSync(new URL("../components/tom-jerry-labels.tsx",import.meta.url),"utf8");
  assert.doesNotMatch(ui,/PO_INVOICE_LABEL_URL|tom-jerry-invoice|Unduh label invoice/);
 });
+
+test("print PDF uses the same selected variant and period, with one 81-label page", () => {
+ const layout = load("lib/tom-jerry-preview-layout");
+ const api = load("lib/tom-jerry-print-pdf", {"./tom-jerry-preview-layout": layout, "./tom-jerry-labels": print, "./tom-jerry-m238-catalog": catalog});
+ const selected = api.resolveTomJerryPrint("iPhone Duo|2TB|NIGHT SKY", "2027-01");
+ assert.deepEqual(selected.lines, ["iPhone DUO 2TB","NIGHT SKY","01/2027"]);
+ assert.equal(api.resolveTomJerryPrint("all", "2026-12"),null);
+ assert.equal(api.resolveTomJerryPrint("iPhone 18 Pro|256GB|BLACK","2027-01"),null);
+ const file = api.renderTomJerryPrintPdf(selected.lines);
+ assert.match(file,/\/MediaBox \[0 0 610 841.9\]/);
+ assert.match(file,/\/Count 1/);
+ assert.equal(file.split("(NIGHT SKY) Tj").length - 1,81);
+ assert.equal(file.split("(01/2027) Tj").length - 1,81);
+ const offset = Number(file.match(/startxref\n(\d+)/)[1]);
+ assert.equal(file.slice(offset, offset+4),"xref");
+ const ui = readFileSync(new URL("../components/tom-jerry-labels.tsx",import.meta.url),"utf8");
+ assert.match(ui,/\/api\/tom-jerry\/print/);
+ assert.match(ui,/Unduh Word/);
+ assert.match(ui,/Unduh ZIP semua varian/);
+ assert.match(ui,/TomJerryPrintAction/);
+});

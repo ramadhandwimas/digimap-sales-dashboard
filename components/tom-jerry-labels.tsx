@@ -10,6 +10,7 @@ import {
   tomJerryLabelText,
 } from "@/lib/tom-jerry-labels";
 import { LOCAL_LABEL_VARIANTS, LOCAL_LABEL_FAMILIES, localLabelPeriod, type LocalLabelFamily } from "@/lib/tom-jerry-m238-catalog";
+import TomJerryPrintAction from "./tom-jerry-print-action";
 import TomJerryPrintPreview from "./tom-jerry-print-preview";
 import styles from "./tom-jerry-labels.module.css";
 
@@ -96,6 +97,12 @@ export default function TomJerryLabels() {
         : href ? <a className={styles.button} href={href} referrerPolicy="no-referrer"><Download size={18} aria-hidden="true"/>{all ? "Unduh ZIP semua varian" : "Unduh Word"}</a>
           : family !== "18" && period ? <button className={styles.button} type="button" onClick={() => void prepareDownload()} disabled={busy} aria-busy={busy}><Download size={18} aria-hidden="true"/>{busy ? "Menyiapkan file…" : all ? "Siapkan ZIP semua varian" : "Siapkan Word"}</button>
             : <p role="status">Pilih periode yang valid untuk mengunduh label.</p>}
+      {!all && variant && period && <TomJerryPrintAction
+        key={`${variant.id}:${month}`}
+        lines={tomJerryLabelText(variant.model, variant.storage, variant.color, period)}
+        pdfHref={`/api/tom-jerry/print?${new URLSearchParams({ variant: variant.id, month })}`}
+      />}
+      {all && <small className={styles.printHint}>Untuk print, pilih satu varian. Untuk semua varian, unduh ZIP.</small>}
     </section>
     <p className={styles.note}>Label iPhone 18 memakai file dari <a href={PO_DASHBOARD_URL} target="_blank" rel="noreferrer">iPhone 18 PO</a>; varian lain memakai format No.110 yang sama. Untuk cetak, ikuti ukuran kertas pada dokumen dan pilih skala 100% (Actual Size), bukan Fit to Page.</p>
   </div>;
