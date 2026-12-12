@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import { tomJerryLabelText } from "./tom-jerry-labels";
 import { TOM_JERRY_WORD_BASE64 } from "./tom-jerry-word-template";
 
 import { LOCAL_LABEL_VARIANTS, localLabelPeriod, type LocalLabelVariant, type LocalLabelFamily } from "./tom-jerry-m238-catalog";
@@ -12,11 +13,11 @@ async function documentFor(variant: LocalLabelVariant, period: string) {
   const doc = await JSZip.loadAsync(TOM_JERRY_WORD_BASE64, { base64: true });
   const xml = await doc.file(wordXml)?.async("string");
   if (!xml) throw Error("Format label Word tidak ditemukan.");
-  const product = variant.model.replace(/^iPhone /, "").replace(/\b(pro|max|plus|duo)\b/gi, word => word.toUpperCase());
+  const lines = tomJerryLabelText(variant.model, variant.storage, variant.color, period);
   doc.file(wordXml, xml
-    .replaceAll("__LABEL_MODEL__", escapeXml(`iPhone ${product} ${variant.storage.replace(/GB$/, "")}`))
-    .replaceAll("__LABEL_COLOR__", escapeXml(variant.color))
-    .replaceAll("__LABEL_MONTH__", period));
+    .replaceAll("__LABEL_MODEL__", escapeXml(lines[0]))
+    .replaceAll("__LABEL_COLOR__", escapeXml(lines[1]))
+    .replaceAll("__LABEL_MONTH__", lines[2]));
   return { name: `Label_${safeName([variant.model, variant.storage, variant.color].join(" "))}_TomJerry110.docx`, bytes: await doc.generateAsync({ type: "uint8array", compression: "DEFLATE" }) };
 }
 

@@ -15,7 +15,8 @@ function load(path, deps = {}) {
 }
 const catalog = load("lib/tom-jerry-m238-catalog");
 const template = load("lib/tom-jerry-word-template");
-const { createLocalLabelDownload } = load("lib/tom-jerry-local-labels", { "./tom-jerry-m238-catalog": catalog, "./tom-jerry-word-template": template });
+const print = load("lib/tom-jerry-labels");
+const { createLocalLabelDownload } = load("lib/tom-jerry-local-labels", { "./tom-jerry-m238-catalog": catalog, "./tom-jerry-word-template": template, "./tom-jerry-labels": print });
 const word = async zip => await zip.file("word/document.xml").async("string");
 const modelCounts = { "17":37,"16":64,"15":30,duo:8 };
 
@@ -54,4 +55,20 @@ test("Family ZIP creates just one Word file per variant selected",async()=>{
   assert.equal(files.length,count);
   assert.ok(files.every(name=>name.startsWith(family==="duo"?"Label_iPhone_Duo_":`Label_iPhone_${family}`)&&name.endsWith(".docx")));
  }
+});
+
+
+test("visual preview uses the actual document page, row heights, column widths and 81 printed locations", async () => {
+ const layout = load("lib/tom-jerry-preview-layout");
+ const xml = await word(await JSZip.loadAsync(template.TOM_JERRY_WORD_BASE64, { base64: true }));
+ assert.match(xml, new RegExp(`<w:pgSz w:w="${layout.LABEL_PAGE.width}" w:h="${layout.LABEL_PAGE.height}"`));
+ assert.match(xml, new RegExp(`<w:pgMar w:top="${layout.LABEL_PAGE.top}"[^>]*w:left="${layout.LABEL_PAGE.left}"`));
+ assert.deepEqual([...xml.matchAll(/<w:gridCol w:w="(\d+)"\/>/g)].map(x => +x[1]), Array.from(layout.LABEL_COLUMNS));
+ assert.deepEqual([...xml.matchAll(/<w:trHeight w:val="(\d+)"/g)].map(x => +x[1]), Array.from(layout.LABEL_ROW_HEIGHTS));
+ const cells = xml.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g);
+ const printed = cells.flatMap((row, r) => row.match(/<w:tc[ >][\s\S]*?<\/w:tc>/g).flatMap((cell,c) => cell.includes("__LABEL_MODEL__") ? [r+"-"+c] : []));
+ assert.equal(layout.LABEL_BOXES.length, 81);
+ assert.deepEqual(printed,layout.LABEL_ROW_INDICES.flatMap(r=>layout.LABEL_COLUMN_INDICES.map(c=>r+"-"+c)));
+ const ui = readFileSync(new URL("../components/tom-jerry-labels.tsx",import.meta.url),"utf8");
+ assert.doesNotMatch(ui,/PO_INVOICE_LABEL_URL|tom-jerry-invoice|Unduh label invoice/);
 });

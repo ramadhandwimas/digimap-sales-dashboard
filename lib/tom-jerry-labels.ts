@@ -21,3 +21,8 @@ export function tomJerryProductDownload(id: string, month: string): string | nul
     : { all: "1", period });
   return `${PO_ORIGIN}/api/product-labels?${params}`;
 }
+
+export function tomJerryLabelText(model: string, storage: string, color: string, period: string) {
+  const product = model.replace(/^iPhone /, "").replace(/\b(pro|max|plus|duo)\b/gi, value => value.toUpperCase());
+  return [`iPhone ${product} ${storage.replace(/GB$/, "")}`, color, period] as const;
+}
