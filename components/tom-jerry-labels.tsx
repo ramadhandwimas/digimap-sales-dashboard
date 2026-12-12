@@ -8,18 +8,27 @@ import {
   TOM_JERRY_VARIANTS,
   tomJerryProductDownload,
 } from "@/lib/tom-jerry-labels";
-import { LOCAL_LABEL_VARIANTS, LOCAL_LABEL_FAMILIES, localLabelPeriod, productLabelText, isExtraLabelFamily, type LocalLabelFamily } from "@/lib/tom-jerry-m238-catalog";
+import { LOCAL_LABEL_VARIANTS, localLabelPeriod, productLabelText, isExtraLabelFamily, type LocalLabelFamily } from "@/lib/tom-jerry-m238-catalog";
 import TomJerryPrintPreview from "./tom-jerry-print-preview";
 import styles from "./tom-jerry-labels.module.css";
 
 type Family = "18" | LocalLabelFamily;
-const families: Family[] = ["18", ...LOCAL_LABEL_FAMILIES];
+const phoneFamilies = ["18", "17", "16", "15", "duo"] as const;
+const productKinds = [
+  { value: "iphone", name: "iPhone" },
+  { value: "ipad", name: "iPad" },
+  { value: "watch", name: "Apple Watch" },
+  { value: "macbook", name: "MacBook" },
+] as const;
+type PhoneFamily = typeof phoneFamilies[number];
+type ProductKind = typeof productKinds[number]["value"];
 const familyName = (family: Family) => ({ ipad: "iPad", watch: "Apple Watch", macbook: "MacBook", duo: "iPhone Duo" } as Partial<Record<Family, string>>)[family] ?? `iPhone ${family} Series`;
 const optionText = (item: {model: string; storage: string; color: string}, includeModel: boolean) =>
   [includeModel ? item.model : "", item.storage, item.color].filter(Boolean).join(" · ");
 
 export default function TomJerryLabels() {
   const [family, setFamily] = useState<Family>("18");
+  const [lastPhone, setLastPhone] = useState<PhoneFamily>("18");
   const [model, setModel] = useState("");
   const [selection, setSelection] = useState(TOM_JERRY_VARIANTS[0].id);
   const [sampleId, setSampleId] = useState("");
@@ -41,6 +50,7 @@ export default function TomJerryLabels() {
 
   function changeFamily(next: Family) {
     setFamily(next);
+    if (!isExtraLabelFamily(next)) setLastPhone(next);
     setSampleId("");
     const first = next === "18" ? TOM_JERRY_VARIANTS[0] : LOCAL_LABEL_VARIANTS.find(v => v.family === next);
     setModel(isExtraLabelFamily(next) ? first?.model ?? "" : "");
@@ -81,10 +91,18 @@ export default function TomJerryLabels() {
       <p>Pilih satu varian untuk Word atau semua varian dalam pilihan untuk ZIP. Setiap file berisi {LABELS_PER_VARIANT} label.</p>
       <div className={styles.fields}>
         <label>Jenis produk
-          <select value={family} disabled={busy} onChange={event => changeFamily(event.target.value as Family)}>
-            {families.map(item => <option key={item} value={item}>{familyName(item)}</option>)}
+          <select value={extra ? family : "iphone"} disabled={busy} onChange={event => {
+            const kind = event.target.value as ProductKind;
+            changeFamily(kind === "iphone" ? lastPhone : kind);
+          }}>
+            {productKinds.map(item => <option key={item.value} value={item.value}>{item.name}</option>)}
           </select>
         </label>
+        {!extra && <label>Seri iPhone
+          <select value={family} disabled={busy} onChange={event => changeFamily(event.target.value as PhoneFamily)}>
+            {phoneFamilies.map(item => <option key={item} value={item}>{familyName(item)}</option>)}
+          </select>
+        </label>}
         {extra && <label>Model
           <select value={model} disabled={busy} onChange={event => changeModel(event.target.value)}>
             {models.map(item => <option key={item} value={item}>{item}</option>)}
