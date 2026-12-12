@@ -72,3 +72,21 @@ test("visual preview uses the actual document page, row heights, column widths a
  const ui = readFileSync(new URL("../components/tom-jerry-labels.tsx",import.meta.url),"utf8");
  assert.doesNotMatch(ui,/PO_INVOICE_LABEL_URL|tom-jerry-invoice|Unduh label invoice/);
 });
+
+test("Print scopes the stencil to label paper and leaves Word and ZIP controls in place", () => {
+ const layout = load("lib/tom-jerry-preview-layout");
+ const css = readFileSync(new URL("../components/tom-jerry-labels.module.css",import.meta.url),"utf8");
+ const action = readFileSync(new URL("../components/tom-jerry-print-action.tsx",import.meta.url),"utf8");
+ const ui = readFileSync(new URL("../components/tom-jerry-labels.tsx",import.meta.url),"utf8");
+ const dimensions=css.match(/@page m238TomJerryNo110\{size:([\d.]+)mm ([\d.]+)mm;margin:0\}/);
+ assert.ok(dimensions);
+ assert.ok(Math.abs(Number(dimensions[1])-layout.LABEL_PAGE.width*25.4/1440)<0.001);
+ assert.ok(Math.abs(Number(dimensions[2])-layout.LABEL_PAGE.height*25.4/1440)<0.001);
+ assert.match(action,/LABEL_BOXES\.map/);
+ assert.match(action,/setAttribute\("data-print-active", ""\);\s*window\.print\(\)/);
+ assert.match(action,/addEventListener\("afterprint"/);
+ assert.match(css,/\.printSurface\[data-print-active\]\{page:m238TomJerryNo110/);
+ assert.match(ui,/!all && variant && period && <TomJerryPrintAction/);
+ assert.match(ui,/Unduh ZIP semua varian/);
+ assert.match(ui,/Unduh Word/);
+});
