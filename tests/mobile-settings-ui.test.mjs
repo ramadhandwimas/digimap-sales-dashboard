@@ -144,7 +144,7 @@ test('category tools return to their category, retain busy locks and preserve ex
    ['Settings',[['Clear SPW','spw-clear'],['Clear SOH','soh-clear']]],
   ]){
    await act(async()=>button(view,category).props.onClick());
-   if(category==='Settings')assert.deepEqual(view.root.findAllByType('h2').map(text),['Data Master','Pemeriksaan & Riwayat','Preferensi','Admin']);
+   if(category==='Settings')assert.deepEqual(view.root.findAllByType('h2').map(text),['Data Master','Cetak Label','Pemeriksaan & Riwayat','Preferensi','Admin']);
    for(const [label,tool] of tools){
     await act(async()=>button(view,label).props.onClick());
     assert.equal(text(view.root.findByType('h1')),label);const page=view.root.findByType('tool-page');
@@ -171,5 +171,19 @@ test('compact version controls sit beside More heading and are absent from Setti
   const heading=view.root.findByProps({className:'m238-more-heading'});assert.equal(heading.findAllByType('button').length,2);assert.equal(button(view,'Mobile').props['aria-pressed'],true);
   await act(async()=>button(view,'Settings').props.onClick());assert.equal(button(view,'Versi Lama'),undefined);assert.equal(button(view,'Mobile'),undefined);
   await act(async()=>button(view,'Pricelist Device').props.onClick());assert.equal(view.root.findAllByProps({className:'m238-settings-version'}).length,0);
+ }finally{await act(async()=>view.unmount())}
+});
+
+test('More > Settings > Tom & Jerry opens the label tool and returns to Settings',async()=>{
+ let view;
+ await act(async()=>{view=create(React.createElement(More,{theme:'classic',motion:'smooth',motionStyle:'clean',font:'system',onTheme:()=>{},onMotion:()=>{},onMotionStyle:()=>{},onFont:()=>{},onAction:()=>{throw Error('unexpected external action')}}))});
+ try{
+  await act(async()=>button(view,'Settings').props.onClick());
+  await act(async()=>button(view,'Tom & Jerry').props.onClick());
+  assert.equal(text(view.root.findByType('h1')),'Tom & Jerry');
+  assert.equal(view.root.findAllByType('tool-page').length,1);
+  await act(async()=>view.root.findByProps({'aria-label':'Kembali ke Settings'}).props.onClick());
+  assert.equal(text(view.root.findByType('h1')),'Settings');
+  assert.ok(button(view,'Tom & Jerry'));
  }finally{await act(async()=>view.unmount())}
 });
