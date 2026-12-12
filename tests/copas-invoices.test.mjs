@@ -18,6 +18,7 @@ function harness(){
    const col=value=>[...value].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)-1;
    return(state.values[sheet.sheetId]||[]).slice(Number(match[3])-1,Number(match[5])).map(row=>row.slice(col(match[2]),col(match[4])+1));
   }),
+  sheetReadRequest:async(_id,suffix)=>{assert.match(suffix,/^\?fields=/);return response({sheets:state.sheets.map(properties=>({properties}))})},
   sheetRequestOnce:async(_id,suffix,_email,_key,options={})=>{
    if(suffix.startsWith('?fields='))return response({sheets:state.sheets.map(properties=>({properties}))});
    const {requests}=JSON.parse(options.body);state.batches.push(requests);

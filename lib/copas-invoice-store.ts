@@ -11,7 +11,12 @@ export class CopasInvoiceError extends Error{constructor(message:string,public s
 const request=(credentials:CopasCredentials,suffix:string,init?:RequestInit)=>sheetRequestOnce(COPAS_ID,suffix,credentials.email,credentials.key,init);
 const batch=(credentials:CopasCredentials,requests:unknown[])=>request(credentials,":batchUpdate",{method:"POST",body:JSON.stringify({requests})});
 async function metadata(credentials:CopasCredentials){
- const response=await request(credentials,"?fields=sheets.properties");if(!response.ok)throw new CopasInvoiceError("Struktur Data Copas gagal dibaca.");
+ const response=await sheetReadRequest(COPAS_ID,"?fields=sheets.properties",credentials.email,credentials.key);
+ if(!response.ok){
+  console.warn("copas-metadata-read",{status:response.status});
+  const message=response.status===429||response.status>=500?"Google Sheets sedang sibuk. Cek data lagi sebelum simpan.":response.status===401||response.status===403?"Akses dashboard ke Data Copas ditolak. Hubungi pengelola dashboard.":"Struktur Data Copas belum bisa dibaca.";
+  throw new CopasInvoiceError(`${message} (Google Sheets ${response.status})`,503);
+ }
  const body=await response.json() as {sheets:Array<{properties:Sheet}>};return body.sheets.map(sheet=>sheet.properties);
 }
 export async function readCopasInvoiceSnapshot(credentials:CopasCredentials){
@@ -29,8 +34,8 @@ export async function readRawExchangeColumn(credentials:CopasCredentials,sheets:
  const title=raw.title.replace(/'/g,"''"),[rows]=await getSheetRangesFresh(COPAS_ID,[`'${title}'!Y2:Y${raw.gridProperties.rowCount}`],credentials.email,credentials.key);
  return rows||[];
 }
-export async function readRemovedInvoiceFingerprints(credentials:CopasCredentials){
- const log=(await metadata(credentials)).find(sheet=>sheet.title===LOG);if(!log)return [];
+export async function readRemovedInvoiceFingerprints(credentials:CopasCredentials,sheets?:Sheet[]){
+ const log=(sheets??await metadata(credentials)).find(sheet=>sheet.title===LOG);if(!log)return [];
  const [rows]=await getSheetRangesFresh(COPAS_ID,[`'${LOG}'!F1:F${log.gridProperties.rowCount}`],credentials.email,credentials.key);
  if(rows?.[0]?.[0]!=="Fingerprint")throw new CopasInvoiceError("Riwayat exchange/cancel tidak sesuai. Cek ulang sebelum Cut Off.",409);
  return(rows||[]).slice(1).map(row=>String(row[0]??"")).filter(Boolean);

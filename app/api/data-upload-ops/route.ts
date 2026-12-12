@@ -153,9 +153,9 @@ export async function POST(req:NextRequest){
     if(!validCutoffRow(row)){ignoredCount++;continue}
     selected.push(row);
    }
-   const {history}=await readExchangeHistory({email,key}),excluded=archiveExclusions(history);
+   const {history,sheets}=await readExchangeHistory({email,key}),excluded=archiveExclusions(history);
    selected=selected.filter(row=>!excluded(isoDate(row[0]),text(row[3])));
-   const removed=excludeRemovedInvoices(selected,await readRemovedInvoiceFingerprints({email,key}));
+   const removed=excludeRemovedInvoices(selected,await readRemovedInvoiceFingerprints({email,key},sheets));
    selected=removed.rows;
    if(!selected.length){
     return NextResponse.json({
