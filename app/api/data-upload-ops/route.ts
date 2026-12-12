@@ -96,7 +96,7 @@ export async function GET(req:NextRequest){
 }
 
 export async function POST(req:NextRequest){
- let copasLocked=false,copasUnlockSafe=true;
+ let copasLocked=false,copasUnlockSafe=true,cutoffOwner:string|undefined;
  try{
   const body=await req.json(),action=text(body.action),{email,key}=creds();
   if(action==="repair-copas"){
@@ -133,7 +133,7 @@ export async function POST(req:NextRequest){
    const mode=body.mode==="month"?"month":"date",value=text(body.value);
    if(mode==="date"&&!/^\d{4}-\d{2}-\d{2}$/.test(value))return NextResponse.json({error:"Tanggal cut off tidak valid"},{status:400});
    if(mode==="month"&&!/^\d{4}-\d{2}$/.test(value))return NextResponse.json({error:"Periode cut off tidak valid"},{status:400});
-   if(body.dryRun!==true){await acquireCopasLock({email,key});copasLocked=true}
+   if(body.dryRun!==true){cutoffOwner=await acquireCopasLock({email,key},true);copasLocked=true}
    const[source,destination,master]=await getSheetRangesFresh(DASHBOARD_ID,[`'${GROSS_SHEET}'!A2:Q65536`,`'${COPAS_SHEET}'!A2:Q50000`,"'Master'!A1:L100000"],email,key);
    const cleanedSource=(source||[]).map(cleanRow);
    // Apply the same Master mapping to newly cut-off rows. This does not edit
@@ -243,6 +243,10 @@ export async function POST(req:NextRequest){
    if(!dryRun)await appendCutoffRowsOnce({email,key},`'${COPAS_SHEET}'!A:Q`,newRows);
    let cacheWarning="";
    if(!dryRun){
+    // The transaction is already confirmed. Release the exact owner before
+    // any optional cache work so cache pressure cannot retain the lock.
+    try{await releaseCopasLock({email,key},cutoffOwner)}catch(error){console.warn("cutoff-unlock-after-save",error)}
+    copasLocked=false;
     try{
      const summary=await buildSummaryFromRawValues(newRows,{email,key},"CUT_OFF");
      await upsertDailySummaryRows(summary,{email,key})
@@ -268,5 +272,5 @@ export async function POST(req:NextRequest){
   }
   return NextResponse.json({error:"Action tidak dikenal"},{status:400});
  }catch(e){if(e instanceof CopasInvoiceError)copasUnlockSafe=e.safeToUnlock;return NextResponse.json({error:e instanceof Error?e.message:"Operasi gagal"},{status:e instanceof CopasInvoiceError?e.status:500})}
- finally{if(copasLocked&&copasUnlockSafe){const{email,key}=creds();await releaseCopasLock({email,key}).catch(error=>console.error("Cutoff unlock failed",error))}}
+ finally{if(copasLocked&&copasUnlockSafe){const{email,key}=creds();await releaseCopasLock({email,key},cutoffOwner).catch(error=>console.error("Cutoff unlock failed",error))}}
 }
