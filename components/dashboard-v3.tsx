@@ -2383,6 +2383,10 @@ function SettingsPage({
           Atur refresh, font, tampilan, dan bantuan dashboard.
         </p>
       </div>
+      <a href="/tom-jerry" className="flex items-center gap-3 rounded-2xl border bg-white p-4 text-inherit shadow-sm dark:bg-slate-950">
+        <FileSpreadsheet size={21} aria-hidden="true"/>
+        <div><b className="block">Tom &amp; Jerry</b><span className="text-sm text-slate-500">Label No.110 untuk produk dan invoice PO</span></div>
+      </a>
       <section className="grid gap-5 xl:grid-cols-3">
         <div className="rounded-2xl border bg-white p-5 shadow-sm dark:bg-slate-950">
           <h3 className="font-extrabold">Auto Refresh</h3>
