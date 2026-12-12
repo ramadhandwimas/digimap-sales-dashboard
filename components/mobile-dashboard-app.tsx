@@ -42,7 +42,7 @@ const DAILY_PHOTO_MS=60_000;
 type SheetName="period"|"share"|"staff-report"|"staff"|"day"|"home-sales"|"more"|null;
 type ProviderMetric={qty:number;value:number};
 type Staff={
- id:string;name:string;position?:string;status?:string;amount:number;device:number;accessories:number;vas:number;qty:number;invoices:number;upt:number;atv:number;
+ id:string;name:string;position?:string;status?:string;scheduledForSales?:boolean;amount:number;device:number;accessories:number;vas:number;qty:number;invoices:number;upt:number;atv:number;
  target?:number;achievement?:number|null;gap?:number;
  targets?:{amount:number;device:number;accessories:number;vas:number};
  lob?:{iphone:number;mac:number;ipad:number;watch:number;airpods:number};
@@ -829,7 +829,7 @@ function SalesScreen({mode,setMode,daily,summary,loadError,onRetry,period,period
       <Card className="m238m-sales-status"><span>Gap {dailyCard==="overall"?"Hari Ini":dailyCardData.label.replace(" Today","")}</span><strong>{money.format(dailyCardGap)}</strong><small>{dailyCardGap>0?"Sisa ke target":"Sudah achieve"}</small></Card>
     </div>
 
-    {dailyCard==="accessories"?<MobileDailyAccVendors date={daily.date} updatedAt={daily.fastUpdatedAt} accTotal={daily.total.accessories}/>:<>
+    {dailyCard==="accessories"?<MobileDailyAccVendors date={daily.date} updatedAt={daily.fastUpdatedAt} accTotal={daily.total.accessories} staff={daily.staff}/>:<>
     <div className="m238m-section-head"><h2>Breakdown Hari Ini</h2><span>Value</span></div>
     <div className="m238m-sales-breakdown">
       <button className="m238m-click-card" onClick={()=>setCategoryPick("device")}><Card className="m238m-sales-breakdown-card m238m-tappable-card"><span>Device</span><strong>{money.format(device)}</strong><small>Tap untuk detail</small></Card></button>
