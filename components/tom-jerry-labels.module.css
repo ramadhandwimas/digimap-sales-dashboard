@@ -39,8 +39,9 @@
 .nativePrintSticker{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;padding-inline:1.14cqw;overflow:hidden;overflow-wrap:break-word;font:700 1.0656cqw/1.13 Arial,sans-serif}
 .nativePrintSticker span{display:block}
 @media print {
-  :global(body[data-tj-native-print]):has(>.nativePrintSurface){margin:0!important;padding:0!important;display:block!important;max-width:none!important;background:white!important;overflow:visible!important}
+  :global(html):has(> :global(body[data-tj-native-print])),
+  :global(body[data-tj-native-print]):has(>.nativePrintSurface){margin:0!important;padding:0!important;display:block!important;height:auto!important;min-height:0!important;max-width:none!important;background:white!important;overflow:visible!important}
   :global(body[data-tj-native-print]) .nativePrintToolbar{display:none!important}
-  :global(body[data-tj-native-print]) .nativePrintSheet{width:215.19mm!important;height:296.9mm!important;margin:0!important;container-type:normal}
-  :global(body[data-tj-native-print]) .nativePrintSticker{padding-inline:2.4518mm;font-size:6.5pt}
+  :global(body[data-tj-native-print]) .nativePrintSheet{width:var(--tj-print-width)!important;height:var(--tj-ink-height)!important;min-height:0!important;aspect-ratio:auto!important;margin:0!important;container-type:normal;break-inside:avoid}
+  :global(body[data-tj-native-print]) .nativePrintSticker{top:var(--tj-print-top)!important;height:var(--tj-print-label-height)!important;padding-inline:2.4518mm;font-size:6.5pt}
 }

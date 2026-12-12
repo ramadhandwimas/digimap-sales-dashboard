@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Printer } from "lucide-react";
 import { LABEL_BOXES, LABEL_PAGE } from "@/lib/tom-jerry-preview-layout";
 import styles from "./tom-jerry-labels.module.css";
 
 const mm = (twips: number) => `${twips * 25.4 / 1440}mm`;
+// Only the first ~163 mm contain labels. Filling the entire paper in the
+// print DOM can push a blank page when Safari reserves headers/footers.
+const inkHeight = Math.max(...LABEL_BOXES.map(({ y, h }) => y + h));
+type PrintStyle = CSSProperties & Record<`--tj-${string}`, string>;
 const active = "data-tj-native-print";
 
 export default function TomJerryPrintAction({ lines, pdfHref }: { lines: readonly [string, string, string]; pdfHref: string }) {
@@ -72,12 +76,17 @@ export default function TomJerryPrintAction({ lines, pdfHref }: { lines: readonl
           <small>Kalau layar Options tidak muncul, coba dari tab Safari biasa atau gunakan PDF cetak.</small>
         </div>
         <div className={styles.nativePrintSheet} ref={sheet} role="img" aria-label={`${LABEL_BOXES.length} stiker: ${lines.join(", ")}`}
-          style={{ aspectRatio: `${LABEL_PAGE.width} / ${LABEL_PAGE.height}` }}>
+          style={{
+            aspectRatio: `${LABEL_PAGE.width} / ${LABEL_PAGE.height}`,
+            "--tj-print-width": mm(LABEL_PAGE.width),
+            "--tj-ink-height": mm(inkHeight),
+          } as PrintStyle}>
           {LABEL_BOXES.map(({ x, y, w, h }) =>
             <div className={styles.nativePrintSticker} data-native-sticker aria-hidden="true" key={`${x}:${y}`} style={{
               left: `${x / LABEL_PAGE.width * 100}%`, top: `${y / LABEL_PAGE.height * 100}%`,
               width: `${w / LABEL_PAGE.width * 100}%`, height: `${h / LABEL_PAGE.height * 100}%`,
-            }}>{lines.map((value, i) => <span key={i}>{value}</span>)}</div>,
+              "--tj-print-top": mm(y), "--tj-print-label-height": mm(h),
+            } as PrintStyle}>{lines.map((value, i) => <span key={i}>{value}</span>)}</div>,
           )}
         </div>
       </div>, document.body,
