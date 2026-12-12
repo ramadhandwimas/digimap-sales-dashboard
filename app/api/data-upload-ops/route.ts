@@ -2,7 +2,7 @@ import {GROSS_SHEET} from "@/lib/exchange-detail";
 import {readExchangeHistory} from "@/lib/exchange-archive-store";
 import {archiveExclusions} from "@/lib/exchange-archive";
 import {excludeRemovedInvoices,planRawExchangeEntry} from "@/lib/copas-invoices";
-import {appendCutoffRowsOnce,acquireCopasLock,releaseCopasLock,readRemovedInvoiceFingerprints,saveRawExchangeInvoice,CopasInvoiceError} from "@/lib/copas-invoice-store";
+import {commitCutoffRows,acquireCopasLock,releaseCopasLock,readRemovedInvoiceFingerprints,saveRawExchangeInvoice,CopasInvoiceError} from "@/lib/copas-invoice-store";
 import {NextRequest,NextResponse} from "next/server";
 import {createHash} from "node:crypto";
 import {batchWriteRanges,getSheetRanges,getSheetRangesFresh} from "@/lib/google-sheets";
@@ -134,7 +134,11 @@ export async function POST(req:NextRequest){
    if(mode==="date"&&!/^\d{4}-\d{2}-\d{2}$/.test(value))return NextResponse.json({error:"Tanggal cut off tidak valid"},{status:400});
    if(mode==="month"&&!/^\d{4}-\d{2}$/.test(value))return NextResponse.json({error:"Periode cut off tidak valid"},{status:400});
    if(body.dryRun!==true){cutoffOwner=await acquireCopasLock({email,key},true);copasLocked=true}
-   const[source,destination,master]=await getSheetRangesFresh(DASHBOARD_ID,[`'${GROSS_SHEET}'!A2:Q65536`,`'${COPAS_SHEET}'!A2:Q50000`,"'Master'!A1:L100000"],email,key);
+   const[source,table,master]=await getSheetRangesFresh(DASHBOARD_ID,[`'${GROSS_SHEET}'!A2:Q65536`,`'${COPAS_SHEET}'!A1:Q`,"'Master'!A1:L100000"],email,key);
+   const header=table?.[0]??[];
+   if(![[0,"DATE"],[1,"SALES ID"],[3,"INVOICE"],[4,"SAP ARTICLE"],[7,"QTY"],[8,"AMOUNT"],[15,"STORE"]].every(([i,v])=>keyPart(header[Number(i)])===v))
+    throw new CopasInvoiceError("Header Data Copas berubah. Tidak ada transaksi yang dikirim.",409);
+   const destination=table.slice(1);
    const cleanedSource=(source||[]).map(cleanRow);
    // Apply the same Master mapping to newly cut-off rows. This does not edit
    // RAW, and older Data Copas rows still use the reviewable repair flow.
@@ -240,13 +244,14 @@ export async function POST(req:NextRequest){
    }
 
    if(!dryRun&&text(body.planId)!==planId)return NextResponse.json({error:"Data RAW SalesPerson atau Data Copas berubah setelah pengecekan. Silakan cek data ulang sebelum Cut Off."},{status:409});
-   if(!dryRun)await appendCutoffRowsOnce({email,key},`'${COPAS_SHEET}'!A:Q`,newRows);
+   if(!dryRun){
+    const sheet=sheets.find(item=>item.title===COPAS_SHEET);
+    if(!sheet||!cutoffOwner)throw new CopasInvoiceError("Struktur atau kunci Data Copas tidak terverifikasi.",409);
+    await commitCutoffRows({email,key},{owner:cutoffOwner,sheet,existingRows:destination.length,values:newRows,dateKey:isoDate});
+    copasLocked=false;
+   }
    let cacheWarning="";
    if(!dryRun){
-    // The transaction is already confirmed. Release the exact owner before
-    // any optional cache work so cache pressure cannot retain the lock.
-    try{await releaseCopasLock({email,key},cutoffOwner)}catch(error){console.warn("cutoff-unlock-after-save",error)}
-    copasLocked=false;
     try{
      const summary=await buildSummaryFromRawValues(newRows,{email,key},"CUT_OFF");
      await upsertDailySummaryRows(summary,{email,key})

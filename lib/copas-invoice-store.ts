@@ -68,21 +68,44 @@ export async function acquireCopasLock(credentials:CopasCredentials,waitForQuota
  }
  return owner;
 }
-// If Google may have applied the append, retain the lock until reconciled.
-export async function appendCutoffRowsOnce(credentials:CopasCredentials,range:string,values:unknown[][]){
- let response:Response;
- const unknown=()=>new CopasInvoiceError("Hasil simpan Cut Off belum terkonfirmasi. Periksa Data Copas sebelum mencoba kembali.",503,false);
- const body=JSON.stringify({range,majorDimension:"ROWS",values});
- try{response=await retryQuotaOnly(()=>request(credentials,`/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,{method:"POST",body}));}
- catch{throw unknown();}
- if(!response.ok){
-  if(response.status===408||response.status>=500)throw unknown();
-  if(response.status===401||response.status===403)throw new CopasInvoiceError("Izin simpan Cut Off ke Google Sheets ditolak.",503);
-  if(response.status===429)throw new CopasInvoiceError("Google Sheets masih membatasi penyimpanan. Permintaan ini tidak menambahkan transaksi. Cek data lagi sebelum mencoba.",503);
-  throw new CopasInvoiceError(`Google Sheets menolak simpan Cut Off (${response.status}). Tidak ada penyimpanan ulang otomatis.`,503);
- }
-}
 const unlock=(owner?:string)=>({deleteDeveloperMetadata:{dataFilter:{developerMetadataLookup:{metadataId:LOCK,...(owner?{metadataKey:LOCK_KEY,metadataValue:owner}:{})}}}});
+type CutoffCommit={owner:string;sheet:Sheet;existingRows:number;values:unknown[][];dateKey:(value:unknown)=>string};
+export async function commitCutoffRows(credentials:CopasCredentials,plan:CutoffCommit){
+ const {owner,sheet,existingRows,values,dateKey}=plan;
+ const start=1+existingRows,end=start+values.length;
+ if(!/^\d{13}:[0-9a-f-]{36}$/i.test(owner)||sheet.title!=="Data Copas"||sheet.gridProperties.columnCount<17||
+  !Number.isInteger(existingRows)||existingRows<0||start>sheet.gridProperties.rowCount||!values.length)
+  throw new CopasInvoiceError("Struktur Data Copas berubah. Tidak ada transaksi yang dikirim.",409);
+ const rows=values.map(row=>{
+  const date=dateKey(row[0]),millis=Date.parse(date+"T00:00:00Z");
+  if(row.length!==17||!Number.isFinite(millis)||new Date(millis).toISOString().slice(0,10)!==date)
+   throw new CopasInvoiceError("Tanggal transaksi tidak valid. Tidak ada transaksi yang dikirim.",422);
+  const normalized=[...row];normalized[0]=millis/86400000+25569;
+  for(const i of [7,8]){
+   const raw=String(row[i]??"").trim(),number=Number(raw);
+   if(!raw||!Number.isFinite(number))throw new CopasInvoiceError("Qty atau nominal tidak valid. Tidak ada transaksi yang dikirim.",422);
+   normalized[i]=number;
+  }
+  return cells(normalized);
+ });
+ const requests:unknown[]=[];
+ if(end>sheet.gridProperties.rowCount)requests.push({appendDimension:{sheetId:sheet.sheetId,dimension:"ROWS",length:end-sheet.gridProperties.rowCount}});
+ requests.push(
+  {updateCells:{range:{sheetId:sheet.sheetId,startRowIndex:start,endRowIndex:end,startColumnIndex:0,endColumnIndex:17},rows,fields:"userEnteredValue"}},
+  {repeatCell:{range:{sheetId:sheet.sheetId,startRowIndex:start,endRowIndex:end,startColumnIndex:0,endColumnIndex:1},cell:{userEnteredFormat:{numberFormat:{type:"DATE",pattern:"dd-mm-yyyy"}}},fields:"userEnteredFormat.numberFormat"}},
+  unlock(owner)
+ );
+ // Sheet writes and exact-owner unlock commit together. An ambiguous result
+ // must not replay the batch; the next preview reconciles persisted rows.
+ const uncertain=()=>new CopasInvoiceError("Hasil simpan Cut Off belum terkonfirmasi. Cek hasil di Data Copas sebelum mengulang.",503,false);
+ let response:Response;
+ try{response=await retryQuotaOnly(()=>batch(credentials,requests))}catch{throw uncertain()}
+ if(response.ok)return;
+ if(response.status===408||response.status>=500)throw uncertain();
+ if(response.status===429)throw new CopasInvoiceError("Google Sheets masih membatasi penyimpanan. Permintaan ini tidak menambahkan transaksi. Cek data lagi sebelum mencoba.",503);
+ if(response.status===401||response.status===403)throw new CopasInvoiceError("Izin simpan Cut Off ke Google Sheets ditolak.",503);
+ throw new CopasInvoiceError(`Google Sheets menolak batch Cut Off (${response.status}). Tidak ada penyimpanan ulang otomatis.`,503);
+}
 export async function releaseCopasLock(credentials:CopasCredentials,owner?:string){
  const release=()=>batch(credentials,[unlock(owner)]);
  const result=owner?await retryQuotaOnly(release):await release();if(!result.ok)throw new CopasInvoiceError("Kunci proses Data Copas belum dapat dilepas.",503);

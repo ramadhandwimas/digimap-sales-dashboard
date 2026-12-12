@@ -19,9 +19,10 @@ function sale({date="30-09-2026",id="25011589",name="Rifo Arvian Ario",invoice="
 function loadRoute(state){
  const sandboxExports={exports:{}};
  const next={NextResponse:{json:(body,init={})=>({body,status:init.status??200,headers:init.headers??{},json:async()=>body})}};
- const metadata=[{title:"Data Copas Exchange Log"}];
+ const metadata=[{title:"Data Copas Exchange Log"},{title:"Data Copas",sheetId:11,gridProperties:{rowCount:100,columnCount:26}}];
+ const header=["Date","Sales ID","Sales Name","Invoice","SAP Article","SAP Description","Type","Qty","Amount","Product Category","Brand Name","Core Product","Product Scheme","Vendor","Week","Store","Concept"];
  const sheets={
-  getSheetRangesFresh:async()=>[state.source,state.destination,state.master],
+  getSheetRangesFresh:async()=>[state.source,[state.badHeader?[]:header,...state.destination],state.master],
   getSheetRanges:async()=>[[],[]],
   batchWriteRanges:async()=>{},
   clearAndWrite:async()=>{},
@@ -33,7 +34,7 @@ function loadRoute(state){
   if(id==="@/lib/exchange-archive-store")return {readExchangeHistory:async()=>({history:state.exchangeHistory||[],sheets:metadata})};
   if(id==="@/lib/exchange-archive")return {archiveExclusions:history=>(date,invoice)=>history.some(r=>r[0]===date.slice(0,7)&&r[1]===invoice)};
   if(id==="@/lib/copas-invoices")return copasLoaded.exports;
-  if(id==="@/lib/copas-invoice-store")return{CopasInvoiceError:class extends Error{},appendCutoffRowsOnce:async (credentials,range,values)=>{state.appended.push([credentials,range,values]);},readRemovedInvoiceFingerprints:async(_credentials,sheetMetadata)=>{assert.equal(sheetMetadata,metadata);if(state.historyError)throw state.historyError;return state.removed||[]},acquireCopasLock:async()=>"lock",releaseCopasLock:async()=>{state.released=true}};
+  if(id==="@/lib/copas-invoice-store")return{CopasInvoiceError:class extends Error{},commitCutoffRows:async (credentials,plan)=>{assert.equal(plan.existingRows,state.destination.length);assert.equal(plan.owner,"lock");state.appended.push([credentials,plan.sheet.title,plan.values]);state.released=true},readRemovedInvoiceFingerprints:async(_credentials,sheetMetadata)=>{assert.equal(sheetMetadata,metadata);if(state.historyError)throw state.historyError;return state.removed||[]},acquireCopasLock:async()=>"lock",releaseCopasLock:async()=>{state.released=true}};
   if(id==="next/server")return next;
   if(id==="@/lib/google-sheets")return sheets;
   if(id==="@/lib/m238-daily-summary-cache")return summary;
@@ -140,4 +141,9 @@ test("Cut Off never appends when its removed-invoice history read fails",async()
   const preview=await cutoff(route.POST);assert.equal(preview.status,500);assert.match(preview.body.error,/503/);assert.equal(state.appended.length,0);
   const save=await cutoff(route.POST,{dryRun:false});assert.equal(save.status,500);assert.equal(state.appended.length,0);assert.equal(state.released,true);
  }finally{route.restore()}
+});
+
+test("Cut Off refuses a changed destination header without touching transactions",async()=>{
+ const state={source:[sale()],destination:[],appended:[],badHeader:true},route=loadRoute(state);
+ try {const result=await cutoff(route.POST);assert.match(result.body.error,/Header Data Copas/);assert.equal(state.appended.length,0)}finally{route.restore()}
 });
