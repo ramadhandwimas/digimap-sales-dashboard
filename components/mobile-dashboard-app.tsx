@@ -15,6 +15,7 @@ import {exportReportPdf,exportReportPng,exportReportXlsx} from "@/lib/dashboard-
 import type {MonthlyTeamTargets,TeamTargetKind} from "@/lib/m238-team-monthly-targets";
 import {shareWasCancelled} from "@/lib/m238-share-cancelled";
 import {cachedJson,swrJson,peekJsonCache,prefetchJson,abortCacheScope,clearExpiredLocalCache,getM238PerfStats} from "@/lib/m238-client-cache";
+import MobileDailyAccVendors from "@/components/mobile-daily-acc-vendors";
 import TargetRecoveryPanel from "@/components/target-recovery-panel";
 import type {TargetRecovery} from "@/lib/target-recovery";
 
@@ -828,6 +829,7 @@ function SalesScreen({mode,setMode,daily,summary,loadError,onRetry,period,period
       <Card className="m238m-sales-status"><span>Gap {dailyCard==="overall"?"Hari Ini":dailyCardData.label.replace(" Today","")}</span><strong>{money.format(dailyCardGap)}</strong><small>{dailyCardGap>0?"Sisa ke target":"Sudah achieve"}</small></Card>
     </div>
 
+    {dailyCard==="accessories"?<MobileDailyAccVendors date={daily.date} updatedAt={daily.fastUpdatedAt} accTotal={daily.total.accessories}/>:<>
     <div className="m238m-section-head"><h2>Breakdown Hari Ini</h2><span>Value</span></div>
     <div className="m238m-sales-breakdown">
       <button className="m238m-click-card" onClick={()=>setCategoryPick("device")}><Card className="m238m-sales-breakdown-card m238m-tappable-card"><span>Device</span><strong>{money.format(device)}</strong><small>Tap untuk detail</small></Card></button>
@@ -835,6 +837,7 @@ function SalesScreen({mode,setMode,daily,summary,loadError,onRetry,period,period
       <button className="m238m-click-card" onClick={()=>setCategoryPick("vas")}><Card className="m238m-sales-breakdown-card m238m-tappable-card"><span>VAS</span><strong>{money.format(daily.total.vas)}</strong><small>{pct(vasAch)} • Tap detail</small></Card></button>
     </div>
 
+    </>}
     <CategoryTargets accessories={daily.total.accessories} vas={daily.total.vas} accTarget={daily.total.accTarget} vasTarget={daily.total.vasTarget}/>
     <TargetRecoveryPanel plan={daily.targetRecovery}/>
     {daily.targetRecoveryWarning?<Card className="m238m-warning-card">{daily.targetRecoveryWarning}</Card>:null}
