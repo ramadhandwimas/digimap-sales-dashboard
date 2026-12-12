@@ -12,7 +12,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{id:strin
  try{
   const {id}=await params,entry=await activeTemplate(id);
   if(!entry)throw new TicketCatalogError("Master Price Ticket tidak aktif atau tidak ditemukan.",404);
-  const bytes=entry.kind==="uploaded"?await uploadedBytes(id,"pdf"):await renderPriceTicketPdf(entry.ticket,await resolveTicketForOutput(entry.ticket,request.nextUrl.searchParams.get("prices")));
+  const bytes=entry.kind==="uploaded"?await uploadedBytes(id,"pdf"):await renderPriceTicketPdf(entry.ticket,await resolveTicketForOutput(entry.ticket,request.nextUrl.searchParams.get("prices"),true));
   const disposition=request.nextUrl.searchParams.get("download")==="1"?"attachment":"inline";
   return new NextResponse(Uint8Array.from(bytes),{headers:{"content-type":"application/pdf","content-disposition":`${disposition}; filename="${id}.pdf"`,"cache-control":"private, no-store","x-content-type-options":"nosniff","content-security-policy":"sandbox"}});
  }catch(error){

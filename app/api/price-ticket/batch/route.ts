@@ -2,7 +2,9 @@ import {NextRequest,NextResponse} from "next/server";
 import {PDFDocument} from "pdf-lib";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {activeTemplate,TicketCatalogError,uploadedBytes} from "@/lib/price-ticket-catalog-store";
-import {resolveTicketForOutput} from "@/lib/price-ticket-pricelist";
+import {loadTicketPrices} from "@/lib/price-ticket-pricelist";
+import {applyPriceOverrides,parsePriceOverrides} from "@/lib/price-ticket-overrides";
+import {resolvePriceTickets} from "@/lib/price-ticket";
 import {PriceTicketPdfError,renderPriceTicketPdf} from "@/lib/price-ticket-pdf";
 
 export const runtime="nodejs";
@@ -19,10 +21,14 @@ export async function GET(request:NextRequest){
   try{
     const tickets=await Promise.all(ids.map(id=>activeTemplate(id)));
     if(tickets.some(item=>!item))throw new TicketCatalogError("Ada template yang sudah tidak aktif. Muat ulang daftar.",404);
+    const standard=tickets.flatMap(item=>item?.kind==="built-in"?[item.ticket]:[]);
+    const overrides=new Map(standard.map(template=>[template.id,parsePriceOverrides(Object.hasOwn(manualByTicket,template.id)&&typeof manualByTicket[template.id]==="string"?manualByTicket[template.id]:null)]));
+    const automatic=standard.filter(template=>!template.slots.every(slot=>Object.hasOwn(overrides.get(template.id)!,slot.id)));
+    const priceById=new Map((automatic.length?(await loadTicketPrices(automatic,true)).tickets:[]).map(result=>[result.id,result]));
     const merged=await PDFDocument.create();
     for(const ticket of tickets){
       if(!ticket)continue;
-      const bytes=ticket.kind==="uploaded"?await uploadedBytes(ticket.id,"pdf"):await renderPriceTicketPdf(ticket.ticket,await resolveTicketForOutput(ticket.ticket,Object.hasOwn(manualByTicket,ticket.ticket.id)&&typeof manualByTicket[ticket.ticket.id]==="string"?manualByTicket[ticket.ticket.id]:null));
+      const bytes=ticket.kind==="uploaded"?await uploadedBytes(ticket.id,"pdf"):await renderPriceTicketPdf(ticket.ticket,applyPriceOverrides(ticket.ticket,priceById.get(ticket.ticket.id)??resolvePriceTickets([],[ticket.ticket])[0],overrides.get(ticket.ticket.id)!));
       const source=await PDFDocument.load(bytes);
       const pages=await merged.copyPages(source,source.getPageIndices());
       for(const page of pages)merged.addPage(page);

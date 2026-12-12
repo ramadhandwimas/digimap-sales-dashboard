@@ -1,12 +1,12 @@
 const {Miniflare}=require('miniflare'),assert=require('node:assert/strict'),{createHmac,generateKeyPairSync}=require('node:crypto'),{MockAgent}=require('undici');
 const fs=require('node:fs'),dir=require('node:path').resolve('dist/server'),files=fs.readdirSync(dir,{recursive:true}).filter(f=>f!=="index.js"&&/\.(js|css|json)$/.test(f)&&!f.startsWith(".")).sort();
 const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
-let base='';const fixture={doc:fs.readFileSync('public/price-tickets/master/iphone-duo.docx'),pdf:fs.readFileSync('public/price-tickets/pdf/iphone-duo.pdf')};
+let base='',shift=0;const fixture={doc:fs.readFileSync('public/price-tickets/master/iphone-duo.docx'),pdf:fs.readFileSync('public/price-tickets/pdf/iphone-duo.pdf')};
 const mock=new MockAgent();mock.disableNetConnect();
 mock.get('https://oauth2.googleapis.com').intercept({path:'/token',method:'POST'}).reply(200,{access_token:'fixture-token'}).persist();
 mock.get('https://sheets.googleapis.com').intercept({path:/\/values:batchGet\?/}).reply(200,({path})=>{
  const q=new URL(path,'https://sheets.googleapis.com').searchParams.get('ranges');
- const values=q.includes('Promo Price Lists')?[['p1','QA-synthetic.xlsx','08-12-2026','2026-12-08T00:00:00Z']]:q.includes('A2:A')?Array.from({length:4},()=>['p1']):[['256GB',46499000],['512GB',51499000],['1TB',60499000],['2TB',74999000]].map(([size,price],i)=>['p1','QA'+i,'IPHONE DUO '+size,'IPHONE','IPHONE DUO',price]);
+ const values=q.includes('Promo Price Lists')?[['p1','QA-synthetic.xlsx','08-12-2026','2026-12-08T00:00:00Z']]:q.includes('A2:A')?Array.from({length:4},()=>['p1']):[['256GB',46499000+shift],['512GB',51499000],['1TB',60499000],['2TB',74999000]].map(([size,price],i)=>['p1','QA'+i,'IPHONE DUO '+size,'IPHONE','IPHONE DUO',price]);
  return JSON.stringify({valueRanges:[{values}]});
 }).persist();
 const mf=new Miniflare({host:'127.0.0.1',modules:["index.js",...files].map(f=>({type:f.endsWith(".js")?"ESModule":"Text",path:dir+"/"+f})),modulesRoot:dir,compatibilityDate:'2026-05-22',compatibilityFlags:['nodejs_compat'],d1Databases:['PRICE_TICKET_DB'],serviceBindings:{ASSETS:(request)=>{const f=new URL(request.url).pathname;return ['/price-tickets/master/iphone-duo.docx','/price-tickets/pdf/iphone-duo.pdf'].includes(f)?new Response(fs.readFileSync('public'+f)):new Response('not found',{status:404})}},bindings:{GOOGLE_SERVICE_ACCOUNT_EMAIL:'qa@example.invalid',GOOGLE_PRIVATE_KEY:privateKey,DASHBOARD_AUTH_SECRET:'local-fixture-only'},fetchMock:mock});
@@ -27,7 +27,7 @@ function form({replace='',bad=false,pdf=true}={}){
 }
 const patch=(id,archived,isSpv)=>req('/templates',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({id,archived}),isSpv});
 (async()=>{try{
- base=(await mf.ready).origin; const db=await mf.getD1Database('PRICE_TICKET_DB');await db.prepare(fs.readFileSync('db/price-ticket.sql','utf8')).run();
+ base=(await mf.ready).origin; const db=await mf.getD1Database('PRICE_TICKET_DB');await db.prepare(fs.readFileSync('db/price-ticket.sql','utf8')).run();await db.prepare(fs.readFileSync('db/price-ticket-ready-pdf.sql','utf8')).run();
  let r=await req('',{isSpv:null});assert.equal(r.status,401,await r.text());
  r=await req('',{isSpv:false});let j=await r.json();assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.canManage,false);assert.equal(j.tickets.length,19);
  r=await req('');j=await r.json();assert.equal(j.canManage,true,JSON.stringify(j));
@@ -49,5 +49,32 @@ const patch=(id,archived,isSpv)=>req('/templates',{method:'PATCH',headers:{'cont
  r=await patch(addition,true,true);assert.equal(r.status,200);
  r=await req('/'+addition+'/docx');assert.equal(r.status,404);
  r=await req('/batch?ids=iphone-duo,'+replacement);assert.equal(r.status,200,r.status!==200?await r.text():undefined);
+
+ // Test against fake pricing and a size-correct, distinct fixture PDF.
+ const {PDFDocument}=require("pdf-lib"),pdf=await PDFDocument.load(fixture.pdf);
+ pdf.setTitle("QA PDF fixture only");const ready=Buffer.from(await pdf.save());
+ const badPdf=await PDFDocument.create();badPdf.addPage([500,500]);const badSize=await badPdf.save();
+ shift=1_000_000;
+ r=await req('/iphone-duo/pdf');assert.equal(r.status,409,r.status!==409?(await r.text()).slice(0,200):undefined);
+ r=await req('/iphone-duo/docx');assert.equal(r.status,200);
+ const fileName=/filename\*=UTF-8''(iphone-duo-[0-9a-f]{24})\.docx/.exec(r.headers.get('content-disposition'))[1]+'.pdf';
+ const submit=(name=fileName,bytes=ready,opts={})=>{
+   const data=new FormData();data.set('pdf',new File([bytes],name));data.set('checked','yes');
+   return req('/iphone-duo/ready-pdf',{method:'POST',body:data,...opts});
+ };
+ r=await submit(fileName,ready,{isSpv:null});assert.equal(r.status,401);
+ r=await submit(fileName,ready,{isSpv:false});assert.equal(r.status,403);
+ r=await submit(fileName,ready,{headers:{origin:'http://foreign.invalid'}});assert.equal(r.status,403);
+ r=await submit(fileName,badSize);assert.equal(r.status,422,await r.text());
+ r=await submit('other.pdf');assert.equal(r.status,409,r.status!==409?(await r.text()).slice(0,200):undefined);
+ r=await submit();assert.equal(r.status,200,await r.text());
+ r=await req('/iphone-duo/pdf',{isSpv:false});assert.equal(r.status,200);assert.deepEqual(Buffer.from(await r.arrayBuffer()),ready);
+ r=await req('/batch?ids=iphone-duo,'+replacement);assert.equal(r.status,200,await r.clone().text().then(t=>r.ok?'':t));assert.equal((await PDFDocument.load(await r.arrayBuffer())).getPageCount(),2);
+ shift=2_000_000;
+ r=await req('/iphone-duo/pdf');assert.equal(r.status,409,r.status!==409?(await r.text()).slice(0,200):undefined);
+ r=await req('/batch?ids=iphone-duo,'+replacement);assert.equal(r.status,409,r.status!==409?(await r.text()).slice(0,200):undefined);
+ shift=0;
+ r=await req('/iphone-duo/pdf');assert.deepEqual(Buffer.from(await r.arrayBuffer()),fixture.pdf);
+ console.log('PASS ready PDF: write guarded, wrong paper or version rejected, exact bytes served, batch stable, changed prices invalidate PDF');
  console.log('PASS Worker+D1: 19 built-ins; isolated sync; unchanged originals; upload, DOCX/PDF integrity; reject invalid replacement; SPV-only mutations; replace, archive, restore and merged print');
  }finally{await mf.dispose();await mock.close()}})().catch(e=>{console.error(e);process.exitCode=1});

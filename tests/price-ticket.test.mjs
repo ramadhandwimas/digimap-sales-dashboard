@@ -97,8 +97,8 @@ test("changed prices update the original Word before PDF conversion, never redra
  const docx=fs.readFileSync(new URL("../lib/price-ticket-docx.ts",import.meta.url),"utf8");
  const ui=fs.readFileSync(new URL("../components/price-ticket-workspace.tsx",import.meta.url),"utf8");
  assert.doesNotMatch(pdf,/StandardFonts|drawText|drawRectangle|drawLine/);
- assert.match(pdf,/renderPriceTicketDocx/);
- assert.match(pdf,/convertDocxToPdf/);
+ assert.match(pdf,/findReadyPdf/);
+ assert.doesNotMatch(pdf,/convertDocxToPdf/);
  assert.match(docx,/word\/document\.xml/);
  assert.match(docx,/replaceAcrossTextRuns/);
  assert.match(docx,/panjang berbeda dari master Word/);

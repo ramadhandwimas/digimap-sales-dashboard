@@ -3,6 +3,7 @@ import {useEffect,useMemo,useState,useRef,type FormEvent} from "react";
 import {ArrowLeft,CheckSquare2,Download,Eye,FileCheck2,PencilLine,Printer,RefreshCw,Search,ShieldAlert,Square,Trash2,Upload,FileText,X} from "lucide-react";
 import styles from "@/app/price-ticket/price-ticket.module.css";
 import PriceTicketPdfPreview from "@/components/price-ticket-pdf-preview";
+import PriceTicketNativePrint,{type TicketPrintJob} from "@/components/price-ticket-native-print";
 
 type Slot={id:string;label:string;oldFullPrice:number;currentFullPrice:number|null;status:"CURRENT"|"CHANGED"|"MISSING"|"CONFLICT";articles:string[]};
 type Ticket={id:string;title:string;subtitle:string;previewFile:string;uploaded?:boolean;hasPdf?:boolean;status:"CURRENT"|"CHANGED"|"BLOCKED"|"PENDING"|"UPLOADED";changedCount:number;warningCount:number;slots:Slot[]};
@@ -22,6 +23,9 @@ export default function PriceTicketWorkspace(){
  const[sync,setSync]=useState<Payload>({}),[syncState,setSyncState]=useState<"loading"|"ready"|"error">("loading");
  const[upload,setUpload]=useState<{id?:string;title?:string}|null>(null),[remove,setRemove]=useState<Ticket|null>(null),[manageBusy,setManageBusy]=useState(false),[message,setMessage]=useState(""),[manageError,setManageError]=useState("");
  const controller=useRef<AbortController|null>(null);
+ const[readyFile,setReadyFile]=useState<string>(""),[readyError,setReadyError]=useState(""),[readyBusy,setReadyBusy]=useState(false),[pdfRevision,setPdfRevision]=useState(0);
+ useEffect(()=>()=>{if(readyFile)URL.revokeObjectURL(readyFile)},[readyFile]);
+ const[printJob,setPrintJob]=useState<TicketPrintJob|null>(null);
  const load=async()=>{
   controller.current?.abort();const active=new AbortController();controller.current=active;
   setLoading(true);setError("");setSyncState("loading");
@@ -63,19 +67,30 @@ export default function PriceTicketWorkspace(){
   finally{setManageBusy(false)}
  };
  const queryFor=(ticket:Ticket)=>appliedByTicket[ticket.id]||"";
- const pdf=(ticket:Ticket,prices=queryFor(ticket),download=false)=>{const params=new URLSearchParams();if(prices)params.set("prices",prices);if(download)params.set("download","1");const suffix=params.toString();return `/api/price-ticket/${ticket.id}/pdf${suffix?`?${suffix}`:""}`};
+ const pdf=(ticket:Ticket,prices=queryFor(ticket),download=false)=>{const params=new URLSearchParams();if(prices)params.set("prices",prices);if(download)params.set("download","1");if(pdfRevision)params.set("r",String(pdfRevision));const suffix=params.toString();return `/api/price-ticket/${ticket.id}/pdf${suffix?`?${suffix}`:""}`};
  const docx=(ticket:Ticket,prices=queryFor(ticket))=>`/api/price-ticket/${ticket.id}/docx${prices?`?prices=${encodeURIComponent(prices)}`:""}`;
  const download=(ticket:Ticket)=>{const anchor=document.createElement("a");anchor.href=docx(ticket);anchor.download=`${ticket.id}.docx`;document.body.append(anchor);anchor.click();anchor.remove()};
- const print=(ticket:Ticket)=>window.open(pdf(ticket),"_blank","noopener,noreferrer");
+ const startPrint=(src:string,title:string,word?:string)=>setPrintJob({src,title,word,trigger:document.activeElement instanceof HTMLElement?document.activeElement:null});
+ const print=(ticket:Ticket)=>startPrint(pdf(ticket),ticket.title,docx(ticket));
  const canDownload=(ticket:Ticket)=>ticket.uploaded||ticket.status==="CURRENT"||ticket.status==="CHANGED"||Boolean(appliedByTicket[ticket.id]);
  const isPrintable=(ticket:Ticket)=>ticket.uploaded?Boolean(ticket.hasPdf):canDownload(ticket);
  const printable=tickets.filter(isPrintable),chosen=allTickets.filter(item=>isPrintable(item)&&selectedIds.has(item.id));
  const toggle=(ticket:Ticket)=>{if(!isPrintable(ticket))return;setSelectedIds(current=>{const next=new Set(current);if(next.has(ticket.id))next.delete(ticket.id);else next.add(ticket.id);return next})};
  const selectAll=()=>setSelectedIds(new Set(printable.map(item=>item.id)));
- const printMultiple=()=>{if(!chosen.length)return;const prices=Object.fromEntries(chosen.flatMap(ticket=>appliedByTicket[ticket.id]?[[ticket.id,appliedByTicket[ticket.id]]]:[])),params=new URLSearchParams({ids:chosen.map(item=>item.id).join(",")});if(Object.keys(prices).length)params.set("prices",JSON.stringify(prices));window.open(`/api/price-ticket/batch?${params}`,"_blank","noopener,noreferrer")};
- const openTicket=(ticket:Ticket)=>{setSelected(ticket);setEditorError("");setDraftPrices(Object.fromEntries(ticket.slots.map(slot=>[slot.id,slot.currentFullPrice?String(slot.currentFullPrice):""])))};
+ const printMultiple=()=>{if(!chosen.length)return;const prices=Object.fromEntries(chosen.flatMap(ticket=>appliedByTicket[ticket.id]?[[ticket.id,appliedByTicket[ticket.id]]]:[])),params=new URLSearchParams({ids:chosen.map(item=>item.id).join(",")});if(Object.keys(prices).length)params.set("prices",JSON.stringify(prices));startPrint(`/api/price-ticket/batch?${params}`,`Price Ticket · ${chosen.length} pilihan`)};
+ const openTicket=(ticket:Ticket)=>{setReadyFile("");setReadyError("");setSelected(ticket);setEditorError("");setDraftPrices(Object.fromEntries(ticket.slots.map(slot=>[slot.id,slot.currentFullPrice?String(slot.currentFullPrice):""])))};
  const applyManual=()=>{if(!selected)return;const pairs:string[]=[];for(const slot of selected.slots){const price=Number(draftPrices[slot.id]);if(!Number.isSafeInteger(price)||price<=0){setEditorError(`Isi harga ${slot.label} terlebih dahulu.`);return}pairs.push(`${slot.id}:${price}`)}setEditorError("");setAppliedByTicket(current=>({...current,[selected.id]:pairs.join(",")}))};
  const resetManual=()=>{if(!selected)return;setEditorError("");setAppliedByTicket(current=>{const next={...current};delete next[selected.id];return next});setDraftPrices(Object.fromEntries(selected.slots.map(slot=>[slot.id,slot.currentFullPrice?String(slot.currentFullPrice):""])))};
+ const saveReadyPdf=async(event:FormEvent<HTMLFormElement>)=>{
+  event.preventDefault();if(!selected||readyBusy)return;
+  const formNode=event.currentTarget,form=new FormData(formNode),ticket=selected;
+  setReadyBusy(true);setReadyError("");setMessage("");
+  try{
+   await readPayload(await fetch(`/api/price-ticket/${ticket.id}/ready-pdf`,{method:"POST",body:form}));
+   formNode.reset();setReadyFile("");setPdfRevision(n=>n+1);setReadyError("PDF siap cetak tersimpan untuk versi harga ini.");
+  }catch(error){setReadyError(error instanceof Error?error.message:"PDF belum tersimpan.")}
+  finally{setReadyBusy(false)}
+ };
  return <main className={styles.shell}>
   <header className={styles.header}><a href="/" className={styles.back}><ArrowLeft size={20}/> Dashboard</a><div><p>Digimap PIM 2</p><h1>Price Ticket</h1><span>Master DOCX asli · sinkron harga otomatis</span></div><button type="button" onClick={()=>void load()} disabled={loading} aria-label="Muat ulang"><RefreshCw size={20} className={loading?styles.spin:""}/></button></header>
   <section className={styles.source}><FileCheck2 size={22}/><div><strong>{sync.source?.fileName||"Pricelist Device existing"}</strong><span>{sync.source?.priceListDate?`Sumber harga aktif ${sync.source.priceListDate}`:syncState==="error"?"Harga otomatis belum dimuat. Template tetap tersedia.":"Menunggu sumber harga aktif"}</span></div></section>
@@ -117,7 +132,16 @@ export default function PriceTicketWorkspace(){
   {selected?<div className={styles.modal} role="dialog" aria-modal="true" aria-label={`Preview ${selected.title}`}><div className={styles.modalCard}><header><div><strong>{selected.title}</strong><span>Detail dan spesifikasi Price Ticket · print tetap 100% Actual Size</span></div><button type="button" aria-label="Tutup" onClick={()=>setSelected(null)}><X size={22}/></button></header>
     <div className={styles.modalPreview}>{isPrintable(selected)?<PriceTicketPdfPreview src={pdf(selected)} title={selected.title} fullPage={selected.uploaded}/>:selected.uploaded?<div><p>PDF belum dilampirkan. Unduh Word asli untuk membuka atau mencetak.</p></div>:<div className={styles.previewBlocked}><div className={styles.ticketFrame}><img src={`/price-tickets/preview/${selected.previewFile}`} alt={selected.title}/></div><p>Lengkapi harga manual yang belum ditemukan agar preview dan print dapat diterbitkan.</p></div>}{!selected.uploaded?<span className={styles.a6Badge}>A6 Landscape · 14,8 × 10,5 cm</span>:null}</div>
     {!selected.uploaded?<section className={styles.changes}><div className={styles.changeTitle}><div><PencilLine size={19}/><h3>Edit harga manual</h3></div>{appliedByTicket[selected.id]?<button type="button" onClick={resetManual}>Kembali ke Pricelist</button>:null}</div><p className={styles.editHint}>Nominal hanya mengganti angka pada posisi Word asli. Font, garis, ukuran, dan susunan tidak dibuat ulang.</p>{selected.slots.map(slot=><label className={styles.priceRow} key={slot.id} data-state={slot.status}><span><b>{slot.label}</b><small>{slot.status==="MISSING"?"SKU tidak ditemukan — isi manual":slot.status==="CONFLICT"?"Harga konflik — pastikan manual":slot.status==="CHANGED"?`${money(slot.oldFullPrice)} → harga Pricelist`:"Harga Pricelist"}</small></span><span><i>Rp</i><input inputMode="numeric" value={draftPrices[slot.id]||""} placeholder="Masukkan harga" onChange={event=>setDraftPrices(current=>({...current,[slot.id]:event.target.value.replace(/\D/g,"")}))}/></span></label>)}{editorError?<p className={styles.editorError}>{editorError}</p>:null}<button type="button" className={styles.applyPrice} onClick={applyManual}><RefreshCw size={17}/>Terapkan ke preview</button></section>:null}
+    {data.canManage&&!selected.uploaded&&selected.status==="CHANGED"&&!appliedByTicket[selected.id]?<form className={styles.changes} onSubmit={saveReadyPdf}>
+      <h3>PDF siap cetak · SPV</h3>
+      <p>Unduh Word terbaru di bawah, ekspor ke PDF tanpa mengganti nama file, lalu lampirkan di sini. PDF ini tidak mengganti master Word.</p>
+      <label>File PDF <input type="file" name="pdf" accept=".pdf,application/pdf" required disabled={readyBusy} onChange={event=>{const file=event.target.files?.[0];setReadyFile(file&&file.size<=768*1024?URL.createObjectURL(file):"");setReadyError(file&&file.size>768*1024?"Maksimal 768 KB per PDF.":"");}}/></label>
+      {readyFile?<><PriceTicketPdfPreview src={readyFile} title="File yang dipilih" fullPage/><label><input type="checkbox" name="checked" value="yes" required/> Saya sudah cocokkan nominal dengan Word terbaru dan cek garis potong.</label></>:null}
+      {readyError?<p role="status">{readyError}</p>:null}
+      <button className={styles.applyPrice} type="submit" disabled={readyBusy||!readyFile}>{readyBusy?"Menyimpan…":"Simpan PDF siap cetak"}</button>
+    </form>:null}
     <footer><button type="button" disabled={!canDownload(selected)} onClick={()=>download(selected)}><Download size={18}/>Word Format Asli</button><button type="button" disabled={!isPrintable(selected)} onClick={()=>print(selected)}><Printer size={18}/>Print Langsung</button></footer>
   </div></div>:null}
+  {printJob?<PriceTicketNativePrint job={printJob} onClose={()=>setPrintJob(null)}/>:null}
  </main>
 }

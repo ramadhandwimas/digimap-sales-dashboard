@@ -4,6 +4,8 @@ import {PriceTicketDocxError,renderPriceTicketDocx} from "@/lib/price-ticket-doc
 import {activeTemplate,TicketCatalogError,uploadedBytes} from "@/lib/price-ticket-catalog-store";
 import {resolveTicketForOutput} from "@/lib/price-ticket-pricelist";
 
+import {readyPdfName} from "@/lib/price-ticket-ready-pdf";
+
 export const runtime="nodejs";
 export async function GET(request:NextRequest,{params}:{params:Promise<{id:string}>}){
  if(!verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value))return NextResponse.json({error:"Sesi login berakhir."},{status:401});
@@ -13,9 +15,9 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{id:strin
   let bytes:Uint8Array,filename=`${id}.docx`;
   if(entry.kind==="uploaded"){bytes=await uploadedBytes(id,"docx");filename=entry.filename}
   else{
-   const resolved=await resolveTicketForOutput(entry.ticket,request.nextUrl.searchParams.get("prices"));
+   const resolved=await resolveTicketForOutput(entry.ticket,request.nextUrl.searchParams.get("prices"),true);
    bytes=await renderPriceTicketDocx(entry.ticket,resolved);
-   filename=`${id}${resolved.changedCount?"-update":""}.docx`;
+   filename=resolved.changedCount&&!request.nextUrl.searchParams.get("prices")?`${await readyPdfName(entry.ticket,resolved)}.docx`:`${id}${resolved.changedCount?"-update":""}.docx`;
   }
   return new NextResponse(Uint8Array.from(bytes),{headers:{
    "content-type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
