@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import {
   LABELS_PER_VARIANT,
   PO_DASHBOARD_URL,
@@ -96,6 +96,13 @@ export default function TomJerryLabels() {
         : href ? <a className={styles.button} href={href} referrerPolicy="no-referrer"><Download size={18} aria-hidden="true"/>{all ? "Unduh ZIP semua varian" : "Unduh Word"}</a>
           : family !== "18" && period ? <button className={styles.button} type="button" onClick={() => void prepareDownload()} disabled={busy} aria-busy={busy}><Download size={18} aria-hidden="true"/>{busy ? "Menyiapkan file…" : all ? "Siapkan ZIP semua varian" : "Siapkan Word"}</button>
             : <p role="status">Pilih periode yang valid untuk mengunduh label.</p>}
+      {!all && variant && period && <>
+        <a className={styles.printButton} href={`/api/tom-jerry/print?${new URLSearchParams({ variant: variant.id, month })}`}>
+          <Printer size={18} aria-hidden="true"/> Print stiker
+        </a>
+        <small className={styles.printHint}>Print membuka lembar PDF. Di iPhone, buka di Safari lalu pilih Bagikan → Cetak.</small>
+      </>}
+      {all && <small className={styles.printHint}>Untuk print, pilih satu varian. Untuk semua varian, unduh ZIP.</small>}
     </section>
     <p className={styles.note}>Label iPhone 18 memakai file dari <a href={PO_DASHBOARD_URL} target="_blank" rel="noreferrer">iPhone 18 PO</a>; varian lain memakai format No.110 yang sama. Untuk cetak, ikuti ukuran kertas pada dokumen dan pilih skala 100% (Actual Size), bukan Fit to Page.</p>
   </div>;

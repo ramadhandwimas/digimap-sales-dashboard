@@ -25,3 +25,6 @@
 .paper{position:relative;width:min(100%,35rem);margin-inline:auto;background:white;color:#111;box-shadow:0 1px 5px #17213629;container-type:inline-size}
 .paperLabel{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;padding-inline:1.14cqw;outline:1px dashed #bcc9da;outline-offset:-1px;font:700 1.0656cqw/1.13 Arial,sans-serif;overflow:hidden;overflow-wrap:break-word}
 .paperLabel span{display:block}
+.printButton{display:flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.8rem;border:1px solid #a9bce7;border-radius:.75rem;background:#eef3fb;color:#163e9b;font:inherit;font-size:.9rem;font-weight:750;padding:.45rem .65rem;cursor:pointer;text-decoration:none;text-align:center}
+.printButton:focus-visible{outline:2px solid #3154b9;outline-offset:3px}
+.printHint{font-size:.82rem;line-height:1.45}
