@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import ts from 'typescript';
+import XLSX from 'xlsx';
 const nativeRequire=createRequire(import.meta.url);
 function load(path,mocks={}){
  mocks={"@/lib/exchange-detail-store":{readExchangeState:async()=>({details:[],legacy:[],history:[]})},"@/lib/exchange-detail":{adjustExchangeSales:rows=>rows,assertExchangePosSafety:()=>{},GROSS_SHEET:"Exchange Gross Sales"},"@/lib/exchange-archive-store":{readExchangeHistory:async()=>({history:[]})},"@/lib/exchange-archive":{archiveExclusions:()=>()=>false},...mocks};
@@ -47,8 +48,15 @@ function uploadHarness(){
  const state={snapshots:{M238:[],M996:[]},legacy:report(100),writes:[],locked:false,fail:false};
  const sheet={getGoogleSheetRequestCount:()=>0,ensureSheets:async()=>{},getSheetRangesFresh:async()=>[state.snapshots.M238,state.snapshots.M996,state.legacy],getSheetRanges:async(_id,ranges)=>ranges[0].includes('CLASSIFICATION')?[[]]:[[],[]]};
  const persistence={SpwWriteError:class extends Error{},acquireSpwLock:async()=>{assert.equal(state.locked,false);state.locked=true;return "qa-owner"},releaseSpwLock:async(_credentials,owner)=>{assert.equal(owner,"qa-owner");state.locked=false},replaceSpwRanges:async(_c,writes)=>{if(state.fail)throw new Error('simulated write failure');state.writes.push(writes);for(const store of ['M238','M996'])state.snapshots[store]=writes.find(w=>w.title===`SPW ${store}`).values;state.legacy=writes.find(w=>w.title==='SPW').values}};
- const route=load('app/api/upload-spw/route.ts',{'next/server':{NextResponse:{json:(body,options={})=>({body,status:options.status??200})}},'@/lib/google-sheets':sheet,'@/lib/spw-stores':stores,'@/lib/spw-store':persistence,'@/lib/spw-upload':{parseSpwWorkbook:buffer=>({rows:JSON.parse(new TextDecoder().decode(buffer)),sheetName:'SPW',detailTotal:0})},'@/lib/m238-fast-sales':fast,'@/lib/m238-daily-summary-cache':{buildSummaryFromFastSales:async()=>[],upsertDailySummaryRows:async()=>{}}});
- return{state,send:async(store,rows)=>{const form=new FormData();form.set('store',store);form.set('file',new File([JSON.stringify(rows)],'sales.xlsx'));return route.POST({formData:async()=>form})}};
+ const route=load('app/api/upload-spw/route.ts',{'next/server':{NextResponse:{json:(body,options={})=>({body,status:options.status??200})}},'@/lib/google-sheets':sheet,'@/lib/spw-stores':stores,'@/lib/spw-store':persistence,'@/lib/spw-upload':load('lib/spw-upload.ts'),'@/lib/m238-fast-sales':fast,'@/lib/m238-daily-summary-cache':{buildSummaryFromFastSales:async()=>[],upsertDailySummaryRows:async()=>{}}});
+ return{state,send:async(store,rows,reviewId,bookType='xlsx')=>{
+  const workbook=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet(rows),'Sales');
+  const file=XLSX.write(workbook,{bookType,type:'buffer'});
+  const form=new FormData();form.set('store',store);form.set('file',new File([file],bookType==='biff8'?'sales.xls':'sales.xlsx'));
+  if(reviewId)form.set('spwReviewId',reviewId);
+  return route.POST({formData:async()=>form});
+ }};
 }
 process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL='test@example.com';process.env.GOOGLE_PRIVATE_KEY='test';
 
@@ -77,4 +85,43 @@ test('atomic replacement clears trailing rows and grows new sheets before writin
  assert.equal(requests[1].updateCells.range.endRowIndex,5);
  assert.equal(requests[1].updateCells.fields,'userEnteredValue');
  assert.equal(requests[1].updateCells.rows[3].values[2].userEnteredValue.numberValue,200);
+});
+
+function cumulative(count,date='12-12-2026'){
+ return [[date],['12345678 / TEST STAFF'],['iPhone 18','APP001'],
+  ...Array.from({length:count},(_,i)=>[1000,`INV-${i}`,1000])];
+}
+test('cumulative XLS snapshots update once; older export warns, writes nothing, and leaves the other POS intact',async()=>{
+ const h=uploadHarness();h.state.legacy=[];
+ assert.equal((await h.send('M996',report(200,'INV-0','12-12-2026'))).status,200);
+ for(const count of [94,131,153,153]){
+  const result=await h.send('M238',cumulative(count),null,'biff8');
+  assert.equal(result.status,200);
+  assert.equal(result.body.combinedAmount,count*1000+200);
+ }
+ const writes=h.state.writes.length;
+ const old=await h.send('M238',cumulative(131),null,'biff8');
+ assert.equal(old.status,409);assert.deepEqual(old.body.review.active,{count:153,qty:153,amount:153000});
+ assert.deepEqual(old.body.review.upload,{count:131,qty:131,amount:131000});
+ assert.equal(h.state.writes.length,writes);assert.equal(h.state.locked,false);
+ assert.equal(h.state.snapshots.M238.length,156);assert.equal(h.state.snapshots.M996.length,4);
+ const correction=await h.send('M238',cumulative(131),old.body.review.id,'biff8');
+ assert.equal(correction.status,200);assert.equal(correction.body.combinedAmount,131200);
+ assert.equal(h.state.writes.length,writes+1);
+});
+test('review must be renewed if active snapshot changes before confirming',async()=>{
+ const h=uploadHarness();
+ await h.send('M238',cumulative(3));
+ const old=await h.send('M238',cumulative(2));
+ await h.send('M238',cumulative(4));
+ const changed=await h.send('M238',cumulative(2),old.body.review.id);
+ assert.equal(changed.status,409);assert.notEqual(changed.body.review.id,old.body.review.id);
+ assert.equal(h.state.writes.length,2);
+ assert.equal(h.state.locked,false);
+});
+test('same invoice and article occurrences count separately; different date and real changed amount are not stale subsets',()=>{
+ const before=cumulative(2);before.push(before[3]);
+ assert.deepEqual(stores.checkSpwSnapshot(before,cumulative(2),'M238')?.active,{count:3,qty:3,amount:3000});
+ assert.equal(stores.checkSpwSnapshot(before,cumulative(2,'13-12-2026'),'M238'),null);
+ assert.equal(stores.checkSpwSnapshot(before,[...cumulative(1),[2000,'INV-1',2000]],'M238'),null);
 });

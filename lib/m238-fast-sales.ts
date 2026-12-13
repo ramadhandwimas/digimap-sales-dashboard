@@ -15,7 +15,7 @@ export function classificationValues(map:Map<string,Classification>){return[...m
 
 function conservativeFallback(article:string,description:string):Classification|undefined{const a=up(article),d=up(description),base={type:"",category:"",brand:"",core:"APPLE",scheme:"",vendor:"",week:"",store:"M238"};if(/VOUCHER|SHOPPING BAG|DEMO/.test(`${a} ${d}`))return undefined;if(/^KLA|QOALA|PROTEKSI/.test(a)||/QOALA|PROTEKSI/.test(d))return{...base,category:"PROTEKSI",brand:"QOALA",scheme:"VAS"};if(/TELKOMSEL|\bTSL\b/.test(`${a} ${d}`))return{...base,category:"PROVIDER",brand:"TELKOMSEL",scheme:"VAS"};if(/INDOSAT|\bIDT\b/.test(`${a} ${d}`))return{...base,category:"PROVIDER",brand:"INDOSAT",scheme:"VAS"};if(/^XXL|(^|\W)XL(\W|$)/.test(`${a} ${d}`))return{...base,category:"PROVIDER",brand:"XL",scheme:"VAS"};if(/IPHONE/.test(d))return{...base,category:"IPHONE",brand:"APPLE",scheme:"DEVICES"};if(/MACBOOK|MAC MINI|IMAC|MAC STUDIO|MAC PRO/.test(d))return{...base,category:"MAC",brand:"APPLE",scheme:"DEVICES"};if(/IPAD/.test(d)&&!/KEYBOARD|PENCIL|CASE|COVER|GLASS|TEMPERED/.test(d))return{...base,category:"IPAD",brand:"APPLE",scheme:"DEVICES"};if(/APPLE WATCH|WATCH SERIES|WATCH SE|WATCH ULTRA/.test(d))return{...base,category:"APPLE WATCH",brand:"APPLE",scheme:"DEVICES"};if(/AIRPODS/.test(d))return{...base,category:"AIRPODS",brand:"APPLE",scheme:"ACCESSORIES"};if(/^APP/.test(a)&&/PENCIL|KEYBOARD|MAGSAFE|ADAPTER|CABLE|CASE|COVER|STRAP/.test(d))return{...base,category:"APPLE ACCESSORIES",brand:"APPLE",scheme:"ACCESSORIES"};return undefined}
 
-export function parseSpwToNormalized(rows:unknown[][],classification:Map<string,Classification>,store="M238"){
+export function parseSpwToNormalized(rows:unknown[][],classification:Map<string,Classification>,store="M238", onLine?:(key:string,date:string,qty:number,amount:number)=>void){
  let date="",id="",name="";const out=new Map<string,FastSalesRow>();let duplicateSkipped=0,unknownClassification=0,sourceItems=0;const unclassified:Array<{article:string;description:string;amount:number;id:string}>=[];
  for(let i=0;i<rows.length;i++){
   const a=text(rows[i]?.[0]),b=text(rows[i]?.[1]);const d=isoDate(a);if(d){date=d;continue}
@@ -28,7 +28,7 @@ export function parseSpwToNormalized(rows:unknown[][],classification:Map<string,
    const tx=rows[j]||[],invoice=text(tx[1]),amount=num(tx[2]),unitPrice=num(tx[0]),ratio=unitPrice>0?amount/unitPrice:1,rounded=Math.round(ratio),qty=rounded>=1&&rounded<=100&&Math.abs(amount-unitPrice*rounded)<=1?rounded:1;sourceItems++;consumed++;j++;
    if(!invoice||amount===0)continue;
    if(!c){unknownClassification++;unclassified.push({article,description,amount,id})}
-   const key=`${store}|${date}|${invoice}|${article}|${id}`;const existing=out.get(key);
+   const key=`${store}|${date}|${invoice}|${article}|${id}`;onLine?.(key,date,qty,amount);const existing=out.get(key);
    if(existing){existing.qty+=qty;existing.amount+=amount;duplicateSkipped++;continue}
    out.set(key,{date,id,name,invoice,article,description,type:c?.type||"",qty,amount,category:c?.category||"",brand:c?.brand||"",core:c?.core||"",scheme:c?.scheme||"",vendor:c?.vendor||"",week:c?.week||"",store,key});
   }

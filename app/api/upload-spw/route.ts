@@ -2,7 +2,7 @@ import {readExchangeState} from "@/lib/exchange-detail-store";
 import {adjustExchangeSales,assertExchangePosSafety} from "@/lib/exchange-detail";
 import {NextRequest,NextResponse} from "next/server";
 import {ensureSheets,getGoogleSheetRequestCount,getSheetRanges,getSheetRangesFresh} from "@/lib/google-sheets";
-import {combineSpw,isSpwStore,spwSheet} from "@/lib/spw-stores";
+import {checkSpwSnapshot,combineSpw,isSpwStore,spwReviewId,spwSheet} from "@/lib/spw-stores";
 import {acquireSpwLock,releaseSpwLock,replaceSpwRanges,SpwWriteError} from "@/lib/spw-store";
 import {parseSpwWorkbook} from "@/lib/spw-upload";
 import {aggregateDaily,buildClassificationMap,mergeMasterClassifications,cacheHeaders,cacheValues,classificationHeaders,classificationMapFromValues,classificationValues,normalizedHeaders,normalizedValues,parseSpwToNormalized,rowClass,type FastSalesRow} from "@/lib/m238-fast-sales";
@@ -32,6 +32,16 @@ export async function POST(req:NextRequest){
   await ensureSheets(MASTER_ID,[{title:spwSheet("M238"),headers:["Report","Article / Invoice","Amount"]},{title:spwSheet("M996"),headers:["Report","Article / Invoice","Amount"]}],email,key);
   const [saved238,saved996,legacy]=await getSheetRangesFresh(MASTER_ID,["'SPW M238'!A2:C65537","'SPW M996'!A2:C65537","'SPW'!A1:C65536"],email,key);
   const snapshots={M238:saved238.length?saved238:!saved996.length?legacy:[],M996:saved996};
+  const approvedReview=text(form.get("spwReviewId")),review=checkSpwSnapshot(snapshots[store],report.rows,store);
+  if(review){
+   const id=await spwReviewId(store,snapshots[store],report.rows);
+   if(approvedReview!==id)return NextResponse.json({
+    error:"File ini berisi lebih sedikit transaksi daripada SPW aktif untuk tanggal yang sama. Data aktif belum diganti.",
+    review:{...review,id,store},
+   },{status:409,headers:{"cache-control":"no-store"}});
+  }else if(approvedReview){
+   return NextResponse.json({error:"Data aktif sudah berubah. Mulai ulang upload untuk mengecek file ini terhadap data terbaru."},{status:409,headers:{"cache-control":"no-store"}});
+  }
   snapshots[store]=report.rows;
   if(snapshots.M238.length+snapshots.M996.length>65536)return NextResponse.json({error:"Gabungan SPW melebihi kapasitas 65.536 baris."},{status:422});
   try{
