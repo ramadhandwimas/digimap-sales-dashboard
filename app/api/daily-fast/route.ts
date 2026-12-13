@@ -35,8 +35,12 @@ async function baseGET(req:NextRequest,date:string,fresh:boolean,email:string,ke
  // Both resources are independent. Do not make the usual cache path wait to
  // start reading the roster while Sheets confirms exchange state.
  const liveRequest=()=>{const url=req.nextUrl.clone();url.searchParams.set("refresh","1");return new NextRequest(url,{headers:req.headers})};
- const forShare=req.nextUrl.searchParams.get("share")==="1",fallbackRequest=forShare?liveRequest():req;
- const readSnapshot=forShare?getSheetRangesFresh:getSheetRanges;
+ // A normal refresh reads the snapshot that Upload SPW just committed.
+ // Rebuilding from the source is reserved for a forced rebuild, exchange,
+ // or an absent/invalid snapshot.
+ const readCommitted=req.nextUrl.searchParams.get("share")==="1"||req.nextUrl.searchParams.get("refresh")==="1";
+ const fallbackRequest=readCommitted?liveRequest():req;
+ const readSnapshot=readCommitted?getSheetRangesFresh:getSheetRanges;
  const snapshot=fresh?null:readSnapshot(MASTER_ID,[`'${CACHE}'!A2:Z20000`,"'Schedule weekly'!A1:J600"],email,key).then(rows=>({rows,error:null}),error=>({rows:null,error}));
  const exchange=await exchangePromise,exchangeDate=exchange.details.some(r=>r[3]==="CONFIRMED"&&r[5]===date)||exchange.legacy.length>0;
  if(fresh||exchangeDate){const live=await fixedDailyGET(liveRequest()),json=await live.json();const staff=await filterFallbackToSchedule(json.staff,date,email,key);return NextResponse.json({...json,staff,fastSource:"fixed-refresh-schedule",validationStatus:"LIVE_REFRESH",dataSource:"daily-fixed",warning:null,scheduleSource:"MASTER DATA M238 → Schedule weekly",fastUpdatedAt:new Date().toISOString()},{status:live.status,headers:{"cache-control":"no-store"}})}
@@ -62,7 +66,7 @@ async function baseGET(req:NextRequest,date:string,fresh:boolean,email:string,ke
  }catch(e){console.error("daily-fast",e);const fallback=await fixedDailyGET(fallbackRequest),json=await fallback.json();try{const staff=await filterFallbackToSchedule(json.staff,date,email,key);return NextResponse.json({...json,staff,fastSource:"fixed-error-schedule",validationStatus:"CACHE_ERROR",dataSource:"daily-fixed",scheduleSource:"MASTER DATA M238 → Schedule weekly",warning:"Daily Sales cache gagal dibaca; live fallback tetap memakai roster Schedule weekly."},{status:fallback.status,headers:{"cache-control":"no-store"}})}catch(scheduleError){console.error("daily-fast schedule fallback",scheduleError);return NextResponse.json({...json,staff:[],fastSource:"fixed-error-no-roster",validationStatus:"CACHE_ERROR",dataSource:"daily-fixed",warning:"Roster Schedule weekly gagal dibaca; daftar staff disembunyikan agar tidak menampilkan staff yang salah."},{status:fallback.status,headers:{"cache-control":"no-store"}})}}
 }
 export async function GET(req:NextRequest){
- const current=today(),date=req.nextUrl.searchParams.get("date")||current,fresh=req.nextUrl.searchParams.get("fresh")==="1"||req.nextUrl.searchParams.get("refresh")==="1";
+ const current=today(),date=req.nextUrl.searchParams.get("date")||current,fresh=req.nextUrl.searchParams.get("fresh")==="1";
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
  if(!email||!key)return NextResponse.json({error:"Koneksi Google Sheets belum tersedia"},{status:503});
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return NextResponse.json({error:"Tanggal Sales tidak valid."},{status:400});
