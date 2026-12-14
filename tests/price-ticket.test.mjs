@@ -152,3 +152,15 @@ test("iPhone 17 Word updates shorter and longer installments without modifying t
  const longer=await run([25_200_000,25_680_000]);
  assert.equal((longer.match(/1\.050\.000/g)||[]).length,4);
 });
+
+test("active sale prices are used by configuration; upcoming, expired, and mixed-color prices are not guessed",()=>{
+ const t=PRICE_TICKETS.find(ticket=>ticket.id==="iphone-17"),[a,b]=t.slots;
+ const row=(slot,sapArticle,promoStatus,promotionPrice)=>({sapArticle,meta:slot.match,normalPrice:slot.oldFullPrice,promotionPrice,promoStatus});
+ const sample=(status,otherPrice=18_900_000)=>resolvePriceTickets([
+   row(a,"BLACK",status,18_900_000),row(a,"WHITE",status,otherPrice),row(b,"BLUE","EXPIRED",19_900_000),
+ ],[t])[0];
+ for(const status of ["ACTIVE","ENDING_SOON","FURTHER_NOTICE"])assert.equal(sample(status).slots[0].currentFullPrice,18_900_000);
+ for(const status of ["UPCOMING","EXPIRED","UNKNOWN"])assert.equal(sample(status).slots[0].currentFullPrice,a.oldFullPrice);
+ assert.equal(sample("ACTIVE").slots[1].currentFullPrice,b.oldFullPrice);
+ assert.equal(sample("ACTIVE",19_000_000).slots[0].status,"CONFLICT");
+});

@@ -24,7 +24,7 @@ export async function GET(request:NextRequest){
     const standard=tickets.flatMap(item=>item?.kind==="built-in"?[item.ticket]:[]);
     const overrides=new Map(standard.map(template=>[template.id,parsePriceOverrides(Object.hasOwn(manualByTicket,template.id)&&typeof manualByTicket[template.id]==="string"?manualByTicket[template.id]:null)]));
     const automatic=standard.filter(template=>!template.slots.every(slot=>Object.hasOwn(overrides.get(template.id)!,slot.id)));
-    const priceById=new Map((automatic.length?(await loadTicketPrices(automatic,true)).tickets:[]).map(result=>[result.id,result]));
+    const priceById=new Map((automatic.length?(await loadTicketPrices(automatic)).tickets:[]).map(result=>[result.id,result]));
     const merged=await PDFDocument.create();
     for(const ticket of tickets){
       if(!ticket)continue;

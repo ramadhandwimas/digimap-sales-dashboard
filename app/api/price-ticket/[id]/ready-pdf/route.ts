@@ -30,7 +30,7 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{id:stri
     return page.getRotation().angle===expected.getRotation().angle&&[a.width-b.width,a.height-b.height,crop.x-expectedCrop.x,crop.y-expectedCrop.y,crop.width-expectedCrop.width,crop.height-expectedCrop.height].every(d=>Math.abs(d)<0.75);
    }))return json({error:"Ukuran, orientasi, atau jumlah halaman tidak sama dengan PDF master."},422);
   }catch{return json({error:"PDF tidak valid atau terkunci."},422)}
-  const resolved=await resolveTicketForOutput(entry.ticket,null,true);
+  const resolved=await resolveTicketForOutput(entry.ticket,null);
   if(resolved.status!=="CHANGED")return json({error:"Belum ada perubahan harga yang siap diterbitkan. Muat ulang Pricelist."},409);
   const version=await readyPdfName(entry.ticket,resolved);
   if(pdf.name!==`${version}.pdf`)return json({error:"Nama file tidak cocok dengan versi harga aktif. Unduh ulang Word terbaru dan ekspor ke PDF tanpa mengganti nama dasarnya."},409);

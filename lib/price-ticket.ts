@@ -119,18 +119,25 @@ function matches(meta:ReturnType<typeof parsePromoSku>,match:TicketMatch){
   return true;
 }
 
+// The ticket shows a standalone sell price, not the case/insurance bundle price.
+export function ticketSellPrice(product:PromoProduct){
+  const {normalPrice,promotionPrice,promoStatus}=product;
+  return promotionPrice>0&&(!normalPrice||promotionPrice<normalPrice)&&
+    (promoStatus==="ACTIVE"||promoStatus==="ENDING_SOON"||promoStatus==="FURTHER_NOTICE")
+    ?promotionPrice:normalPrice;
+}
+
 export function resolvePriceTickets(products:PromoProduct[],templates=PRICE_TICKETS):TicketSyncResult[]{
   const byModel=new Map<string,{meta:ReturnType<typeof parsePromoSku>;product:PromoProduct}[]>();
   for(const product of products){
-    if(!(product.normalPrice>0))continue;
     const meta=parsePromoSku(product),key=meta.model.toLowerCase(),list=byModel.get(key);
     if(list)list.push({meta,product});else byModel.set(key,[{meta,product}]);
   }
   return templates.map(ticket=>{
     const slots=ticket.slots.map<TicketSlotResult>(source=>{
       const found=(byModel.get(source.match.model.toLowerCase())||[]).filter(entry=>matches(entry.meta,source.match)).map(entry=>entry.product);
-      const prices=[...new Set(found.map(product=>product.normalPrice))];
-      if(!found.length)return{...source,status:"MISSING",currentFullPrice:null,articles:[]};
+      const prices=[...new Set(found.map(ticketSellPrice))];
+      if(!found.length||prices.some(price=>!(price>0)))return{...source,status:"MISSING",currentFullPrice:null,articles:[]};
       if(prices.length!==1)return{...source,status:"CONFLICT",currentFullPrice:null,articles:found.map(product=>product.sapArticle)};
       return{...source,status:prices[0]===source.oldFullPrice?"CURRENT":"CHANGED",currentFullPrice:prices[0],articles:found.map(product=>product.sapArticle)};
     });

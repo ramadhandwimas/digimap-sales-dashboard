@@ -15,7 +15,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{id:strin
   let bytes:Uint8Array,filename=`${id}.docx`;
   if(entry.kind==="uploaded"){bytes=await uploadedBytes(id,"docx");filename=entry.filename}
   else{
-   const resolved=await resolveTicketForOutput(entry.ticket,request.nextUrl.searchParams.get("prices"),true);
+   const resolved=await resolveTicketForOutput(entry.ticket,request.nextUrl.searchParams.get("prices"));
    bytes=await renderPriceTicketDocx(entry.ticket,resolved);
    filename=resolved.changedCount&&!request.nextUrl.searchParams.get("prices")?`${await readyPdfName(entry.ticket,resolved)}.docx`:`${id}${resolved.changedCount?"-update":""}.docx`;
   }
