@@ -164,3 +164,15 @@ test("active sale prices are used by configuration; upcoming, expired, and mixed
  assert.equal(sample("ACTIVE").slots[1].currentFullPrice,b.oldFullPrice);
  assert.equal(sample("ACTIVE",19_000_000).slots[0].status,"CONFLICT");
 });
+
+
+test("changed Price Ticket cards render the same live PDF as Preview, never the stale master picture",()=>{
+ const ui=fs.readFileSync(new URL("../components/price-ticket-workspace.tsx",import.meta.url),"utf8");
+ const canvas=fs.readFileSync(new URL("../components/price-ticket-pdf-preview.tsx",import.meta.url),"utf8");
+ assert.match(ui,/showOriginal=priceReady&&!ticket.uploaded&&ticket.status==="CURRENT"&&!manual/);
+ assert.match(ui,/<PriceTicketCardArt ticket=\{ticket\} src=\{pdf\(ticket\)\}/);
+ assert.match(ui,/showLive&&visible\?<PriceTicketPdfPreview[^>]*thumbnailFallback=\{summary\}/);
+ assert.match(ui,/new IntersectionObserver/);
+ assert.match(canvas,/painted===src/);
+ assert.match(canvas,/hidden=\{!ready\}/);
+});

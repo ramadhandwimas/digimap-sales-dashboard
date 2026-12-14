@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState,useRef,type FormEvent} from "react";
-import {ArrowLeft,CheckSquare2,Download,Eye,FileCheck2,PencilLine,Printer,RefreshCw,Search,ShieldAlert,Square,Trash2,Upload,FileText,X} from "lucide-react";
+import {ArrowLeft,CheckSquare2,Download,Eye,FileCheck2,PencilLine,Printer,RefreshCw,Search,ShieldAlert,Square,Trash2,Upload,X} from "lucide-react";
 import styles from "@/app/price-ticket/price-ticket.module.css";
 import PriceTicketPdfPreview from "@/components/price-ticket-pdf-preview";
 import PriceTicketNativePrint,{type TicketPrintJob} from "@/components/price-ticket-native-print";
@@ -16,6 +16,32 @@ async function readPayload(response:Response):Promise<Payload>{
  return body;
 }
 const money=(value:number|null)=>value==null?"—":new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(value);
+
+function PriceTicketCardArt({ticket,src,manual,priceReady}:{ticket:Ticket;src:string;manual:string;priceReady:boolean}){
+ const frame=useRef<HTMLDivElement>(null),[visible,setVisible]=useState(false);
+ const showLive=priceReady&&(ticket.uploaded?Boolean(ticket.hasPdf):ticket.status==="CHANGED"||Boolean(manual));
+ useEffect(()=>{
+  if(!showLive||visible||!frame.current)return;
+  if(typeof IntersectionObserver==="undefined"){setVisible(true);return}
+  const observer=new IntersectionObserver(([entry])=>{if(entry?.isIntersecting){setVisible(true);observer.disconnect()}},{threshold:0.12});
+  observer.observe(frame.current);
+  return()=>observer.disconnect();
+ },[showLive,visible]);
+ // An image of the old master is only safe when every price is unchanged.
+ const showOriginal=priceReady&&!ticket.uploaded&&ticket.status==="CURRENT"&&!manual;
+ const entered=new Map(manual.split(",").map(item=>{const [key,value]=item.split(":");return [key,Number(value)] as const}));
+ const latest=(ticket.status==="CHANGED"||manual)?ticket.slots.flatMap(slot=>{
+  const value=entered.get(slot.id)??slot.currentFullPrice;
+  return value!=null&&value>0?[{id:slot.id,label:slot.label,value}]:[];
+ }):[];
+ const summary=<div className={styles.cardPriceSummary}>
+  <strong>{ticket.title}</strong>
+  {latest.length&&priceReady?<dl>{latest.map(row=><div key={row.id}><dt>{row.label}</dt><dd>{money(row.value)}</dd></div>)}</dl>:<p>{ticket.uploaded?"Dokumen asli":ticket.status==="BLOCKED"?"Perlu cek harga per varian":priceReady?"Lihat harga di Preview":"Harga belum terverifikasi"}</p>}
+ </div>;
+ return <div ref={frame} className={`${styles.ticketFrame} ${styles.cardTicketFrame}`}>
+  {showOriginal?<img loading="lazy" src={`/price-tickets/preview/${ticket.previewFile}`} alt={`Price Ticket A6 ${ticket.title}`}/>:showLive&&visible?<PriceTicketPdfPreview key={src} src={src} title={ticket.title} fullPage={ticket.uploaded} thumbnailFallback={summary}/>:summary}
+ </div>;
+}
 
 export default function PriceTicketWorkspace(){
  const[data,setData]=useState<Payload>({}),[loading,setLoading]=useState(true),[query,setQuery]=useState(""),[selected,setSelected]=useState<Ticket|null>(null),[selectedIds,setSelectedIds]=useState<Set<string>>(new Set()),[error,setError]=useState("");
@@ -134,7 +160,7 @@ export default function PriceTicketWorkspace(){
   {!loading&&!error?<section className={styles.batch}><div><strong>Print multiple</strong><span>{selectedIds.size?`${selectedIds.size} Price Ticket dipilih`:"Pilih beberapa Price Ticket untuk dijadikan satu file cetak"}</span></div><button type="button" onClick={selectAll} disabled={!printable.length}><CheckSquare2 size={17}/>Pilih semua</button>{selectedIds.size?<button type="button" onClick={()=>setSelectedIds(new Set())}><X size={17}/>Batal</button>:null}<button type="button" className={styles.batchPrint} onClick={printMultiple} disabled={!chosen.length}><Printer size={18}/>Print pilihan ({chosen.length})</button></section>:null}
   {error?<div className={styles.error}><ShieldAlert size={21}/><span>{error}</span></div>:null}
   {loading&&!allTickets.length?<div className={styles.loading}>Memuat daftar template…</div>:<section className={styles.grid}>{tickets.map(ticket=><article className={styles.card} key={ticket.id} data-selected={selectedIds.has(ticket.id)}>
-    <div className={styles.preview}><div className={styles.ticketFrame}>{ticket.uploaded?<div className={styles.uploadPreview}><FileText size={42}/>Dokumen asli</div>:<img loading="lazy" src={`/price-tickets/preview/${ticket.previewFile}`} alt={`Price Ticket A6 ${ticket.title}`}/>}</div><button type="button" className={styles.pick} disabled={!isPrintable(ticket)} onClick={()=>toggle(ticket)} aria-label={`${selectedIds.has(ticket.id)?"Batalkan":"Pilih"} ${ticket.title}`}>{selectedIds.has(ticket.id)?<CheckSquare2/>:<Square/>}</button><span data-status={ticket.status}>{ticket.uploaded?"File asli":ticket.status==="PENDING"?(syncState==="error"?"Belum sinkron":"Cek harga…"):ticket.status==="BLOCKED"?"Perlu harga manual":ticket.status==="CHANGED"?`${ticket.changedCount} harga berubah`:"Harga sesuai"}</span>{!ticket.uploaded?<b className={styles.cardA6}>{ticket.status==="CURRENT"?"A6 Landscape":"Gambar template asli"}</b>:null}</div>
+    <div className={styles.preview}><PriceTicketCardArt ticket={ticket} src={pdf(ticket)} manual={queryFor(ticket)} priceReady={Boolean(ticket.uploaded)||syncState==="ready"}/><button type="button" className={styles.pick} disabled={!isPrintable(ticket)} onClick={()=>toggle(ticket)} aria-label={`${selectedIds.has(ticket.id)?"Batalkan":"Pilih"} ${ticket.title}`}>{selectedIds.has(ticket.id)?<CheckSquare2/>:<Square/>}</button><span data-status={ticket.status}>{ticket.uploaded?"File asli":ticket.status==="PENDING"?(syncState==="error"?"Belum sinkron":"Cek harga…"):ticket.status==="BLOCKED"?"Perlu harga manual":ticket.status==="CHANGED"?`${ticket.changedCount} harga berubah`:"Harga sesuai"}</span>{!ticket.uploaded?<b className={styles.cardA6}>{ticket.status==="BLOCKED"?"Cek harga":"A6 Landscape"}</b>:null}</div>
     <div className={styles.cardBody}><h2>{ticket.title}</h2><p>{ticket.subtitle}</p>{ticket.uploaded?<small>{ticket.hasPdf?"PDF asli siap dipratinjau. Harga mengikuti isi file.":"File Word asli. Belum ada PDF untuk preview atau print dari dashboard."}</small>:ticket.status==="PENDING"?<small>Harga belum terverifikasi. Masukkan nominal manual bila perlu.</small>:ticket.warningCount?<small>{ticket.warningCount} konfigurasi belum aman untuk diterbitkan.</small>:<small>{ticket.changedCount?"Nominal baru siap diterapkan pada posisi asli.":"Tidak ada nominal yang perlu diubah."}</small>}
       <div className={styles.actions}><button type="button" onClick={()=>openTicket(ticket)}><Eye size={17}/>Preview</button><button type="button" disabled={!canDownload(ticket)||Boolean(wordBusy)} onClick={()=>void download(ticket)}><Download size={17}/>{wordBusy===ticket.id?"Mengunduh…":"Word"}</button><button type="button" disabled={!isPrintable(ticket)} onClick={()=>print(ticket)}><Printer size={17}/>Print</button></div>
       {!ticket.uploaded&&ticket.status==="CHANGED"?<p><strong>Harga aktif</strong><br/>{ticket.slots.filter(slot=>slot.status==="CHANGED").map(slot=>`${slot.label}: ${money(slot.currentFullPrice)}`).join(" · ")}</p>:null}
