@@ -2,7 +2,7 @@ import {readOriginalTicket} from "@/lib/price-ticket-platform";
 import type {PriceTicketTemplate,TicketSyncResult} from "@/lib/price-ticket";
 import {findReadyPdf,readyPdfName} from "@/lib/price-ticket-ready-pdf";
 
-import {renderIphone17Pdf} from "@/lib/price-ticket-iphone17-pdf";
+import {renderIphone17Pdf,renderMappedTicketPdf} from "@/lib/price-ticket-iphone17-pdf";
 
 export class PriceTicketPdfError extends Error{
   constructor(message:string,public status=409){super(message)}
@@ -13,7 +13,7 @@ export async function renderPriceTicketPdf(ticket:PriceTicketTemplate,resolved:T
   if(!resolved.changedCount)return readOriginalTicket("pdf",ticket.pdfFile);
   const ready=await findReadyPdf(ticket.id,await readyPdfName(ticket,resolved));
   if(ready)return ready;
-  const live=await renderIphone17Pdf(ticket,resolved);
+  const live=ticket.id==="iphone-17"?await renderIphone17Pdf(ticket,resolved):await renderMappedTicketPdf(ticket,resolved);
   if(live)return live;
   throw new PriceTicketPdfError(`PDF harga terbaru untuk ${ticket.title} belum tersedia. Unduh Word terbaru atau minta SPV lampirkan PDF siap cetak.`);
 }

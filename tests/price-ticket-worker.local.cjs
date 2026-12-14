@@ -75,7 +75,8 @@ const patch=(id,archived,isSpv)=>req('/templates',{method:'PATCH',headers:{'cont
  pdf.setTitle("QA PDF fixture only");const ready=Buffer.from(await pdf.save());
  const badPdf=await PDFDocument.create();badPdf.addPage([500,500]);const badSize=await badPdf.save();
  shift=1_000_000;
- r=await req('/iphone-duo/pdf');assert.equal(r.status,409,r.status!==409?(await r.text()).slice(0,200):undefined);
+ r=await req('/iphone-duo/pdf');assert.equal(r.status,200,r.status!==200?(await r.text()).slice(0,200):undefined);
+ assert.notDeepEqual(Buffer.from(await r.arrayBuffer()),fixture.pdf);
  r=await req('/iphone-duo/docx');assert.equal(r.status,200);
  const fileName=/filename\*=UTF-8''(iphone-duo-[0-9a-f]{24})\.docx/.exec(r.headers.get('content-disposition'))[1]+'.pdf';
  const submit=(name=fileName,bytes=ready,opts={})=>{
@@ -91,8 +92,9 @@ const patch=(id,archived,isSpv)=>req('/templates',{method:'PATCH',headers:{'cont
  r=await req('/iphone-duo/pdf',{isSpv:false});assert.equal(r.status,200);assert.deepEqual(Buffer.from(await r.arrayBuffer()),ready);
  r=await req('/batch?ids=iphone-duo,'+replacement);assert.equal(r.status,200,await r.clone().text().then(t=>r.ok?'':t));assert.equal((await PDFDocument.load(await r.arrayBuffer())).getPageCount(),2);
  shift=2_000_000;
- r=await req('/iphone-duo/pdf');assert.equal(r.status,409,r.status!==409?(await r.text()).slice(0,200):undefined);
- r=await req('/batch?ids=iphone-duo,'+replacement);assert.equal(r.status,409,r.status!==409?(await r.text()).slice(0,200):undefined);
+ r=await req('/iphone-duo/pdf');assert.equal(r.status,200,r.status!==200?(await r.text()).slice(0,200):undefined);
+ assert.notDeepEqual(Buffer.from(await r.arrayBuffer()),ready);
+ r=await req('/batch?ids=iphone-duo,'+replacement);assert.equal(r.status,200,r.status!==200?(await r.text()).slice(0,200):undefined);
  shift=0;
  r=await req('/iphone-duo/pdf');assert.deepEqual(Buffer.from(await r.arrayBuffer()),fixture.pdf);
  shift=3_000_000;
@@ -101,7 +103,8 @@ const patch=(id,archived,isSpv)=>req('/templates',{method:'PATCH',headers:{'cont
  const xml=await doc.file('word/document.xml').async('string');
  const text=[...xml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m=>m[1]).join('');
  assert.ok(text.includes('45.499.000'),'standalone promo is present in the Word text runs');
- r=await req('/iphone-duo/pdf');assert.equal(r.status,409);
+ r=await req('/iphone-duo/pdf');assert.equal(r.status,200);
+ assert.notDeepEqual(Buffer.from(await r.arrayBuffer()),fixture.pdf);
  console.log('PASS new pricelist applied immediately to sync and Word; previous PDF not served at wrong price');
  console.log('PASS ready PDF: write guarded, wrong paper or version rejected, exact bytes served, batch stable, changed prices invalidate PDF');
  console.log('PASS Worker+D1: 19 built-ins; isolated sync; unchanged originals; upload, DOCX/PDF integrity; reject invalid replacement; SPV-only mutations; replace, archive, restore and merged print');

@@ -176,3 +176,18 @@ test("changed Price Ticket cards render the same live PDF as Preview, never the 
  assert.match(canvas,/painted===src/);
  assert.match(canvas,/hidden=\{!ready\}/);
 });
+
+test("mapped template fields have the approved PDF digest and cover every configured price",()=>{
+ const maps=JSON.parse(fs.readFileSync(new URL("../lib/price-ticket-pdf-fields.json",import.meta.url),"utf8"));
+ assert.equal(Object.keys(maps).length,15);
+ for(const [id,{digest,fields}] of Object.entries(maps)){
+  const t=PRICE_TICKETS.find(x=>x.id===id);
+  const bytes=fs.readFileSync(new URL(`../public/price-tickets/pdf/${t.pdfFile}`,import.meta.url));
+  assert.equal(crypto.createHash("sha256").update(bytes).digest("hex"),digest,id);
+  assert.equal(new Set(fields.map(f=>f[0])).size,fields.length,id);
+  for(const slot of t.slots){
+   assert.ok(fields.some(f=>f[1]===slot.id&&f[2]),`${id} ${slot.id} monthly`);
+   if(!id.startsWith("apple-watch"))assert.ok(fields.some(f=>f[1]===slot.id&&!f[2]),`${id} ${slot.id} full`);
+  }
+ }
+});
