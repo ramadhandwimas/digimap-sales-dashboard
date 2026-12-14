@@ -47,3 +47,6 @@ next-env.d.ts
 
 # Generated on-device receipt OCR assets
 /public/ocr-assets/
+
+# Generated copy of the sanitized presentation master
+/public/presentation-assets/

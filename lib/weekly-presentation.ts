@@ -2,36 +2,11 @@ import PptxGenJS from "pptxgenjs";
 import {readFileSync} from "node:fs";
 import path from "node:path";
 
-type Agg = { qty: number; amount: number };
-type Side = { scheme: Record<string, Agg>; vas: Record<string, Agg>; lob: Record<string, Record<string, Agg>> };
-export type PresentationMetrics={sales:number;qty:number;transactions:number;traffic:number|null;cvr:number|null;upt:number|null;atv:number|null};
-export type WeeklyPresentationData = { yearA?:string;yearB?:string; reference?:import("./presentation-reference-source").ReferenceContext; notes?:{issues:string;actionPlan:string;support:string}; presentationMonth?:string; labelA: string; labelB: string; periodA: { start: string; end: string }; periodB: { start: string; end: string }; a: Side; b: Side; feedbackSummary?:string; targets?:{configured?:boolean;lob:Record<string,number>}; analysis?:Record<string,{review:string;actionPlan:string;target:number;achievement:number;gap:number}>;report?:{cutoff:string;generatedAt:string;metricsA:PresentationMetrics;metricsB:PresentationMetrics;staff:Array<{id:string;name:string;previous:PresentationMetrics;current:PresentationMetrics;device:number;accessories:number;vas:number}>;daily:Array<PresentationMetrics&{date:string}>;dailyA?:Array<PresentationMetrics&{date:string}>;feedback:string[];monthly?:{cutoff:string;current:{period:string;device:number;accessories:number;vas:number};mtm:{period:string;device:number;accessories:number;vas:number};lfl:{period:string;device:number;accessories:number;vas:number}|null}} };
+import {lobKeys,lobNames,percent,presentationTypeRows,weeklyPresentationModel,type WeeklyPresentationData} from "./weekly-presentation-model";
+export {presentationTypeRows,weeklyPresentationModel} from "./weekly-presentation-model";
+export type {WeeklyPresentationData,PresentationMetrics} from "./weekly-presentation-model";
 
 const C = { black: "111111", gray: "666666", soft: "E7E7E7", mid: "D2D2D2", blue: "9DC3E6", yellow: "FFD966", amber: "FFC000", green: "3DAE1C", red: "C62828", white: "FFFFFF" };
-const lobKeys = ["IPHONE", "MAC", "IPAD", "APPLE WATCH", "AIRPODS"];
-const lobNames: Record<string, string> = { IPHONE: "iPhone", MAC: "MacBook", IPAD: "iPad", "APPLE WATCH": "Apple Watch", AIRPODS: "AirPods" };
-
-function total(values: Record<string, Agg> = {}) { return Object.values(values).reduce((s, v) => ({ qty: s.qty + v.qty, amount: s.amount + v.amount }), { qty: 0, amount: 0 }); }
-function percent(previous: number, current: number) { return previous ? ((current - previous) / previous) * 100 : current ? null : 0; }
-function movement(previous: number, current: number) {
-  const value = percent(previous, current);
-  if (value === null) return { value, text: "Baru", direction: "up" as const };
-  if (Math.abs(value) < 0.05) return { value, text: "Tetap", direction: "flat" as const };
-  const direction = value > 0 ? "up" as const : "down" as const;
-  return { value, text: `${direction === "up" ? "Naik" : "Turun"} ${Math.abs(value).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`, direction };
-}
-function scheme(side: Side, key: string) {
-  const aliases: Record<string, string[]> = { DEVICE: ["DEVICE", "DEVICES"], ACC: ["ACC", "ACCESSORIES"], VAS: ["VAS"] };
-  return (aliases[key] || [key]).reduce((s, name) => ({ qty: s.qty + (side.scheme[name]?.qty || 0), amount: s.amount + (side.scheme[name]?.amount || 0) }), { qty: 0, amount: 0 });
-}
-
-export function weeklyPresentationModel(data: WeeklyPresentationData) {
-  const categories = ["DEVICE", "ACC", "VAS"].map((name) => { const previous = scheme(data.a, name), current = scheme(data.b, name); return { name, previous, current, qtyMovement: movement(previous.qty, current.qty), amountMovement: movement(previous.amount, current.amount) }; });
-  const overall = categories.reduce((s, row) => ({ previous: { qty: s.previous.qty + row.previous.qty, amount: s.previous.amount + row.previous.amount }, current: { qty: s.current.qty + row.current.qty, amount: s.current.amount + row.current.amount } }), { previous: { qty: 0, amount: 0 }, current: { qty: 0, amount: 0 } });
-  const lobs = lobKeys.map((key) => { const previous = total(data.a.lob[key]), current = total(data.b.lob[key]); return { name: lobNames[key], previous, current, qtyMovement: movement(previous.qty, current.qty), amountMovement: movement(previous.amount, current.amount) }; });
-  return { categories, lobs, overall: { ...overall, qtyMovement: movement(overall.previous.qty, overall.current.qty), amountMovement: movement(overall.previous.amount, overall.current.amount) } };
-}
-
 const idr = (v: number) => `Rp${Math.round(v).toLocaleString("id-ID")}`;
 const compact = (v: number) => v >= 1_000_000_000 ? `${(v / 1_000_000_000).toLocaleString("id-ID", { maximumFractionDigits: 2 })} M` : `${(v / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} Jt`;
 const num = (v: number) => Math.round(v).toLocaleString("id-ID");
@@ -45,7 +20,6 @@ function header(slide:Slide,title:string,subtitle:string){slide.background={colo
 function table(slide:Slide,headers:string[],rows:(string|number)[][],widths:number[],y=1.55,fontSize=14){const head=headers.map(text=>({text,options:{fill:{color:"707070"},color:C.white,bold:true,align:"center" as const}}));const body=rows.map((row,i)=>row.map((v,j)=>({text:String(v),options:{fill:{color:i%2?"F2F2F2":"E2E2E2"},color:/^-(?:\d|Rp)/.test(String(v))?C.red:C.black,bold:j===0,align:(j===0?"left":"right") as "left"|"right"}})));slide.addTable([head,...body],{x:.5,y,w:12.3,colW:widths,rowH:.44,fontFace:"Arial",fontSize,margin:.09,border:{color:C.white,pt:1},valign:"middle",autoPage:false});}
 function paragraph(slide:Slide,title:string,text:string,y:number,height:number,fontSize=16){slide.addText(title,{x:.55,y,w:12.2,h:.28,fontFace:"Arial",fontSize:14,bold:true,color:C.black,margin:0});slide.addText(String(text||"").replace(/\s+/g," ").trim(),{x:.55,y:y+.36,w:12.2,h:height,fontFace:"Arial",fontSize,color:C.black,margin:0,fit:"shrink"});}
 function textPages(pptx:PptxGenJS,title:string,subtitle:string,items:string[],empty:string){const lines=items.length?items:[empty];const pieces=lines.flatMap((line,index)=>{const words=line.replace(/\s+/g," ").trim().split(" "),out:string[]=[];let current="";for(const word of words){if(current.length+word.length>360){out.push(current);current=""}current+=(current?" ":"")+word}if(current)out.push(current);return out.map((s,i)=>`${index+1}${i?" (lanjutan)":""}. ${s}`)});chunks(pieces,4).forEach((page,i)=>{const s=pptx.addSlide();header(s,`${title}${i?" (lanjutan)":""}`,subtitle);page.forEach((line,j)=>s.addText(line,{x:.6,y:1.6+j*1.25,w:12.05,h:1.04,fontFace:"Arial",fontSize:17,color:C.black,margin:0,fit:"shrink"}))});}
-export function presentationTypeRows(data:WeeklyPresentationData,key:string){return [...new Set([...Object.keys(data.a.lob[key]||{}),...Object.keys(data.b.lob[key]||{})])].map(name=>{const previous=data.a.lob[key]?.[name]||{qty:0,amount:0},current=data.b.lob[key]?.[name]||{qty:0,amount:0};return{name,previous,current,qtyDelta:current.qty-previous.qty,amountDelta:current.amount-previous.amount,qtyMovement:movement(previous.qty,current.qty),amountMovement:movement(previous.amount,current.amount)}}).sort((a,b)=>a.qtyDelta-b.qtyDelta||a.amountDelta-b.amountDelta||a.name.localeCompare(b.name));}
 export function buildWeeklyPresentation(data:WeeklyPresentationData){
  const pptx=new PptxGenJS();pptx.layout="LAYOUT_WIDE";pptx.author="M238 Digimap PIM 2";pptx.company="Digimap";pptx.title=`M238 ${data.labelA} vs ${data.labelB}`;
  const model=weeklyPresentationModel(data),report=data.report,cutoff=report?.cutoff||data.periodB.end;

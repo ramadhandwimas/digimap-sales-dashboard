@@ -13,7 +13,7 @@ const data={labelA:'Week 1 Q1',labelB:'Week 2 Q1',periodA:{start:'2026-10-25',en
 const A='http://schemas.openxmlformats.org/drawingml/2006/main',P='http://schemas.openxmlformats.org/presentationml/2006/main',C='http://schemas.openxmlformats.org/drawingml/2006/chart';
 const parse=s=>new DOMParser().parseFromString(s,'application/xml'),els=(d,ns,n)=>Array.from(d.getElementsByTagNameNS(ns,n));
 test('native template scales source geometry to standard widescreen and replaces all report data',async()=>{
- const template=await JSZip.loadAsync(fs.readFileSync('assets/m238-review-template.pptx')),bytes=await m238ReviewPresentationBytes(data),zip=await JSZip.loadAsync(bytes),slides=Object.keys(zip.files).filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p));assert.equal(slides.length,11);
+ const template=await JSZip.loadAsync(fs.readFileSync('assets/m238-review-template.pptx')),bytes=await m238ReviewPresentationBytes(data,fs.readFileSync('assets/m238-review-template.pptx')),zip=await JSZip.loadAsync(bytes),slides=Object.keys(zip.files).filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p));assert.equal(slides.length,11);
  for(const name of Object.keys(template.files).filter(n=>n.startsWith('ppt/media/'))){assert.deepEqual(await zip.file(name)?.async('uint8array'),await template.file(name)?.async('uint8array'),name)}
  let all='';
  for(const name of slides){const original=parse(await template.file(name).async('string')),xml=await zip.file(name).async('string'),doc=parse(xml);all+=xml;
@@ -35,7 +35,21 @@ test('shared layout template contains no source employee financial data or workb
 });
 test('dense product tables keep every row inside the slide with explicit fitted font sizes',async()=>{
  const models={AIRPODS:['AirPods 4','AIRPODS MAX 2 BLUE','AIRPODS MAX 2 MIDNIGHT','AIRPODS MAX 2 STARLIGHT','AirPods Pro Gen3'],'APPLE WATCH':['Apple Watch SE 3','Apple Watch Ultra 3'],IPAD:['iPad 11','iPad Air 11 M4','iPad Air 13 M4','iPad Pro 11 M5','iPad Pro 13 M5','iPad mini A17'],IPHONE:['iPhone 15','iPhone 16','iPhone 16 Pro Max','iPhone 17','iPhone 17 Pro','iPhone 17 Pro Max','iPhone 17e','IPHONE 18 PRO','IPHONE 18 PRO MAX','iPhone AIR','IPHONE DUO'],MAC:['iMac M4','MacBook Air 13 M4','MacBook Air 15 M4','MacBook Pro 14 M4','MacBook Pro 16 M4','MacBook Neo','MacBook Air 13 M5','MacBook Pro 14 M5','MacBook Pro 16 M5']},side={scheme:{DEVICE:{qty:33,amount:3300000000}},vas:{},lob:Object.fromEntries(Object.entries(models).map(([lob,names])=>[lob,Object.fromEntries(names.map(name=>[name,{qty:1,amount:100000000}]))]))};
- const zip=await JSZip.loadAsync(await m238ReviewPresentationBytes({...data,a:side,b:side})),doc=parse(await zip.file('ppt/slides/slide2.xml').async('string')),table=els(doc,A,'tbl')[0],rows=els(table,A,'tr');assert.equal(rows.length,40);assert.ok(els(doc,A,'t').some(t=>t.textContent==='MacBook Pro 16 M5'));
+ const zip=await JSZip.loadAsync(await m238ReviewPresentationBytes({...data,a:side,b:side},fs.readFileSync('assets/m238-review-template.pptx'))),doc=parse(await zip.file('ppt/slides/slide2.xml').async('string')),table=els(doc,A,'tbl')[0],rows=els(table,A,'tr');assert.equal(rows.length,40);assert.ok(els(doc,A,'t').some(t=>t.textContent==='MacBook Pro 16 M5'));
  for(const row of rows){assert.ok(Number(row.getAttribute('h'))>0);for(const cell of Array.from(row.childNodes).filter(n=>n.nodeType===1&&n.localName==='tc')){const props=els(cell,A,'bodyPr')[0];assert.equal(props.getAttribute('tIns'),'0');assert.equal(props.getAttribute('bIns'),'0');assert.equal(els(cell,A,'normAutofit').length,0);assert.ok(els(cell,A,'t').every(t=>t.textContent!==''),'empty table runs must preserve fitted paragraph size')}}
  if(process.env.SPV_PPT_STRESS)fs.writeFileSync(process.env.SPV_PPT_STRESS,await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'}));
+});
+
+test('M238 client builds a valid 11-slide Week 11 to Week 12 file from the published template bytes',async()=>{
+ const client=load('lib/weekly-presentation-client.ts'),original=globalThis.fetch,requests=[];
+ const fixture={...data,reference:{...data.reference,cutoff:'2026-12-14'},labelA:'Week 11 Q1',labelB:'Week 12 Q1',periodA:{start:'2026-12-06',end:'2026-12-12'},periodB:{start:'2026-12-13',end:'2026-12-19'},report:{cutoff:'2026-12-14',dailyA:[{date:'2026-12-06',sales:1200000000}],daily:[{date:'2026-12-13',sales:900000000}]},issueSummary:['Stok: 1 catatan feedback pada periode ini.']};
+ globalThis.fetch=async(url,options)=>{requests.push({url,options});if(url==='/api/weekly-presentation')return Response.json(fixture);assert.equal(url,'/presentation-assets/m238-review-template-v1.pptx');return new Response(fs.readFileSync('assets/m238-review-template.pptx'))};
+ try{
+  const file=await client.prepareWeeklyPresentation(fixture,'M238 Week 11 vs 12','m238',new AbortController().signal);
+  assert.equal(requests[0].options.headers.accept,'application/json');assert.equal(file.name,'M238-Week-11-vs-12.pptx');
+  const zip=await JSZip.loadAsync(await file.arrayBuffer(),{checkCRC32:true});
+  assert.equal(Object.keys(zip.files).filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p)).length,11);
+  const chart=await zip.file('ppt/charts/chart1.xml').async('string');
+  for(const expected of [fixture.labelA,fixture.labelB,'1200000000','900000000'])assert.ok(chart.includes(expected));
+ }finally{globalThis.fetch=original}
 });

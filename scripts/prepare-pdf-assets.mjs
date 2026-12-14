@@ -21,3 +21,8 @@ for(const lang of ["eng","ind"]){
  await cp(join(model,"4.0.0_best_int",`${lang}.traineddata.gz`),new URL(`lang/${lang}.traineddata.gz`,ocr));
 }
 console.log("Prepared local receipt OCR assets");
+
+// Publish only the sanitized, already tracked master; generated reports stay private.
+const presentation=new URL("../public/presentation-assets/",import.meta.url);
+await mkdir(presentation,{recursive:true});
+await cp(new URL("../assets/m238-review-template.pptx",import.meta.url),new URL("m238-review-template-v1.pptx",presentation));

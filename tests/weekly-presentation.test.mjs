@@ -5,7 +5,7 @@ import ts from "typescript";
 import {createRequire} from "node:module";
 
 const require=createRequire(import.meta.url);
-function load(path){const module={exports:{}},code=ts.transpileModule(fs.readFileSync(new URL(`../${path}`,import.meta.url),"utf8"),{compilerOptions:{esModuleInterop:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function("require","module","exports",code)(require,module,module.exports);return module.exports}
+function load(path){const module={exports:{}},code=ts.transpileModule(fs.readFileSync(new URL(`../${path}`,import.meta.url),"utf8"),{compilerOptions:{esModuleInterop:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function("require","module","exports",code)(name=>name.startsWith("./")?load("lib/"+name.slice(2)+".ts"):require(name),module,module.exports);return module.exports}
 const {weeklyPresentationModel,presentationTypeRows,buildWeeklyPresentation,weeklyPresentationBytes}=load("lib/weekly-presentation.ts");
 const agg=(qty,amount)=>({qty,amount});
 const data={labelA:"Week 5 Q1",labelB:"Week 6 Q1",periodA:{start:"2026-10-25",end:"2026-10-31"},periodB:{start:"2026-11-01",end:"2026-11-07"},a:{scheme:{DEVICES:agg(10,1000),ACCESSORIES:agg(5,500),VAS:agg(2,200)},vas:{},lob:{IPHONE:{A:agg(5,500)},MAC:{A:agg(2,200)},IPAD:{A:agg(1,100)},"APPLE WATCH":{A:agg(1,100)},AIRPODS:{A:agg(1,100)}}},b:{scheme:{DEVICES:agg(12,1300),ACCESSORIES:agg(4,400),VAS:agg(3,300)},vas:{},lob:{IPHONE:{A:agg(7,700)},MAC:{A:agg(1,100)},IPAD:{A:agg(1,100)},"APPLE WATCH":{A:agg(1,100)},AIRPODS:{A:agg(2,300)}}}};
