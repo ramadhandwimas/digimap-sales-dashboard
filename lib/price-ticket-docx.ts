@@ -8,28 +8,34 @@ export class PriceTicketDocxError extends Error{
 
 const digits=(value:number)=>new Intl.NumberFormat("id-ID",{maximumFractionDigits:0}).format(value);
 
-function replaceAcrossTextRuns(paragraph:string,before:string,after:string){
-  if(before.length!==after.length)throw new PriceTicketDocxError(`Nominal ${after} memiliki panjang berbeda dari master Word. Hasil diblokir agar format tidak bergeser.`);
-  const pattern=/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g;
-  const matches=[...paragraph.matchAll(pattern)];
-  if(!matches.length)return{xml:paragraph,count:0};
-  const values=matches.map(match=>match[1]);
+function replaceAcrossTextRuns(segment:string,pattern:RegExp,replacements:Map<string,string>,seen:Set<string>){
+  const textRun=/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g;
+  const values=[...segment.matchAll(textRun)].map(match=>match[1]);
+  if(!values.length)return segment;
   const joined=values.join("");
-  const offsets:number[]=[];
+  const matches=[...joined.matchAll(pattern)];
+  if(!matches.length)return segment;
   let offset=0;
-  for(const value of values){offsets.push(offset);offset+=value.length}
-  let count=0,from=0,found=joined.indexOf(before,from);
-  while(found>=0){
-    for(let index=0;index<before.length;index++){
-      const absolute=found+index;
-      const node=offsets.findLastIndex(start=>start<=absolute);
-      const local=absolute-offsets[node];
-      values[node]=`${values[node].slice(0,local)}${after[index]}${values[node].slice(local+1)}`;
+  const starts=values.map(value=>{const start=offset;offset+=value.length;return start});
+  // Work backwards so original offsets stay valid. Keep all runs and their formatting,
+  // including when an installment gains or loses a thousands separator.
+  for(const match of matches.reverse()){
+    const before=match[0],after=replacements.get(before)!;
+    const start=match.index!,end=start+before.length;
+    const first=starts.findLastIndex(at=>at<=start);
+    let consumed=0;
+    for(let i=first;i<values.length&&starts[i]<end;i++){
+      const localStart=Math.max(0,start-starts[i]);
+      const originalEnd=starts[i+1]??joined.length;
+      const localEnd=Math.min(end,originalEnd)-starts[i];
+      const next=originalEnd>=end?after.length:Math.min(after.length,consumed+localEnd-localStart);
+      values[i]=values[i].slice(0,localStart)+after.slice(consumed,next)+values[i].slice(localEnd);
+      consumed=next;
     }
-    count++;from=found+before.length;found=joined.indexOf(before,from);
+    seen.add(before);
   }
   let node=0;
-  return{xml:paragraph.replace(pattern,match=>match.replace(/(<w:t(?:\s[^>]*)?>)[\s\S]*?(<\/w:t>)/,`$1${values[node++]}$2`)),count};
+  return segment.replace(textRun,(whole)=>whole.replace(/(<w:t(?:\s[^>]*)?>)[\s\S]*?(<\/w:t>)/,(_match,open,close)=>open+values[node++]+close));
 }
 
 export async function renderPriceTicketDocx(ticket:PriceTicketTemplate,resolved:TicketSyncResult){
@@ -49,17 +55,18 @@ export async function renderPriceTicketDocx(ticket:PriceTicketTemplate,resolved:
   const archive=await JSZip.loadAsync(source);
   const document=archive.file("word/document.xml");
   if(!document)throw new PriceTicketDocxError("Struktur master Word tidak valid.",500);
-  let xml=await document.async("string");
-  for(const [beforeValue,afterValue] of replacements){
-    const before=digits(beforeValue),after=digits(afterValue);
-    let count=0;
-    xml=xml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g,paragraph=>{
-      const result=replaceAcrossTextRuns(paragraph,before,after);
-      count+=result.count;
-      return result.xml;
-    });
-    if(!count)throw new PriceTicketDocxError(`Nominal lama ${before} tidak ditemukan pada master Word. File tidak diterbitkan agar format tetap aman.`);
+  const xml=await document.async("string");
+  const formatted=new Map([...replacements].map(([before,after])=>[digits(before),digits(after)]));
+  if(!formatted.size)return source;
+  const pattern=new RegExp(`(?<![0-9.])(?:${[...formatted.keys()].map(key=>key.replaceAll(".","\\.")).join("|")})(?![0-9.])`,"g");
+  const seen=new Set<string>();
+  // Word text boxes can contain paragraphs nested inside outer paragraphs.
+  // Treat either paragraph boundary as a separator rather than joining their runs.
+  const updated=xml.split(/(<\/?w:p(?=[\s/>])[^>]*>)/g)
+    .map((segment,index)=>index%2?segment:replaceAcrossTextRuns(segment,pattern,formatted,seen)).join("");
+  for(const before of formatted.keys()){
+    if(!seen.has(before))throw new PriceTicketDocxError(`Nominal lama ${before} tidak ditemukan pada master Word. File tidak diterbitkan agar format tetap aman.`);
   }
-  archive.file("word/document.xml",xml);
+  archive.file("word/document.xml",updated);
   return Buffer.from(await archive.generateAsync({type:"uint8array",compression:"DEFLATE",compressionOptions:{level:6}}));
 }

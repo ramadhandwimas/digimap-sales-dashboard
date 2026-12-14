@@ -101,7 +101,8 @@ test("changed prices update the original Word before PDF conversion, never redra
  assert.doesNotMatch(pdf,/convertDocxToPdf/);
  assert.match(docx,/word\/document\.xml/);
  assert.match(docx,/replaceAcrossTextRuns/);
- assert.match(docx,/panjang berbeda dari master Word/);
+ assert.match(docx,/if\(!seen\.has\(before\)\)/);
+ assert.match(ui,/signature\.join/);
  assert.match(ui,/Word Format Asli/);
  assert.match(ui,/Edit harga manual/);
  assert.match(ui,/Terapkan ke preview/);
@@ -117,4 +118,37 @@ test("all print PDFs preserve one A4 page at actual physical size",async()=>{
   assert.ok(Math.abs(width-595.304)<0.02,`${ticket.pdfFile} width ${width}`);
   assert.ok(Math.abs(height-841.89)<0.02,`${ticket.pdfFile} height ${height}`);
  }
+});
+
+test("iPhone 17 Word updates shorter and longer installments without modifying template parts",async()=>{
+ const {default:JSZip}=await import("jszip");
+ const {createRequire}=await import("node:module");
+ const req=createRequire(import.meta.url);
+ const file=new URL("../lib/price-ticket-docx.ts",import.meta.url);
+ const compiled=ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ const ticket=PRICE_TICKETS.find(t=>t.id==="iphone-17");
+ const original=fs.readFileSync(new URL(`../public/price-tickets/master/${ticket.masterFile}`,import.meta.url));
+ const module={exports:{}};
+ new Function("require","module","exports",compiled)(name=>{
+  if(name==="@/lib/price-ticket-platform")return{readOriginalTicket:async()=>original};
+  if(name==="@/lib/price-ticket")return load();
+  return req(name);
+ },module,module.exports);
+ const {renderPriceTicketDocx}=module.exports;
+ const run=async prices=>{
+  const slots=ticket.slots.map((slot,index)=>({...slot,status:"CHANGED",currentFullPrice:prices[index]}));
+  const output=await renderPriceTicketDocx(ticket,{slots,status:"CHANGED",changedCount:slots.length});
+  const first=await JSZip.loadAsync(original,{checkCRC32:true}),second=await JSZip.loadAsync(output,{checkCRC32:true});
+  const parts=zip=>Object.keys(zip.files).filter(n=>!zip.files[n].dir).sort();
+  assert.deepEqual(parts(first),parts(second));
+  for(const name of parts(first))if(name!=="word/document.xml")assert.deepEqual(await first.file(name).async("nodebuffer"),await second.file(name).async("nodebuffer"));
+  const oldXml=await first.file("word/document.xml").async("string"),xml=await second.file("word/document.xml").async("string");
+  const noRunText=x=>x.replace(/(<w:t(?:\s[^>]*)?>)[\s\S]*?(<\/w:t>)/g,"$1$2");
+  assert.equal(noRunText(xml),noRunText(oldXml));
+  return xml;
+ };
+ const shorter=await run([18_000_000,23_400_000]);
+ assert.equal((shorter.match(/975\.000/g)||[]).length,2);
+ const longer=await run([25_200_000,25_680_000]);
+ assert.equal((longer.match(/1\.050\.000/g)||[]).length,4);
 });

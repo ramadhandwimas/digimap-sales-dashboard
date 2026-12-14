@@ -22,6 +22,7 @@ export default function PriceTicketWorkspace(){
  const[draftPrices,setDraftPrices]=useState<Record<string,string>>({}),[appliedByTicket,setAppliedByTicket]=useState<Record<string,string>>({}),[editorError,setEditorError]=useState("");
  const[sync,setSync]=useState<Payload>({}),[syncState,setSyncState]=useState<"loading"|"ready"|"error">("loading");
  const[upload,setUpload]=useState<{id?:string;title?:string}|null>(null),[remove,setRemove]=useState<Ticket|null>(null),[manageBusy,setManageBusy]=useState(false),[message,setMessage]=useState(""),[manageError,setManageError]=useState("");
+ const [wordBusy,setWordBusy]=useState(""),[wordError,setWordError]=useState<{id:string;message:string}|null>(null);
  const controller=useRef<AbortController|null>(null);
  const[readyFile,setReadyFile]=useState<string>(""),[readyError,setReadyError]=useState(""),[readyBusy,setReadyBusy]=useState(false),[pdfRevision,setPdfRevision]=useState(0);
  useEffect(()=>()=>{if(readyFile)URL.revokeObjectURL(readyFile)},[readyFile]);
@@ -69,7 +70,29 @@ export default function PriceTicketWorkspace(){
  const queryFor=(ticket:Ticket)=>appliedByTicket[ticket.id]||"";
  const pdf=(ticket:Ticket,prices=queryFor(ticket),download=false)=>{const params=new URLSearchParams();if(prices)params.set("prices",prices);if(download)params.set("download","1");if(pdfRevision)params.set("r",String(pdfRevision));const suffix=params.toString();return `/api/price-ticket/${ticket.id}/pdf${suffix?`?${suffix}`:""}`};
  const docx=(ticket:Ticket,prices=queryFor(ticket))=>`/api/price-ticket/${ticket.id}/docx${prices?`?prices=${encodeURIComponent(prices)}`:""}`;
- const download=(ticket:Ticket)=>{const anchor=document.createElement("a");anchor.href=docx(ticket);anchor.download=`${ticket.id}.docx`;document.body.append(anchor);anchor.click();anchor.remove()};
+ const download=async(ticket:Ticket)=>{
+  if(wordBusy)return;
+  setWordBusy(ticket.id);setWordError(null);
+  try{
+   const response=await fetch(docx(ticket),{cache:"no-store"});
+   const contentType=response.headers.get("content-type")||"";
+   if(!response.ok||!contentType.startsWith("application/vnd.openxmlformats-officedocument.wordprocessingml.document")){
+    const data=contentType.includes("application/json")?await response.json().catch(()=>null):null;
+    throw new Error(response.status===401||response.redirected?"Sesi login berakhir. Masuk lagi sebelum unduh Word.":data?.error||"Unduhan Word belum berhasil. Coba lagi.");
+   }
+   const blob=await response.blob();
+   const signature=new Uint8Array(await blob.slice(0,4).arrayBuffer());
+   if(signature.join(",")!=="80,75,3,4")throw new Error("File Word yang diterima tidak valid. Tidak ada file yang diunduh.");
+   const disposition=response.headers.get("content-disposition")||"";
+   const encoded=/filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+   let filename=`${ticket.id}.docx`;
+   if(encoded)try{const name=decodeURIComponent(encoded);if(/\.docx$/i.test(name))filename=name}catch{}
+   const url=URL.createObjectURL(blob),anchor=document.createElement("a");
+   anchor.href=url;anchor.download=filename;document.body.append(anchor);anchor.click();anchor.remove();
+   window.setTimeout(()=>URL.revokeObjectURL(url),60_000);
+  }catch(e){setWordError({id:ticket.id,message:e instanceof Error?e.message:"Unduhan Word belum berhasil."})}
+  finally{setWordBusy("")}
+ };
  const startPrint=(src:string,title:string,word?:string)=>setPrintJob({src,title,word,trigger:document.activeElement instanceof HTMLElement?document.activeElement:null});
  const print=(ticket:Ticket)=>startPrint(pdf(ticket),ticket.title,docx(ticket));
  const canDownload=(ticket:Ticket)=>ticket.uploaded||ticket.status==="CURRENT"||ticket.status==="CHANGED"||Boolean(appliedByTicket[ticket.id]);
@@ -107,7 +130,8 @@ export default function PriceTicketWorkspace(){
   {loading&&!allTickets.length?<div className={styles.loading}>Memuat daftar template…</div>:<section className={styles.grid}>{tickets.map(ticket=><article className={styles.card} key={ticket.id} data-selected={selectedIds.has(ticket.id)}>
     <div className={styles.preview}><div className={styles.ticketFrame}>{ticket.uploaded?<div className={styles.uploadPreview}><FileText size={42}/>Dokumen asli</div>:<img loading="lazy" src={`/price-tickets/preview/${ticket.previewFile}`} alt={`Price Ticket A6 ${ticket.title}`}/>}</div><button type="button" className={styles.pick} disabled={!isPrintable(ticket)} onClick={()=>toggle(ticket)} aria-label={`${selectedIds.has(ticket.id)?"Batalkan":"Pilih"} ${ticket.title}`}>{selectedIds.has(ticket.id)?<CheckSquare2/>:<Square/>}</button><span data-status={ticket.status}>{ticket.uploaded?"File asli":ticket.status==="PENDING"?(syncState==="error"?"Belum sinkron":"Cek harga…"):ticket.status==="BLOCKED"?"Perlu harga manual":ticket.status==="CHANGED"?`${ticket.changedCount} harga berubah`:"Harga sesuai"}</span>{!ticket.uploaded?<b className={styles.cardA6}>A6 Landscape</b>:null}</div>
     <div className={styles.cardBody}><h2>{ticket.title}</h2><p>{ticket.subtitle}</p>{ticket.uploaded?<small>{ticket.hasPdf?"PDF asli siap dipratinjau. Harga mengikuti isi file.":"File Word asli. Belum ada PDF untuk preview atau print dari dashboard."}</small>:ticket.status==="PENDING"?<small>Harga belum terverifikasi. Masukkan nominal manual bila perlu.</small>:ticket.warningCount?<small>{ticket.warningCount} konfigurasi belum aman untuk diterbitkan.</small>:<small>{ticket.changedCount?"Nominal baru siap diterapkan pada posisi asli.":"Tidak ada nominal yang perlu diubah."}</small>}
-      <div className={styles.actions}><button type="button" onClick={()=>openTicket(ticket)}><Eye size={17}/>Preview</button><button type="button" disabled={!canDownload(ticket)} onClick={()=>download(ticket)}><Download size={17}/>Word</button><button type="button" disabled={!isPrintable(ticket)} onClick={()=>print(ticket)}><Printer size={17}/>Print</button></div>
+      <div className={styles.actions}><button type="button" onClick={()=>openTicket(ticket)}><Eye size={17}/>Preview</button><button type="button" disabled={!canDownload(ticket)||Boolean(wordBusy)} onClick={()=>void download(ticket)}><Download size={17}/>{wordBusy===ticket.id?"Mengunduh…":"Word"}</button><button type="button" disabled={!isPrintable(ticket)} onClick={()=>print(ticket)}><Printer size={17}/>Print</button></div>
+      {wordError?.id===ticket.id&&!selected?<p className={styles.editorError} role="alert">{wordError.message}</p>:null}
       {data.canManage?<div className={styles.manageActions}><button type="button" onClick={()=>{setManageError("");setUpload({id:ticket.id,title:ticket.title})}}><Upload size={16}/> Ganti</button><button type="button" onClick={()=>{setManageError("");setRemove(ticket)}}><Trash2 size={16}/> Hapus dari daftar</button></div>:null}
     </div>
   </article>)}</section>}
@@ -140,7 +164,8 @@ export default function PriceTicketWorkspace(){
       {readyError?<p role="status">{readyError}</p>:null}
       <button className={styles.applyPrice} type="submit" disabled={readyBusy||!readyFile}>{readyBusy?"Menyimpan…":"Simpan PDF siap cetak"}</button>
     </form>:null}
-    <footer><button type="button" disabled={!canDownload(selected)} onClick={()=>download(selected)}><Download size={18}/>Word Format Asli</button><button type="button" disabled={!isPrintable(selected)} onClick={()=>print(selected)}><Printer size={18}/>Print Langsung</button></footer>
+    {wordError?.id===selected.id?<p className={styles.editorError} role="alert">{wordError.message}</p>:null}
+    <footer><button type="button" disabled={!canDownload(selected)||Boolean(wordBusy)} onClick={()=>void download(selected)}><Download size={18}/>{wordBusy===selected.id?"Mengunduh…":"Word Format Asli"}</button><button type="button" disabled={!isPrintable(selected)} onClick={()=>print(selected)}><Printer size={18}/>Print Langsung</button></footer>
   </div></div>:null}
   {printJob?<PriceTicketNativePrint job={printJob} onClose={()=>setPrintJob(null)}/>:null}
  </main>
