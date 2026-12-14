@@ -3,9 +3,10 @@ export type MadingSchedule={date:string;source:string;available:boolean;shifts:{
 
 const up=(v:string)=>String(v||"").trim().toUpperCase();
 const unavailable=(status:string)=>/CUTI|LEAVE|SAKIT|SICK|TRAINING|MEETING|(^|\b)(OFF|RO)(\b|$)/.test(status);
-const pagi=(status:string)=>/D047|PAGI|OPENING/.test(status);
-const middle=(status:string)=>/D072|D083|MIDDLE|\bMID\b/.test(status);
-const siang=(status:string)=>/D093|D103|SIANG|CLOSING/.test(status);
+// Schedule weekly uses shorter weekday shifts alongside the existing weekend codes.
+const pagi=(status:string)=>/\b(?:D047|D2274|PAGI|OPENING)\b/.test(status);
+const middle=(status:string)=>/\b(?:D072|D083|D2275|MIDDLE|MID)\b/.test(status);
+const siang=(status:string)=>/\b(?:D093|D103|D2276|SIANG|CLOSING)\b/.test(status);
 export function groupMadingSchedule(date:string,source:string,staff:MadingScheduleStaff[]):MadingSchedule{
  const result:MadingSchedule={date,source,available:staff.length>0,shifts:{pagi:[],middle:[],siang:[]},o2o:[],o2oShifts:{pagi:[],siang:[]},leaveSick:[],off:[],training:[],other:[]};
  for(const person of staff){const status=up(person.status);
