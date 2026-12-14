@@ -21,7 +21,7 @@ mock.get('https://sheets.googleapis.com').intercept({path:/\/values:batchGet\?/}
  });
  return JSON.stringify({valueRanges:response});
 }).persist();
-const mf=new Miniflare({host:'127.0.0.1',modules:["index.js",...files].map(f=>({type:f.endsWith(".js")?"ESModule":"Text",path:dir+"/"+f})),modulesRoot:dir,compatibilityDate:'2026-05-22',compatibilityFlags:['nodejs_compat'],d1Databases:['PRICE_TICKET_DB'],serviceBindings:{ASSETS:(request)=>{const f=new URL(request.url).pathname;return ['/price-tickets/master/iphone-duo.docx','/price-tickets/pdf/iphone-duo.pdf'].includes(f)?new Response(fs.readFileSync('public'+f)):new Response('not found',{status:404})}},bindings:{GOOGLE_SERVICE_ACCOUNT_EMAIL:'qa@example.invalid',GOOGLE_PRIVATE_KEY:privateKey,DASHBOARD_AUTH_SECRET:'local-fixture-only'},fetchMock:mock});
+const mf=new Miniflare({host:'127.0.0.1',modules:["index.js",...files].map(f=>({type:f.endsWith(".js")?"ESModule":"Text",path:dir+"/"+f})),modulesRoot:dir,compatibilityDate:'2026-05-22',compatibilityFlags:['nodejs_compat'],d1Databases:['PRICE_TICKET_DB'],serviceBindings:{ASSETS:(request)=>{const f=new URL(request.url).pathname;return ['/price-tickets/master/iphone-duo.docx','/price-tickets/pdf/iphone-duo.pdf','/price-tickets/master/iphone-17.docx','/price-tickets/pdf/iphone-17.pdf','/price-tickets/pdf/apple-watch-se3-series12.pdf','/price-tickets/pdf/mac-mini-studio-display.pdf'].includes(f)?new Response(fs.readFileSync('public'+f)):new Response('not found',{status:404})}},bindings:{GOOGLE_SERVICE_ACCOUNT_EMAIL:'qa@example.invalid',GOOGLE_PRIVATE_KEY:privateKey,DASHBOARD_AUTH_SECRET:'local-fixture-only'},fetchMock:mock});
 const cookie=isSpv=>{const payload=Buffer.from(JSON.stringify({nik:'QA',name:'Simulasi',isSpv,exp:Math.floor(Date.now()/1000)+600})).toString('base64url');return 'm238_session='+payload+'.'+createHmac('sha256','local-fixture-only').update(payload).digest('base64url')};
 const req=async(path,opts={})=>{
  const url=base+'/api/price-ticket'+path;
@@ -44,6 +44,14 @@ const patch=(id,archived,isSpv)=>req('/templates',{method:'PATCH',headers:{'cont
  r=await req('',{isSpv:false});let j=await r.json();assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.canManage,false);assert.equal(j.tickets.length,19);
  r=await req('');j=await r.json();assert.equal(j.canManage,true,JSON.stringify(j));
  r=await req('/sync');j=await r.json();assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.tickets.find(t=>t.id==='iphone-duo').status,'CURRENT');
+ r=await req('/iphone-17/pdf?prices=256%3A18100000%2C512%3A23300000');assert.equal(r.status,200,r.status!==200?await r.text():undefined);
+ assert.equal(r.headers.get('content-type'),'application/pdf');
+ const {PDFDocument:Pdf}=require('pdf-lib'),update=await Pdf.load(await r.arrayBuffer());
+ const original17=await Pdf.load(fs.readFileSync('public/price-tickets/pdf/iphone-17.pdf'));
+ assert.equal(update.getPageCount(),1);assert.deepEqual(update.getPage(0).getSize(),original17.getPage(0).getSize());
+ assert.deepEqual(update.getPage(0).getCropBox(),original17.getPage(0).getCropBox());
+ r=await req('/iphone-17/pdf?prices=256%3A240000000%2C512%3A23300000');assert.equal(r.status,409);
+ console.log('PASS iPhone 17 preview/print PDF retains one page and rejects prices that cannot fit the template.');
  r=await req('/iphone-duo/pdf');assert.equal(r.status,200,r.status!==200?await r.text():undefined);assert.deepEqual(Buffer.from(await r.arrayBuffer()),fixture.pdf);
  r=await req('/iphone-duo/docx');assert.equal(r.status,200,r.status!==200?await r.text():undefined);assert.deepEqual(Buffer.from(await r.arrayBuffer()),fixture.doc);
  r=await req('/templates',{method:'POST',body:form(),isSpv:false});assert.equal(r.status,403);
