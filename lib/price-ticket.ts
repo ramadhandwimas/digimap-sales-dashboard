@@ -28,16 +28,20 @@ export type PriceTicketTemplate={
   previewFile:string;
   installmentMode?:"round"|"floor";
   wordPriceFields?:"monthly";
+  startingPriceColors?:readonly string[];
   slots:TicketPriceSlot[];
 };
 
 const slot=(id:string,label:string,oldFullPrice:number,match:TicketMatch,oldMonthlyPrice?:number):TicketPriceSlot=>({id,label,oldFullPrice,match,...(oldMonthlyPrice?{oldMonthlyPrice}:{})});
 
+// These two approved masters explicitly say “Mulai dari” in each price column.
+const IPHONE_18_PRO_TICKET_COLORS=["Black","Silver","Burgundy","Glacier"] as const;
+
 export const PRICE_TICKETS:PriceTicketTemplate[]=[
-  {id:"iphone-18-pro-max",title:"iPhone 18 Pro Max",subtitle:"256 GB sampai 2 TB",masterFile:"iphone-18-pro-max.docx",pdfFile:"iphone-18-pro-max.pdf",previewFile:"iphone-18-pro-max.png",slots:[
+  {id:"iphone-18-pro-max",title:"iPhone 18 Pro Max",subtitle:"256 GB sampai 2 TB",masterFile:"iphone-18-pro-max.docx",pdfFile:"iphone-18-pro-max.pdf",previewFile:"iphone-18-pro-max.png",startingPriceColors:IPHONE_18_PRO_TICKET_COLORS,slots:[
     slot("256","256 GB",29_499_000,{model:"iPhone 18 Pro Max",capacity:"256GB"}),slot("512","512 GB",34_499_000,{model:"iPhone 18 Pro Max",capacity:"512GB"}),slot("1tb","1 TB",43_999_000,{model:"iPhone 18 Pro Max",capacity:"1TB"}),slot("2tb","2 TB",57_999_000,{model:"iPhone 18 Pro Max",capacity:"2TB"}),
   ]},
-  {id:"iphone-18-pro",title:"iPhone 18 Pro",subtitle:"256 GB sampai 2 TB",masterFile:"iphone-18-pro.docx",pdfFile:"iphone-18-pro.pdf",previewFile:"iphone-18-pro.png",installmentMode:"floor",slots:[
+  {id:"iphone-18-pro",title:"iPhone 18 Pro",subtitle:"256 GB sampai 2 TB",masterFile:"iphone-18-pro.docx",pdfFile:"iphone-18-pro.pdf",previewFile:"iphone-18-pro.png",startingPriceColors:IPHONE_18_PRO_TICKET_COLORS,installmentMode:"floor",slots:[
     slot("256","256 GB",27_499_000,{model:"iPhone 18 Pro",capacity:"256GB"},1_145_791),slot("512","512 GB",32_499_000,{model:"iPhone 18 Pro",capacity:"512GB"},1_354_125),slot("1tb","1 TB",41_999_000,{model:"iPhone 18 Pro",capacity:"1TB"},1_749_958),slot("2tb","2 TB",55_999_000,{model:"iPhone 18 Pro",capacity:"2TB"},2_333_291),
   ]},
   {id:"iphone-duo",title:"iPhone Duo",subtitle:"256 GB sampai 2 TB",masterFile:"iphone-duo.docx",pdfFile:"iphone-duo.pdf",previewFile:"iphone-duo.png",slots:[
@@ -137,11 +141,29 @@ export function resolvePriceTickets(products:PromoProduct[],templates=PRICE_TICK
   }
   return templates.map(ticket=>{
     const slots=ticket.slots.map<TicketSlotResult>(source=>{
-      const found=(byModel.get(source.match.model.toLowerCase())||[]).filter(entry=>matches(entry.meta,source.match)&&(!source.match.standardGlass||!/\bnano(?:[-\s]+(?:texture|glass))?\b/i.test(entry.product.sapDescription))).map(entry=>entry.product);
-      const prices=[...new Set(found.map(ticketSellPrice))];
-      if(!found.length||prices.some(price=>!(price>0)))return{...source,status:"MISSING",currentFullPrice:null,articles:[]};
-      if(prices.length!==1)return{...source,status:"CONFLICT",currentFullPrice:null,articles:found.map(product=>product.sapArticle)};
-      return{...source,status:prices[0]===source.oldFullPrice?"CURRENT":"CHANGED",currentFullPrice:prices[0],articles:found.map(product=>product.sapArticle)};
+      const found=(byModel.get(source.match.model.toLowerCase())||[]).filter(entry=>matches(entry.meta,source.match)&&(!source.match.standardGlass||!/\bnano(?:[-\s]+(?:texture|glass))?\b/i.test(entry.product.sapDescription)));
+      const articles=found.map(({product})=>product.sapArticle);
+      const missing=()=>({...source,status:"MISSING" as const,currentFullPrice:null,articles:[]});
+      const conflict=()=>({...source,status:"CONFLICT" as const,currentFullPrice:null,articles});
+      const entries=found.map(({meta,product})=>({color:meta.color,price:ticketSellPrice(product),article:product.sapArticle}));
+      if(!entries.length||entries.some(({price})=>!(price>0)||!Number.isFinite(price)))return missing();
+      const prices=[...new Set(entries.map(({price})=>price))];
+      if(ticket.startingPriceColors){
+        // Never use the lowest price to hide ambiguous SKUs or an incomplete color group.
+        if(entries.some(({color})=>!ticket.startingPriceColors!.includes(color)))return conflict();
+        const seenArticles=new Map<string,string>();
+        for(const {color,article} of entries){
+          if(seenArticles.has(article)&&seenArticles.get(article)!==color)return conflict();
+          seenArticles.set(article,color);
+        }
+        for(const color of ticket.startingPriceColors){
+          const colorPrices=new Set(entries.filter(entry=>entry.color===color).map(({price})=>price));
+          if(!colorPrices.size)return missing();
+          if(colorPrices.size>1)return conflict();
+        }
+      }else if(prices.length!==1)return conflict();
+      const currentFullPrice=Math.min(...prices);
+      return{...source,status:currentFullPrice===source.oldFullPrice?"CURRENT":"CHANGED",currentFullPrice,articles};
     });
     const warningCount=slots.filter(item=>item.status==="MISSING"||item.status==="CONFLICT").length;
     const changedCount=slots.filter(item=>item.status==="CHANGED").length;

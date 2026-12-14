@@ -262,3 +262,24 @@ test("outer cards clip the updated full page like the original template image, w
  assert.match(css,/\.cardTicketFrame\[data-original-frame\] canvas:not\(\[hidden\]\)\{width:100%;height:auto;max-height:none;transform:translateY\(-4%\)/);
  assert.match(ui,/title=\{selected.title\} fullPage=\{selected.uploaded\}/);
 });
+
+test("only explicit iPhone 18 Pro starting-price masters accept priced colors that differ",()=>{
+ const templates=PRICE_TICKETS.filter(t=>/^iphone-18-pro(?:-max)?$/.test(t.id));
+ assert.equal(templates.length,2);
+ for(const ticket of templates){
+  const products=ticket.slots.flatMap((slot,i)=>["Black","Silver","Burgundy","Glacier"].map((color,j)=>({
+   sapArticle:`QA-${i}-${j}`,normalPrice:slot.oldFullPrice+(j<2?0:1_000_000),
+   promotionPrice:slot.oldFullPrice-(i===0?500_000:0),promoStatus:j<2?"ACTIVE":"UPCOMING",
+   meta:{...slot.match,color},
+  })));
+  const resolve=(rows)=>resolvePriceTickets(rows,[ticket])[0];
+  const ready=resolve(products);
+  assert.equal(ready.status,"CHANGED");
+  assert.equal(ready.warningCount,0);
+  assert.deepEqual(ready.slots.map(s=>s.currentFullPrice),ticket.slots.map((s,i)=>s.oldFullPrice-(i===0?500_000:0)));
+  assert.equal(resolve(products.slice(1)).slots[0].status,"MISSING");
+  assert.equal(resolve([...products,{...products[0],sapArticle:"QA-CONFLICT",promotionPrice:1_000_000}]).slots[0].status,"CONFLICT");
+  assert.equal(resolve([...products,{...products[0],meta:{...products[0].meta,color:"Glacier"}}]).slots[0].status,"CONFLICT");
+  assert.equal(resolve([{...products[0],meta:{...products[0].meta,color:"Unknown Color"}},...products.slice(1)]).slots[0].status,"CONFLICT");
+ }
+});
