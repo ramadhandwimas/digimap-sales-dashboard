@@ -250,3 +250,15 @@ test("standard iPad Pro ticket excludes the differently priced Nano-Glass varian
  const products=[{sapArticle:"STD",sapDescription:"iPad Pro 13 M5 1TB Space Black",normalPrice:43_500_000,meta:s.match},{sapArticle:"NANO",sapDescription:"iPad Pro 13 M5 1TB Space Black Nano-Glass",normalPrice:45_500_000,meta:s.match}];
  assert.equal(resolvePriceTickets(products,[t])[0].slots.find(x=>x.id===s.id).currentFullPrice,43_500_000);
 });
+
+
+test("outer cards clip the updated full page like the original template image, without changing modal or print",()=>{
+ const ui=fs.readFileSync(new URL("../components/price-ticket-workspace.tsx",import.meta.url),"utf8");
+ const css=fs.readFileSync(new URL("../app/price-ticket/price-ticket.module.css",import.meta.url),"utf8");
+ const card=ui.slice(ui.indexOf("function PriceTicketCardArt"),ui.indexOf("export default function PriceTicketWorkspace"));
+ assert.match(card,/data-original-frame=\{!ticket\.uploaded/);
+ assert.match(card,/<PriceTicketPdfPreview[^>]*fullPage thumbnailFallback/);
+ assert.match(css,/\.ticketFrame img\{[^}]*width:100%[^}]*height:auto[^}]*translateY\(-4%\)/);
+ assert.match(css,/\.cardTicketFrame\[data-original-frame\] canvas:not\(\[hidden\]\)\{width:100%;height:auto;max-height:none;transform:translateY\(-4%\)/);
+ assert.match(ui,/title=\{selected.title\} fullPage=\{selected.uploaded\}/);
+});

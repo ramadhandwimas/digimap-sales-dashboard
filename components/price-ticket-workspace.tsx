@@ -38,8 +38,10 @@ function PriceTicketCardArt({ticket,src,manual,priceReady}:{ticket:Ticket;src:st
   <strong>{ticket.title}</strong>
   {latest.length&&priceReady?<dl>{latest.map(row=><div key={row.id}><dt>{row.label}</dt><dd>{money(row.value)}</dd></div>)}</dl>:<p>{ticket.uploaded?"Dokumen asli":ticket.status==="BLOCKED"?"Perlu cek harga per varian":priceReady?"Lihat harga di Preview":"Harga belum terverifikasi"}</p>}
  </div>;
- return <div ref={frame} className={`${styles.ticketFrame} ${styles.cardTicketFrame}`}>
-  {showOriginal?<img loading="lazy" src={`/price-tickets/preview/${ticket.previewFile}`} alt={`Price Ticket A6 ${ticket.title}`}/>:showLive&&visible?<PriceTicketPdfPreview key={src} src={src} title={ticket.title} fullPage={ticket.uploaded} thumbnailFallback={summary}/>:summary}
+ // Keep the same top-aligned A6 window for both the original image and updated PDF.
+ // The updated card still reads the same PDF as Preview/Print, never old price pixels.
+ return <div ref={frame} className={`${styles.ticketFrame} ${styles.cardTicketFrame}`} data-original-frame={!ticket.uploaded?"true":undefined}>
+  {showOriginal?<img loading="lazy" src={`/price-tickets/preview/${ticket.previewFile}`} alt={`Price Ticket A6 ${ticket.title}`}/>:showLive&&visible?<PriceTicketPdfPreview key={src} src={src} title={ticket.title} fullPage thumbnailFallback={summary}/>:summary}
  </div>;
 }
 

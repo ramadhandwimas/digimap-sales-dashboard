@@ -43,3 +43,8 @@
 .cardPriceSummary p,.cardPriceSummary dl,.cardPriceSummary dd{margin:0}
 .cardPriceSummary dl>div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
 .cardPriceSummary dd{font-weight:750;white-space:nowrap}
+
+/* Use the original card's clipping and scale, not the modal PDF crop. */
+.cardTicketFrame[data-original-frame]{position:relative}
+.cardTicketFrame[data-original-frame]>div[data-price-ticket-rendered]{position:absolute;inset:0;display:block}
+.cardTicketFrame[data-original-frame] canvas:not([hidden]){width:100%;height:auto;max-height:none;transform:translateY(-4%)}
