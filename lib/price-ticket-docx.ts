@@ -45,7 +45,8 @@ export async function renderPriceTicketDocx(ticket:PriceTicketTemplate,resolved:
   const replacements=new Map<number,number>();
   for(const item of resolved.slots){
     if(item.status!=="CHANGED"||!item.currentFullPrice)continue;
-    const pairs:[[number,number],[number,number]]=[[item.oldFullPrice,item.currentFullPrice],[item.oldMonthlyPrice??monthly(item.oldFullPrice),ticketMonthly(ticket,item.currentFullPrice)]];
+    const pairs:[number,number][]=[[item.oldMonthlyPrice??monthly(item.oldFullPrice),ticketMonthly(ticket,item.currentFullPrice)]];
+    if(ticket.wordPriceFields!=="monthly")pairs.unshift([item.oldFullPrice,item.currentFullPrice]);
     for(const [before,after] of pairs){
       const existing=replacements.get(before);
       if(existing!=null&&existing!==after)throw new PriceTicketDocxError("Perubahan harga menghasilkan nominal yang ambigu. Word tidak diterbitkan.");

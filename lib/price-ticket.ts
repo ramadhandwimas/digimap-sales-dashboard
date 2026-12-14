@@ -26,6 +26,7 @@ export type PriceTicketTemplate={
   pdfFile:string;
   previewFile:string;
   installmentMode?:"round"|"floor";
+  wordPriceFields?:"monthly";
   slots:TicketPriceSlot[];
 };
 
@@ -48,7 +49,7 @@ export const PRICE_TICKETS:PriceTicketTemplate[]=[
     slot("256","256 GB",20_499_000,{model:"iPhone 17",capacity:"256GB"},854_125),slot("512","512 GB",24_499_000,{model:"iPhone 17",capacity:"512GB"},1_020_792),
   ]},
   {id:"iphone-17e",title:"iPhone 17e",subtitle:"256 GB dan 512 GB",masterFile:"iphone-17e.docx",pdfFile:"iphone-17e.pdf",previewFile:"iphone-17e.png",slots:[
-    slot("256","256 GB",15_999_000,{model:"iPhone 17e",capacity:"256GB"}),slot("512","512 GB",20_499_000,{model:"iPhone 17e",capacity:"512GB"}),
+    slot("256","256 GB",15_999_000,{model:"iPhone 17e",capacity:"256GB"},666_250),slot("512","512 GB",20_499_000,{model:"iPhone 17e",capacity:"512GB"}),
   ]},
   {id:"iphone-15",title:"iPhone 15",subtitle:"128 GB dan 256 GB",masterFile:"iphone-15.docx",pdfFile:"iphone-15.pdf",previewFile:"iphone-15.png",slots:[
     slot("128","128 GB",14_999_000,{model:"iPhone 15",capacity:"128GB"}),slot("256","256 GB",15_499_000,{model:"iPhone 15",capacity:"256GB"}),
@@ -97,10 +98,10 @@ export const PRICE_TICKETS:PriceTicketTemplate[]=[
       slot(`air-${id}-cell`,`iPad Air M4 11 ${String(capacity)} Cellular`,Number(cell),{model:"iPad Air 11 M4",capacity:String(capacity),connectivity:"Wi‑Fi + Cellular"}),
     ]),
   ]},
-  {id:"apple-watch-se3-series12",title:"Apple Watch Series 12 & SE 3",subtitle:"Master tanpa Ultra 4",masterFile:"apple-watch-se3-series12.docx",pdfFile:"apple-watch-se3-series12.pdf",previewFile:"apple-watch-se3-series12.png",slots:[
+  {id:"apple-watch-se3-series12",title:"Apple Watch Series 12 & SE 3",subtitle:"Master tanpa Ultra 4",masterFile:"apple-watch-se3-series12.docx",pdfFile:"apple-watch-se3-series12.pdf",previewFile:"apple-watch-se3-series12.png",wordPriceFields:"monthly",slots:[
     slot("series-42","Series 12 42 mm",7_199_000,{model:"Apple Watch Series 12",size:"42mm"}),slot("series-46","Series 12 46 mm",8_199_000,{model:"Apple Watch Series 12",size:"46mm"}),slot("se-40","SE 3 40 mm",4_699_000,{model:"Apple Watch SE 3",size:"40mm"}),slot("se-44","SE 3 44 mm",5_299_000,{model:"Apple Watch SE 3",size:"44mm"}),
   ]},
-  {id:"apple-watch",title:"Apple Watch Ultra 4, Series 12 & SE 3",subtitle:"Semua ukuran pada master asli",masterFile:"apple-watch.docx",pdfFile:"apple-watch.pdf",previewFile:"apple-watch.png",slots:[
+  {id:"apple-watch",title:"Apple Watch Ultra 4, Series 12 & SE 3",subtitle:"Semua ukuran pada master asli",masterFile:"apple-watch.docx",pdfFile:"apple-watch.pdf",previewFile:"apple-watch.png",wordPriceFields:"monthly",slots:[
     slot("ultra-49","Ultra 4 49 mm",16_499_000,{model:"Apple Watch Ultra 4",size:"49mm"}),slot("series-42","Series 12 42 mm",7_199_000,{model:"Apple Watch Series 12",size:"42mm"}),slot("series-46","Series 12 46 mm",8_199_000,{model:"Apple Watch Series 12",size:"46mm"}),slot("se-40","SE 3 40 mm",4_699_000,{model:"Apple Watch SE 3",size:"40mm"}),slot("se-44","SE 3 44 mm",5_299_000,{model:"Apple Watch SE 3",size:"44mm"}),
   ]},
 ];

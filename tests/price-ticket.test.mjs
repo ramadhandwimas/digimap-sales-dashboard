@@ -191,3 +191,25 @@ test("mapped template fields have the approved PDF digest and cover every config
   }
  }
 });
+
+test("Word output recognizes the iPhone 17e master installment and Watch masters without full prices",async()=>{
+ const {default:JSZip}=await import("jszip");
+ const {createRequire}=await import("node:module");
+ const req=createRequire(import.meta.url);
+ const compiled=ts.transpileModule(fs.readFileSync(new URL("../lib/price-ticket-docx.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ const module={exports:{}};
+ new Function("require","module","exports",compiled)(name=>{
+  if(name==="@/lib/price-ticket-platform")return{readOriginalTicket:async(_,file)=>fs.readFileSync(new URL(`../public/price-tickets/master/${file}`,import.meta.url))};
+  if(name==="@/lib/price-ticket")return load();
+  return req(name);
+ },module,module.exports);
+ for(const id of ["iphone-17e","apple-watch","apple-watch-se3-series12"]){
+  const ticket=PRICE_TICKETS.find(t=>t.id===id);
+  const resolved={status:"CHANGED",changedCount:ticket.slots.length,slots:ticket.slots.map(slot=>({...slot,currentFullPrice:slot.oldFullPrice+300_000,status:"CHANGED"}))};
+  const archive=await JSZip.loadAsync(await module.exports.renderPriceTicketDocx(ticket,resolved),{checkCRC32:true});
+  const xml=await archive.file("word/document.xml").async("string");
+  const text=[...xml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m=>m[1]).join("");
+  if(id==="iphone-17e"){assert.doesNotMatch(text,/666[.]250/);assert.match(text,/679[.]125/);}
+  else for(const slot of resolved.slots)assert.ok(text.includes(load().idr(load().ticketMonthly(ticket,slot.currentFullPrice))),slot.id);
+ }
+});
