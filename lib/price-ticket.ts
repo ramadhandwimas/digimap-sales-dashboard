@@ -8,6 +8,7 @@ export type TicketMatch={
   ram?:string;
   size?:string;
   chip?:string;
+  standardGlass?:boolean;
 };
 
 export type TicketPriceSlot={
@@ -78,14 +79,14 @@ export const PRICE_TICKETS:PriceTicketTemplate[]=[
   {id:"mac-mini-studio-display",title:"Mac mini M6 dan Studio Display",subtitle:"Mac mini, aksesori opsional, dan Studio Display",masterFile:"mac-mini-studio-display.docx",pdfFile:"mac-mini-studio-display.pdf",previewFile:"mac-mini-studio-display.png",installmentMode:"floor",slots:[
     slot("m6-16-256","Mac mini M6 / 16 GB / 256 GB",17_499_000,{model:"Mac mini M6",ram:"16GB",capacity:"256GB"},729_125),slot("m6-16-512","Mac mini M6 / 16 GB / 512 GB",21_499_000,{model:"Mac mini M6",ram:"16GB",capacity:"512GB"},895_791),slot("m6-24-512","Mac mini M6 / 24 GB / 512 GB",24_999_000,{model:"Mac mini M6",ram:"24GB",capacity:"512GB"},1_041_625),slot("m5pro-24-512","Mac mini M5 Pro / 24 GB / 512 GB",32_999_000,{model:"Mac mini M5 Pro",ram:"24GB",capacity:"512GB"},1_374_958),slot("studio-display","Apple Studio Display",29_499_000,{model:"Studio Display"},1_229_125),
   ]},
-  {id:"ipad-13",title:"iPad Air M4 & iPad Pro M5 13 inci",subtitle:"Wi-Fi dan Cellular",masterFile:"ipad-13.docx",pdfFile:"ipad-13.pdf",previewFile:"ipad-13.png",slots:[
+  {id:"ipad-13",title:"iPad Air M4 & iPad Pro M5 13 inci",subtitle:"Wi-Fi dan Cellular · layar standar",masterFile:"ipad-13.docx",pdfFile:"ipad-13.pdf",previewFile:"ipad-13.png",slots:[
     ...[["128","128GB",18_999_000,22_199_000],["256","256GB",21_199_000,24_199_000],["512","512GB",24_999_000,28_199_000],["1tb","1TB",31_499_000,34_699_000]].flatMap(([id,capacity,wifi,cell])=>[
       slot(`air-${id}-wifi`,`iPad Air M4 13 ${String(capacity)} Wi-Fi`,Number(wifi),{model:"iPad Air 13 M4",capacity:String(capacity),connectivity:"Wi‑Fi"}),
       slot(`air-${id}-cell`,`iPad Air M4 13 ${String(capacity)} Cellular`,Number(cell),{model:"iPad Air 13 M4",capacity:String(capacity),connectivity:"Wi‑Fi + Cellular"}),
     ]),
-    ...[["256","256GB",31_999_000,35_999_000],["512","512GB",39_499_000,43_999_000],["1tb","1TB",47_999_000,53_999_000],["2tb","2TB",58_499_000,0]].flatMap(([id,capacity,wifi,cell])=>[
-      slot(`pro-${id}-wifi`,`iPad Pro M5 13 ${String(capacity)} Wi-Fi`,Number(wifi),{model:"iPad Pro 13 M5",capacity:String(capacity),connectivity:"Wi‑Fi"}),
-      ...(Number(cell)>0?[slot(`pro-${id}-cell`,`iPad Pro M5 13 ${String(capacity)} Cellular`,Number(cell),{model:"iPad Pro 13 M5",capacity:String(capacity),connectivity:"Wi‑Fi + Cellular"})]:[]),
+    ...[["256","256GB",31_999_000,35_999_000],["512","512GB",35_999_000,39_499_000],["1tb","1TB",43_999_000,47_999_000],["2tb","2TB",53_999_000,58_499_000]].flatMap(([id,capacity,wifi,cell])=>[
+      slot(`pro-${id}-wifi`,`iPad Pro M5 13 ${String(capacity)} Wi-Fi`,Number(wifi),{model:"iPad Pro 13 M5",capacity:String(capacity),standardGlass:true,connectivity:"Wi‑Fi"}),
+      ...(Number(cell)>0?[slot(`pro-${id}-cell`,`iPad Pro M5 13 ${String(capacity)} Cellular`,Number(cell),{model:"iPad Pro 13 M5",capacity:String(capacity),standardGlass:true,connectivity:"Wi‑Fi + Cellular"})]:[]),
     ]),
   ]},
   {id:"ipad-11",title:"iPad Air M4 11 inci & iPad Gen 11",subtitle:"Wi-Fi dan Cellular",masterFile:"ipad-11.docx",pdfFile:"ipad-11.pdf",previewFile:"ipad-11.png",slots:[
@@ -136,7 +137,7 @@ export function resolvePriceTickets(products:PromoProduct[],templates=PRICE_TICK
   }
   return templates.map(ticket=>{
     const slots=ticket.slots.map<TicketSlotResult>(source=>{
-      const found=(byModel.get(source.match.model.toLowerCase())||[]).filter(entry=>matches(entry.meta,source.match)).map(entry=>entry.product);
+      const found=(byModel.get(source.match.model.toLowerCase())||[]).filter(entry=>matches(entry.meta,source.match)&&(!source.match.standardGlass||!/\bnano(?:[-\s]+(?:texture|glass))?\b/i.test(entry.product.sapDescription))).map(entry=>entry.product);
       const prices=[...new Set(found.map(ticketSellPrice))];
       if(!found.length||prices.some(price=>!(price>0)))return{...source,status:"MISSING",currentFullPrice:null,articles:[]};
       if(prices.length!==1)return{...source,status:"CONFLICT",currentFullPrice:null,articles:found.map(product=>product.sapArticle)};

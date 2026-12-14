@@ -1,6 +1,8 @@
+import {createHash} from "node:crypto";
+import ipadWordFields from "@/lib/price-ticket-ipad-word-fields.json";
 import {readOriginalTicket} from "@/lib/price-ticket-platform";
 import JSZip from "jszip";
-import {monthly,ticketMonthly,type PriceTicketTemplate,type TicketSyncResult} from "@/lib/price-ticket";
+import {monthly,ticketMonthly,type PriceTicketTemplate,type TicketSlotResult,type TicketSyncResult} from "@/lib/price-ticket";
 
 export class PriceTicketDocxError extends Error{
   constructor(message:string,public status=409){super(message)}
@@ -38,10 +40,39 @@ function replaceAcrossTextRuns(segment:string,pattern:RegExp,replacements:Map<st
   return segment.replace(textRun,(whole)=>whole.replace(/(<w:t(?:\s[^>]*)?>)[\s\S]*?(<\/w:t>)/,(_match,open,close)=>open+values[node++]+close));
 }
 
+const ipadMaps=ipadWordFields as unknown as Record<string,{digest:string;fields:Array<[string,string,number,number]>}>;
+
+async function renderMappedIpadWord(source:Uint8Array,resolved:TicketSyncResult,config:(typeof ipadMaps)[string]){
+  if(createHash("sha256").update(source).digest("hex")!==config.digest)
+    throw new PriceTicketDocxError("Master iPad berubah. Harga tidak ditempel ke posisi yang belum diverifikasi.");
+  const archive=await JSZip.loadAsync(source);
+  const doc=archive.file("word/document.xml");
+  if(!doc)throw new PriceTicketDocxError("Struktur Word iPad tidak valid.",500);
+  const segments=(await doc.async("string")).split(/(<\/?w:p(?=[\s/>])[^>]*>)/g);
+  const prices=new Map((resolved.slots as TicketSlotResult[]).map(slot=>[slot.id,slot.currentFullPrice]));
+  if(prices.size!==config.fields.length)throw new PriceTicketDocxError("Konfigurasi pada master iPad belum lengkap.");
+  for(const [id,before,...positions] of config.fields){
+    const price=prices.get(id);
+    if(price==null||!Number.isSafeInteger(price)||price<=0)throw new PriceTicketDocxError("Harga iPad belum lengkap. Periksa kapasitas dan tipe jaringan.");
+    const after=digits(price);
+    if(before===after)continue;
+    const pattern=new RegExp(`(?<![0-9.])${before.replaceAll(".","\\.")}(?![0-9.])`,"g");
+    for(const index of positions){
+      const seen=new Set<string>();
+      segments[index]=replaceAcrossTextRuns(segments[index],pattern,new Map([[before,after]]),seen);
+      if(!seen.has(before))throw new PriceTicketDocxError("Posisi harga pada master iPad belum cocok.");
+    }
+  }
+  archive.file("word/document.xml",segments.join(""));
+  return Buffer.from(await archive.generateAsync({type:"uint8array",compression:"DEFLATE",compressionOptions:{level:6}}));
+}
+
 export async function renderPriceTicketDocx(ticket:PriceTicketTemplate,resolved:TicketSyncResult){
   if(resolved.status==="BLOCKED")throw new PriceTicketDocxError("Word diblokir karena ada SKU yang belum ditemukan atau memiliki harga konflik. Periksa status sinkronisasi lebih dulu.");
   const source=await readOriginalTicket("master",ticket.masterFile);
   if(!resolved.changedCount)return source;
+  const ipad=ipadMaps[ticket.id];
+  if(ipad)return renderMappedIpadWord(source,resolved,ipad);
   const replacements=new Map<number,number>();
   for(const item of resolved.slots){
     if(item.status!=="CHANGED"||!item.currentFullPrice)continue;

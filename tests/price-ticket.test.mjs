@@ -132,6 +132,7 @@ test("iPhone 17 Word updates shorter and longer installments without modifying t
  new Function("require","module","exports",compiled)(name=>{
   if(name==="@/lib/price-ticket-platform")return{readOriginalTicket:async()=>original};
   if(name==="@/lib/price-ticket")return load();
+  if(name==="@/lib/price-ticket-ipad-word-fields.json")return JSON.parse(fs.readFileSync(new URL("../lib/price-ticket-ipad-word-fields.json",import.meta.url),"utf8"));
   return req(name);
  },module,module.exports);
  const {renderPriceTicketDocx}=module.exports;
@@ -179,14 +180,14 @@ test("changed Price Ticket cards render the same live PDF as Preview, never the 
 
 test("mapped template fields have the approved PDF digest and cover every configured price",()=>{
  const maps=JSON.parse(fs.readFileSync(new URL("../lib/price-ticket-pdf-fields.json",import.meta.url),"utf8"));
- assert.equal(Object.keys(maps).length,15);
+ assert.equal(Object.keys(maps).length,17);
  for(const [id,{digest,fields}] of Object.entries(maps)){
   const t=PRICE_TICKETS.find(x=>x.id===id);
   const bytes=fs.readFileSync(new URL(`../public/price-tickets/pdf/${t.pdfFile}`,import.meta.url));
   assert.equal(crypto.createHash("sha256").update(bytes).digest("hex"),digest,id);
   assert.equal(new Set(fields.map(f=>f[0])).size,fields.length,id);
   for(const slot of t.slots){
-   assert.ok(fields.some(f=>f[1]===slot.id&&f[2]),`${id} ${slot.id} monthly`);
+   if(!id.startsWith("ipad"))assert.ok(fields.some(f=>f[1]===slot.id&&f[2]),`${id} ${slot.id} monthly`);
    if(!id.startsWith("apple-watch"))assert.ok(fields.some(f=>f[1]===slot.id&&!f[2]),`${id} ${slot.id} full`);
   }
  }
@@ -201,6 +202,7 @@ test("Word output recognizes the iPhone 17e master installment and Watch masters
  new Function("require","module","exports",compiled)(name=>{
   if(name==="@/lib/price-ticket-platform")return{readOriginalTicket:async(_,file)=>fs.readFileSync(new URL(`../public/price-tickets/master/${file}`,import.meta.url))};
   if(name==="@/lib/price-ticket")return load();
+  if(name==="@/lib/price-ticket-ipad-word-fields.json")return JSON.parse(fs.readFileSync(new URL("../lib/price-ticket-ipad-word-fields.json",import.meta.url),"utf8"));
   return req(name);
  },module,module.exports);
  for(const id of ["iphone-17e","apple-watch","apple-watch-se3-series12"]){
@@ -212,4 +214,39 @@ test("Word output recognizes the iPhone 17e master installment and Watch masters
   if(id==="iphone-17e"){assert.doesNotMatch(text,/666[.]250/);assert.match(text,/679[.]125/);}
   else for(const slot of resolved.slots)assert.ok(text.includes(load().idr(load().ticketMonthly(ticket,slot.currentFullPrice))),slot.id);
  }
+});
+
+test("iPad Word patches each Wifi and Cellular position instead of guessing by amount or requiring installments",async()=>{
+ const {default:JSZip}=await import("jszip");
+ const {createRequire}=await import("node:module");
+ const req=createRequire(import.meta.url);
+ const fieldMaps=JSON.parse(fs.readFileSync(new URL("../lib/price-ticket-ipad-word-fields.json",import.meta.url),"utf8"));
+ const code=ts.transpileModule(fs.readFileSync(new URL("../lib/price-ticket-docx.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ const mod={exports:{}};
+ const master=async(_,file)=>fs.readFileSync(new URL(`../public/price-tickets/master/${file}`,import.meta.url));
+ new Function("require","module","exports",code)(name=>name==="@/lib/price-ticket-platform"?{readOriginalTicket:master}:name==="@/lib/price-ticket"?load():name==="@/lib/price-ticket-ipad-word-fields.json"?fieldMaps:req(name),mod,mod.exports);
+ for(const id of ["ipad-11","ipad-13"]){
+  const t=PRICE_TICKETS.find(t=>t.id===id),slots=t.slots.map((slot,i)=>({...slot,currentFullPrice:slot.oldFullPrice+(i+1)*10_000,status:"CHANGED"}));
+  const original=await JSZip.loadAsync(await master("master",t.masterFile));
+  const word=await JSZip.loadAsync(await mod.exports.renderPriceTicketDocx(t,{status:"CHANGED",changedCount:slots.length,slots}),{checkCRC32:true});
+  const xml=await word.file("word/document.xml").async("string"),old=await original.file("word/document.xml").async("string");
+  const segments=xml.split(/(<\/?w:p(?=[\s/>])[^>]*>)/g);
+  const removeText=x=>x.replace(/(<w:t(?:\s[^>]*)?>)[\s\S]*?(<\/w:t>)/g,"$1$2");
+  assert.equal(removeText(xml),removeText(old),id);
+  assert.equal(fieldMaps[id].fields.length,t.slots.length,id);
+  assert.deepEqual(Object.keys(original.files).filter(f=>!original.files[f].dir).sort(),Object.keys(word.files).filter(f=>!word.files[f].dir).sort());
+  for(const [slotId,_,...idxs] of fieldMaps[id].fields){
+   const slot=slots.find(s=>s.id===slotId); assert.ok(slot);
+   const formatted=load().idr(slot.currentFullPrice);
+   for(const idx of idxs){
+    const text=[...segments[idx].matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m=>m[1]).join("");
+    assert.ok(text.includes(formatted),`${id}/${slotId}: ${formatted}`);
+   }
+  }
+ }
+});
+test("standard iPad Pro ticket excludes the differently priced Nano-Glass variant",()=>{
+ const t=PRICE_TICKETS.find(t=>t.id==="ipad-13"),s=t.slots.find(s=>s.id==="pro-1tb-wifi");
+ const products=[{sapArticle:"STD",sapDescription:"iPad Pro 13 M5 1TB Space Black",normalPrice:43_500_000,meta:s.match},{sapArticle:"NANO",sapDescription:"iPad Pro 13 M5 1TB Space Black Nano-Glass",normalPrice:45_500_000,meta:s.match}];
+ assert.equal(resolvePriceTickets(products,[t])[0].slots.find(x=>x.id===s.id).currentFullPrice,43_500_000);
 });
