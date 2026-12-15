@@ -846,6 +846,82 @@ export default function M238AppleUI() {
           color-scheme: dark;
         }
 
+
+        /* Desktop polish: same components and layout, calmer surfaces and hierarchy. */
+        @media (min-width:1024px) {
+          html:not(.dark) body.m238-apple-ui {
+            --block-bg: #f3f5f8;
+            --block-surface: #ffffff;
+            --block-border: #e2e7ef;
+            --m238-bg: #f3f5f8;
+            --m238-panel-subtle: #f3f5f8;
+            --m238-text: #172033;
+            --m238-muted: #58657a;
+            --m238-border: #e2e7ef;
+            --m238-accent: #245dd8;
+            --m238-accent-hover: #194cbb;
+            --m238-shadow-xs: 0 1px 2px rgba(19,33,60,.05);
+            --m238-shadow-sm: 0 2px 8px rgba(19,33,60,.055);
+            --m238-shadow-md: 0 5px 18px rgba(19,33,60,.07);
+          }
+          html:not(.dark) body.m238-apple-ui .m238-sidebar {
+            --m238-sidebar-bg: #ffffff;
+            --m238-sidebar-bg-2: #ffffff;
+            --m238-sidebar-text: #35425a;
+            --m238-sidebar-muted: #62718b;
+            background: #ffffff !important;
+            border-right-color: #e2e7ef !important;
+            box-shadow: none;
+          }
+          html:not(.dark) body.m238-apple-ui .m238-sidebar .m238-sidebar-brand .font-extrabold,
+          html:not(.dark) body.m238-apple-ui .m238-sidebar nav > div > button {
+            color: #172033 !important;
+          }
+          html:not(.dark) body.m238-apple-ui .m238-sidebar [class*="text-white/70"] {
+            color: #58657a !important;
+          }
+          html:not(.dark) body.m238-apple-ui .m238-sidebar .m238-sidebar-brand {
+            border-color: #e2e7ef !important;
+          }
+          html:not(.dark) body.m238-apple-ui .m238-sidebar .size-11 {
+            background: #245dd8 !important;
+            box-shadow: none !important;
+          }
+          html:not(.dark) body.m238-apple-ui .m238-sidebar nav button svg,
+          html:not(.dark) body.m238-apple-ui .m238-sidebar [data-m238-sidebar-close] {
+            color: #52627c !important;
+          }
+          html:not(.dark) body.m238-apple-ui .m238-sidebar nav button:hover {
+            background: #f0f3f8 !important;
+            color: #172033 !important;
+          }
+          html:not(.dark) body.m238-apple-ui .m238-sidebar nav :is(button.is-active,button[aria-current="page"],button[class*="bg-white/20"]) {
+            background: #eaf0ff !important;
+            color: #19479f !important;
+            border-color: #dde8fe !important;
+            box-shadow: none !important;
+          }
+          html:not(.dark) body.m238-apple-ui .m238-sidebar nav :is(button.is-active,button[aria-current="page"],button[class*="bg-white/20"]) svg {
+            color: #245dd8 !important;
+          }
+          html:not(.dark) body.m238-apple-ui .m238-main > header {
+            background: #ffffff !important;
+            border-color: #e2e7ef !important;
+            box-shadow: none !important;
+          }
+          html:not(.dark) body.m238-apple-ui .m238-overview-canvas :is(section,section > div > div)[class*="rounded-2xl"] {
+            border-color: #e2e7ef !important;
+            box-shadow: 0 1px 3px rgba(19,33,60,.06) !important;
+          }
+          body.m238-apple-ui .m238-overview-canvas :is(table, b, .font-black) {
+            font-variant-numeric: tabular-nums;
+          }
+          body.m238-apple-ui :is(.m238-sidebar,.m238-main) :is(button,a):focus-visible {
+            outline: 2px solid var(--m238-accent);
+            outline-offset: 2px;
+          }
+        }
+
         @media (prefers-reduced-motion: reduce) {
           body.m238-apple-ui *,
           body.m238-apple-ui *::before,
