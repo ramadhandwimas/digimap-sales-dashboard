@@ -13,7 +13,7 @@ const validSubmitQty=(value:number)=>Number.isSafeInteger(value)&&value>=0;
 
 const monitorClock=new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"});
 const monitorHour=new Intl.DateTimeFormat("en-GB",{hour:"2-digit",hourCycle:"h23",timeZone:"Asia/Jakarta"});
-function MonitoringStatus({today,day,rangeMode}:{today:string;day:string;rangeMode:boolean}){
+function MonitoringStatus({today,day,rangeMode,onOpenForm}:{today:string;day:string;rangeMode:boolean;onOpenForm:()=>void}){
  const [snapshot,setSnapshot]=useState<MonitorSnapshot|null>(null);
  const [attempt,setAttempt]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
  const [schedule,setSchedule]=useState<MonitorRoster|null>(null);
@@ -44,12 +44,14 @@ function MonitoringStatus({today,day,rangeMode}:{today:string;day:string;rangeMo
   <div className="lc-monitor-head"><div><h3>Monitoring Submit M238</h3><p>{rangeMode?"Status untuk tanggal akhir rentang.":"Status untuk tanggal pilihan."} Laporan pengganti tetap dihitung.</p></div><button type="button" className="lc-refresh" aria-label="Perbarui status submit" disabled={loading} onClick={()=>setAttempt(n=>n+1)}><RefreshCw size={17}/></button></div>
   {loading?<p role="status">Memuat status dari Monitoring…</p>:error?<p role="alert">{error}</p>:covered?<>
    <p><strong>{received.length}/4 laporan tercatat</strong> · {dateLabel(day)}</p>
+   <p>Terakhir dicek {dateLabel(new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta"}).format(new Date(snapshot.checkedAt)))} · {monitorClock.format(new Date(snapshot.checkedAt))} WIB.</p>
    <ul className="lc-monitor-list">{MONITOR_ROSTERS.map(({label,name})=>{
     const status=monitorRowStatus(received.includes(label),closing,schedule?.date===day?schedule.shifts[label]??"unknown":"unknown");
     return <li key={label}><div><strong>{name}</strong><small>{label}</small></div><div className="lc-monitor-result"><span data-state={status.state}>{status.text}</span>{status.detail?<small>{status.detail}</small>:null}</div></li>;
    })}</ul>
-   <p>Terakhir dicek {dateLabel(new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta"}).format(new Date(snapshot.checkedAt)))} · {monitorClock.format(new Date(snapshot.checkedAt))} WIB.</p>
   </>:<p>Status tanggal ini belum tersedia di sumber Monitoring.</p>}
+  <button type="button" className="lc-submit-link" aria-haspopup="dialog" onClick={onOpenForm}><FileText size={17}/>Kirim Laporan Harian</button>
+   <a href={MONITORING_URL} target="_blank" rel="noopener noreferrer" className="lc-trainer-fallback">Buka Monitoring di tab baru <ExternalLink size={13}/></a>
  </section>;
 }
 
@@ -104,15 +106,13 @@ export default function LobChampion(){
   <header className="lc-heading"><div><span><Trophy size={17}/>Report penjualan per LOB</span><h2>LOB Champion</h2></div><button type="button" className="lc-refresh" disabled={loading||!valid} onClick={refresh} aria-label="Perbarui LOB Champion"><RefreshCw size={19}/></button></header>
   <div className="lc-modes" role="group" aria-label="Periode LOB Champion">{([{key:"daily",label:"Harian"},{key:"weekly",label:"Weekly"},{key:"mtd",label:"Tanggal 1–berjalan"},{key:"range",label:"Rentang"}] as const).map(item=><button key={item.key} type="button" className={mode===item.key?"active":""} aria-pressed={mode===item.key} onClick={()=>setMode(item.key)}>{item.label}</button>)}</div>
   <div className="lc-filters">{mode==="range"?<><label>Dari tanggal<input aria-label="Dari tanggal" type="date" value={start} max={end||today} onChange={event=>setStart(event.target.value)}/></label><label>Sampai tanggal<input aria-label="Sampai tanggal" type="date" value={end} min={start} max={today} onChange={event=>setEnd(event.target.value)}/></label></>:<label>{mode==="weekly"?"Pilih tanggal dalam week":mode==="mtd"?"Tanggal terakhir bulan laporan":"Tanggal penjualan & laporan"}<input type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>}</div>
-  <MonitoringStatus today={today} day={mode==="range"?end:date} rangeMode={mode==="range"}/>
+  <MonitoringStatus today={today} day={mode==="range"?end:date} rangeMode={mode==="range"} onOpenForm={()=>setTrainerOpen(true)}/>
   {!valid?<p className="lc-error" role="alert">Pilih tanggal yang valid, maksimal 366 hari dan tidak melewati hari ini.</p>:<p className="lc-period">{dateLabel(range.from)}{range.from!==range.to?` s.d. ${dateLabel(range.to)}`:""}{mode==="weekly"?" · Minggu–Sabtu, sampai hari berjalan":""}</p>}
   <nav className="lc-lobs" aria-label="Pilih LOB">{CHAMPION_LOBS.map(item=><button type="button" key={item.key} className={selected===item.key?"active":""} aria-pressed={selected===item.key} onClick={()=>{setSelected(item.key);setNotice("")}}><span>{item.label}</span><b>{currentReport?`${num(currentReport.lobs.find(lob=>lob.key===item.key)?.qty||0)} unit`:"—"}</b><small>{CHAMPION_PICS[item.key]||"PIC belum diisi"}</small></button>)}</nav>
-  <section className="lc-submit" aria-label="Kirim Laporan Harian">
-   <h3>Kirim Laporan Harian</h3>
-   <p>Isi sesi demo aktual dan kirim setelah closing. Form resmi Trainer bisa dibuka tanpa meninggalkan M238.</p>
+  <section className="lc-submit" aria-label="Siapkan Angka Laporan">
+   <h3>Siapkan Angka Laporan</h3>
+   <p>Cek angka untuk tanggal pilihan. Saat closing, isi jumlah demo aktual di Form Trainer.</p>
    {mode!=="daily"?<p>Pilih <strong>Harian</strong> untuk menyiapkan angka per tanggal.</p>:!monitoringLobs[selected]?<p>Form Monitoring menerima Mac, iPad, Apple Watch, dan AirPods. Pilih salah satunya untuk menyiapkan angka.</p>:currentReport&&lob&&!loading?<MonitoringReport key={`${range.to}:${selected}`} date={range.to} lob={lob} isLive={currentReport.liveDates.includes(range.to)}/>:null}
-   <button type="button" className="lc-submit-link" aria-haspopup="dialog" onClick={()=>setTrainerOpen(true)}><FileText size={17}/>Buka Form Trainer</button>
-   <a href={MONITORING_URL} target="_blank" rel="noopener noreferrer" className="lc-trainer-fallback">Buka Monitoring di tab baru <ExternalLink size={13}/></a>
    {trainerOpen?<TrainerForm close={()=>setTrainerOpen(false)}/>:null}
   </section>
   {loading?<p className="lc-status" role="status">Memuat penjualan LOB…</p>:error?<div className="lc-error" role="alert"><p>{error}</p><button type="button" onClick={refresh}>Coba lagi</button></div>:lob&&currentReport?<>
