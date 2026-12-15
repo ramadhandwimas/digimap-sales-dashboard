@@ -69,11 +69,15 @@ export default function M238MotionSystem(){
         lastStage=stage;lastView=key;
         cancelMotion();
         if(!key.endsWith(":overview")&&typeof stage.animate==="function"){
-          playing.push(stage.animate([{opacity:.45},{opacity:1}],{duration:280,easing:"ease-out"}));
-          const eligible=Array.from(stage.querySelectorAll<HTMLElement>("section,article,.m238-soft-card,.m238-subcard"))
-            .filter(el=>el.offsetParent!==null&&el.getBoundingClientRect().top<window.innerHeight+60);
-          const outermost=eligible.filter(el=>!eligible.some(parent=>parent!==el&&parent.contains(el))).slice(0,5);
-          outermost.forEach((el,index)=>playing.push(el.animate([{opacity:.25,translate:"0 10px"},{opacity:1,translate:"0 0"}],{duration:380,delay:index*55,fill:"backwards",easing:"cubic-bezier(.22,1,.36,1)"})));
+          // Limit motion to the heading and first panels, not the complete page or table.
+          const heading=stage.querySelector<HTMLElement>("h1,h2");
+          const group=inline?(stage.querySelector<HTMLElement>(".m238-native-view")?.firstElementChild??stage):stage;
+          const candidates=[heading,...Array.from(group.children).slice(0,4)]
+            .filter((el):el is HTMLElement=>el instanceof HTMLElement&&el!==heading?.parentElement);
+          const targets=Array.from(new Set(candidates))
+            .filter(el=>!candidates.some(parent=>parent!==el&&parent.contains(el))).slice(0,3);
+          if(!targets.length&&heading)targets.push(heading);
+          targets.forEach((el,index)=>playing.push(el.animate([{opacity:.62,translate:"0 5px"},{opacity:1,translate:"0 0"}],{duration:190,delay:index*25,easing:"cubic-bezier(.22,1,.36,1)"})));
         }
       });
     };

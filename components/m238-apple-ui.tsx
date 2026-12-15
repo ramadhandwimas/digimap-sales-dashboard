@@ -96,6 +96,25 @@ export default function M238AppleUI() {
       }
     };
 
+    // Coalesce desktop theme/layout scans; updated tables can emit many mutations.
+    let darkCanvasFrame = 0;
+    let desktopDarkCanvasWasActive = false;
+    const updateDarkCanvas = () => {
+      if (!desktopQuery.matches) {
+        window.cancelAnimationFrame(darkCanvasFrame);
+        darkCanvasFrame = 0;
+        normalizeDarkCanvas();
+        return;
+      }
+      const dark = document.documentElement.classList.contains("dark");
+      if ((!dark && !desktopDarkCanvasWasActive) || darkCanvasFrame) return;
+      darkCanvasFrame = window.requestAnimationFrame(() => {
+        darkCanvasFrame = 0;
+        desktopDarkCanvasWasActive = document.documentElement.classList.contains("dark");
+        normalizeDarkCanvas();
+      });
+    };
+
     const apply = () => {
       const aside = document.querySelector("aside") as HTMLElement | null;
       const main = document.querySelector("main") as HTMLElement | null;
@@ -105,7 +124,7 @@ export default function M238AppleUI() {
       aside.classList.add("m238-sidebar");
       main.classList.add("m238-main");
 
-      normalizeDarkCanvas();
+      updateDarkCanvas();
 
       const brand = aside.querySelector(
         ".p-5 > div.flex.items-center.gap-3",
@@ -135,21 +154,21 @@ export default function M238AppleUI() {
     observer.observe(document.body, { childList: true, subtree: true });
 
     const themeObserver = new MutationObserver(() => {
-      window.requestAnimationFrame(() => {
-        normalizeDarkCanvas();
-      });
+      if (desktopQuery.matches) updateDarkCanvas();
+      else window.requestAnimationFrame(normalizeDarkCanvas);
     });
     themeObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["class"],
     });
 
-    window.addEventListener("resize", normalizeDarkCanvas);
+    window.addEventListener("resize", updateDarkCanvas);
 
     return () => {
       observer.disconnect();
       themeObserver.disconnect();
-      window.removeEventListener("resize", normalizeDarkCanvas);
+      window.removeEventListener("resize", updateDarkCanvas);
+      window.cancelAnimationFrame(darkCanvasFrame);
       window.removeEventListener("m238-sidebar-toggle", toggle);
       window.removeEventListener("click", onDesktopSelection, true);
       window.removeEventListener("keydown", onDesktopEscape);
