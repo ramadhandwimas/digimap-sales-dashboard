@@ -2,7 +2,8 @@
 import {useEffect,useRef,useState} from "react";
 import {ChevronDown,Copy,ExternalLink,RefreshCw,Trophy} from "lucide-react";
 import {CHAMPION_LOBS,CHAMPION_PICS,championRange,championReportText,validChampionDate,type ChampionKey,type ChampionMode,type ChampionReport} from "@/lib/lob-champion";
-import type {MonitorSnapshot,MonitorLob} from "@/lib/lob-champion-monitor";
+import type {MonitorSnapshot} from "@/lib/lob-champion-monitor";
+import {MONITOR_ROSTERS,monitorRowStatus,type MonitorRoster} from "@/lib/lob-monitor-roster";
 import "@/app/lob-champion.css";
 const money=(value:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(value),num=(value:number)=>new Intl.NumberFormat("id-ID").format(value);
 const dateLabel=(value:string)=>new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${value}T00:00:00Z`));
@@ -10,14 +11,12 @@ const MONITORING_URL="https://ztevejob.github.io/LOB-Champion/";
 const monitoringLobs:Partial<Record<ChampionKey,string>>={mac:"Mac",ipad:"iPad",watch:"Apple Watch",airpods:"AirPods"};
 const validSubmitQty=(value:number)=>Number.isSafeInteger(value)&&value>=0;
 
-const monitorRosters:ReadonlyArray<{label:MonitorLob;key:ChampionKey}>=[
- {label:"Mac",key:"mac"},{label:"iPad",key:"ipad"},{label:"Apple Watch",key:"watch"},{label:"AirPods",key:"airpods"}
-];
 const monitorClock=new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"});
 const monitorHour=new Intl.DateTimeFormat("en-GB",{hour:"2-digit",hourCycle:"h23",timeZone:"Asia/Jakarta"});
 function MonitoringStatus({today}:{today:string}){
  const [day,setDay]=useState(today),[snapshot,setSnapshot]=useState<MonitorSnapshot|null>(null);
  const [attempt,setAttempt]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
+ const [schedule,setSchedule]=useState<MonitorRoster|null>(null);
  useEffect(()=>{
   const controller=new AbortController();
   setError("");setLoading(true);
@@ -29,6 +28,15 @@ function MonitoringStatus({today}:{today:string}){
    .finally(()=>{if(!controller.signal.aborted)setLoading(false)});
   return()=>controller.abort();
  },[attempt]);
+ useEffect(()=>{
+  setSchedule(null);
+  if(!validChampionDate(day)||day>today)return;
+  const controller=new AbortController();
+  fetch("/api/lob-champion-roster?"+new URLSearchParams({date:day}),{cache:"no-store",signal:controller.signal})
+   .then(async response=>{if(!response.ok)return;const payload:MonitorRoster=await response.json();if(!controller.signal.aborted&&payload.date===day&&payload.shifts)setSchedule(payload)})
+   .catch(()=>{});
+  return()=>controller.abort();
+ },[day,today,attempt]);
  const covered=snapshot&&validChampionDate(day)&&day>=snapshot.firstDate&&day<=today;
  const received=covered?(snapshot.days[day]??[]):[];
  const closing=day===today&&(!snapshot||Number(monitorHour.format(new Date(snapshot.checkedAt)))<22);
@@ -37,9 +45,9 @@ function MonitoringStatus({today}:{today:string}){
   <div className="lc-filters"><label>Tanggal laporan<input type="date" value={day} max={today} onChange={e=>setDay(e.target.value)}/></label></div>
   {loading?<p role="status">Memuat status dari Monitoring…</p>:error?<p role="alert">{error}</p>:covered?<>
    <p><strong>{received.length}/4 laporan tercatat</strong> · {dateLabel(day)}</p>
-   <ul className="lc-monitor-list">{monitorRosters.map(({label,key})=>{
-    const done=received.includes(label);
-    return <li key={key}><div><strong>{label}</strong><small>{CHAMPION_PICS[key]}</small></div><span data-state={done?"done":closing?"pending":"missing"}>{done?"✓ Sudah masuk":closing?"◷ Menunggu closing":"! Belum tercatat"}</span></li>;
+   <ul className="lc-monitor-list">{MONITOR_ROSTERS.map(({label,name})=>{
+    const status=monitorRowStatus(received.includes(label),closing,schedule?.date===day?schedule.shifts[label]??"unknown":"unknown");
+    return <li key={label}><div><strong>{name}</strong><small>{label}</small></div><div className="lc-monitor-result"><span data-state={status.state}>{status.text}</span>{status.detail?<small>{status.detail}</small>:null}</div></li>;
    })}</ul>
    <p>Terakhir dicek {dateLabel(new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta"}).format(new Date(snapshot.checkedAt)))} · {monitorClock.format(new Date(snapshot.checkedAt))} WIB.</p>
   </>:<p>Status tanggal ini belum tersedia di sumber Monitoring.</p>}
