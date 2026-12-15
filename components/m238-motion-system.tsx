@@ -52,7 +52,42 @@ export default function M238MotionSystem(){
       }
     };
 
+    const desktop=window.matchMedia("(min-width:1024px)");
+    const motion=window.matchMedia("(min-width:1024px) and (prefers-reduced-motion:no-preference)");
+    const scope=root();
+    let frame=0, lastView="", lastStage:HTMLElement|null=null, playing:Animation[]=[];
+    const cancelMotion=()=>{playing.forEach(animation=>animation.cancel());playing=[];};
+    const syncDesktop=()=>{
+      window.cancelAnimationFrame(frame);
+      if(!scope||!motion.matches){lastStage=null;lastView="";cancelMotion();return;}
+      frame=window.requestAnimationFrame(()=>{
+        const host=scope.querySelector<HTMLElement>("[data-inline-view-host]");
+        const inline=host?.style.display!=="none"&&host?.style.visibility!=="hidden"?host?.querySelector<HTMLElement>("[data-inline-native][data-m238-motion-view]"):null;
+        const stage=inline||scope;
+        const key=`${inline?"inline":"shell"}:${stage.dataset.m238MotionView??""}`;
+        if(stage===lastStage&&key===lastView)return;
+        lastStage=stage;lastView=key;
+        cancelMotion();
+        if(!key.endsWith(":overview")&&typeof stage.animate==="function"){
+          playing.push(stage.animate([{opacity:.45},{opacity:1}],{duration:280,easing:"ease-out"}));
+          const eligible=Array.from(stage.querySelectorAll<HTMLElement>("section,article,.m238-soft-card,.m238-subcard"))
+            .filter(el=>el.offsetParent!==null&&el.getBoundingClientRect().top<window.innerHeight+60);
+          const outermost=eligible.filter(el=>!eligible.some(parent=>parent!==el&&parent.contains(el))).slice(0,5);
+          outermost.forEach((el,index)=>playing.push(el.animate([{opacity:.25,translate:"0 10px"},{opacity:1,translate:"0 0"}],{duration:380,delay:index*55,fill:"backwards",easing:"cubic-bezier(.22,1,.36,1)"})));
+        }
+      });
+    };
+    const selector="[data-m238-motion-view],[data-inline-view-host]";
+    const observer=scope?new MutationObserver(records=>{
+      const isStage=(node:Node)=>node instanceof Element&&(node.matches(selector)||Boolean(node.querySelector(selector)));
+      if(records.some(record=>record.type==="attributes"||[...record.addedNodes,...record.removedNodes].some(isStage)))syncDesktop();
+    }):null;
+    if(scope)observer?.observe(scope,{subtree:true,childList:true,attributes:true,attributeFilter:["data-m238-motion-view"]});
+    motion.addEventListener("change",syncDesktop);
+    syncDesktop();
+
     const navClick=(event:MouseEvent)=>{
+      if(desktop.matches)return;
       const target=event.target as Element|null;
       const button=target?.closest("aside nav button") as HTMLButtonElement|null;
       if(!button||button.hasAttribute("aria-expanded"))return;
@@ -65,10 +100,14 @@ export default function M238MotionSystem(){
     };
 
     document.addEventListener("click",navClick,true);
-    const readyTimer=window.setTimeout(animateStage,60);
+    const readyTimer=window.setTimeout(()=>{if(!desktop.matches)animateStage();},60);
 
     return()=>{
       window.clearTimeout(readyTimer);
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      motion.removeEventListener("change",syncDesktop);
+      cancelMotion();
       document.removeEventListener("click",navClick,true);
       document.body.classList.remove("m238-motion-ready");
     };

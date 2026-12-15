@@ -692,6 +692,7 @@ export default function M238AppleUI() {
             padding-left: 70px !important;
           }
 
+          body.m238-apple-ui.m238-motion-ready .m238-sidebar,
           body.m238-apple-ui .m238-sidebar {
             position: fixed !important;
             inset: 0 auto 0 0 !important;
@@ -703,20 +704,21 @@ export default function M238AppleUI() {
             visibility: visible;
             will-change: transform, opacity;
             transition:
-              transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-              opacity 160ms ease,
+              transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 240ms ease,
               visibility 0s linear;
           }
 
+          body.m238-apple-ui.m238-motion-ready.m238-sidebar-hidden .m238-sidebar,
           body.m238-sidebar-hidden .m238-sidebar {
             transform: translateX(-100%);
             opacity: 0;
             visibility: hidden;
             pointer-events: none;
             transition:
-              transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 260ms cubic-bezier(0.4, 0, 1, 1),
               opacity 140ms ease,
-              visibility 0s linear 240ms;
+              visibility 0s linear 260ms;
           }
 
           body.m238-apple-ui .m238-main,
@@ -739,7 +741,7 @@ export default function M238AppleUI() {
             z-index: 70;
             border: 0;
             padding: 0;
-            background: rgba(15,23,42,.18);
+            background: rgba(15,23,42,.22);
             opacity: 0;
             visibility: hidden;
             pointer-events: none;
@@ -752,6 +754,19 @@ export default function M238AppleUI() {
             pointer-events: auto;
             transition: opacity 160ms ease, visibility 0s;
           }
+        }
+
+        @media (min-width:1024px) and (prefers-reduced-motion:no-preference) {
+          body.m238-apple-ui:not(.m238-sidebar-hidden) .m238-sidebar :is(.m238-sidebar-brand, nav > *) {
+            animation: m238-drawer-items 325ms cubic-bezier(.22,1,.36,1) backwards;
+            animation-delay: 55ms;
+          }
+          body.m238-apple-ui:not(.m238-sidebar-hidden) .m238-sidebar nav > :nth-child(2) { animation-delay: 100ms; }
+          body.m238-apple-ui:not(.m238-sidebar-hidden) .m238-sidebar nav > :nth-child(n+3) { animation-delay: 145ms; }
+        }
+        @keyframes m238-drawer-items {
+          from { opacity: 0; translate: -10px 0; }
+          to { opacity: 1; translate: 0 0; }
         }
 
         /* Mobile — prioritize scanning, not desktop compression */

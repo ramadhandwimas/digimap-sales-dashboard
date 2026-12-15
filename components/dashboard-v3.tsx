@@ -831,7 +831,7 @@ fileRef = useRef<HTMLInputElement>(null),
             </div>
           </div>
         </header>
-        <div className="px-4 pt-6 sm:px-7">
+        <div className="px-4 pt-6 sm:px-7" data-m238-motion-view={tab}>
           {tab === "dashboard" && <OverviewBootPlaceholder />}{" "}
           {tab === "daily" && <DailySales />}{" "}
           {tab === "staff" && (
