@@ -16,6 +16,14 @@ test('LOB Champion UI changes LOB without refetching, filters periods, copies th
  const submit=root.root.findByProps({'aria-label':'Kirim Laporan Harian'}),form=submit.findByType('a');
  assert.equal(form.props.href,'https://ztevejob.github.io/LOB-Champion/');
  assert.equal(form.props.rel,'noopener noreferrer');
+ assert.equal(submit.findAllByType('iframe').length,0);
+ await renderer.act(async()=>button('Buka Form Trainer').props.onClick());
+ const frame=submit.findByType('iframe');
+ assert.equal(frame.props.src,form.props.href);
+ assert.equal(frame.props.sandbox,'allow-scripts allow-forms allow-same-origin');
+ assert.equal(frame.props.referrerPolicy,'no-referrer');
+ await renderer.act(async()=>submit.findByProps({'aria-label':'Tutup form Trainer'}).props.onClick());
+ assert.equal(submit.findAllByType('iframe').length,0);
  const qtyButton=prefix=>submit.findAllByType('button').find(b=>plain(b.children).startsWith(prefix));
  assert.equal(qtyButton('Qty Pribadi').props.disabled,true);
  await renderer.act(async()=>qtyButton('Qty Store').props.onClick());assert.equal(copy,'1');

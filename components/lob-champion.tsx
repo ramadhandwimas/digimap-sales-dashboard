@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {ChevronDown,Copy,ExternalLink,RefreshCw,Trophy} from "lucide-react";
+import {ChevronDown,Copy,ExternalLink,FileText,RefreshCw,Trophy,X} from "lucide-react";
 import {CHAMPION_LOBS,CHAMPION_PICS,championRange,championReportText,validChampionDate,type ChampionKey,type ChampionMode,type ChampionReport} from "@/lib/lob-champion";
 import type {MonitorSnapshot} from "@/lib/lob-champion-monitor";
 import {MONITOR_ROSTERS,monitorRowStatus,type MonitorRoster} from "@/lib/lob-monitor-roster";
@@ -73,8 +73,22 @@ function MonitoringReport({date,lob,isLive}:{date:string;lob:ChampionReport["lob
  </div>;
 }
 
+function TrainerForm({close}:{close:()=>void}){
+ const ref=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{const dialog=ref.current;if(dialog&&!dialog.open)dialog.showModal()},[]);
+ return <dialog ref={ref} className="lc-trainer-dialog" aria-labelledby="lc-trainer-title" onClose={close}>
+  <div className="lc-trainer-bar">
+   <div><h3 id="lc-trainer-title">Form Laporan Trainer</h3><p>Pilih <strong>Form Submit</strong>, isi laporan M238, lalu konfirmasi di form.</p></div>
+   <button type="button" className="lc-refresh" aria-label="Tutup form Trainer" onClick={close}><X size={20}/></button>
+  </div>
+  <iframe src={MONITORING_URL} title="Form resmi Monitoring LOB Champion Trainer" sandbox="allow-scripts allow-forms allow-same-origin" referrerPolicy="no-referrer"/>
+  <footer><span>Kalau form tidak tampil di sini,</span> <a href={MONITORING_URL} target="_blank" rel="noopener noreferrer">buka di tab baru <ExternalLink size={13}/></a>.</footer>
+ </dialog>;
+}
+
 export default function LobChampion(){
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta"}).format(new Date()),[mode,setMode]=useState<ChampionMode>("daily"),[date,setDate]=useState(today),[start,setStart]=useState(`${today.slice(0,7)}-01`),[end,setEnd]=useState(today),[selected,setSelected]=useState<ChampionKey>("iphone"),[report,setReport]=useState<ChampionReport|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[revision,setRevision]=useState(0),fresh=useRef(false);
+ const [trainerOpen,setTrainerOpen]=useState(false);
  const range=championRange(mode,date,start,end,today),valid=validChampionDate(range.from)&&validChampionDate(range.to)&&range.from<=range.to&&range.to<=today&&(Date.parse(range.to)-Date.parse(range.from))/86400000<=365;
  const refresh=()=>{fresh.current=true;setRevision(value=>value+1)};
  useEffect(()=>{const onRefresh=()=>{fresh.current=true;setRevision(value=>value+1)};window.addEventListener("m238:lob-champion-refresh",onRefresh);return()=>window.removeEventListener("m238:lob-champion-refresh",onRefresh)},[]);
@@ -96,9 +110,11 @@ export default function LobChampion(){
   <nav className="lc-lobs" aria-label="Pilih LOB">{CHAMPION_LOBS.map(item=><button type="button" key={item.key} className={selected===item.key?"active":""} aria-pressed={selected===item.key} onClick={()=>{setSelected(item.key);setNotice("")}}><span>{item.label}</span><b>{currentReport?`${num(currentReport.lobs.find(lob=>lob.key===item.key)?.qty||0)} unit`:"—"}</b><small>{CHAMPION_PICS[item.key]||"PIC belum diisi"}</small></button>)}</nav>
   <section className="lc-submit" aria-label="Kirim Laporan Harian">
    <h3>Kirim Laporan Harian</h3>
-   <p>Buka situs Monitoring, lalu pilih <strong>Form Submit</strong>. Isi sesi demo aktual dan kirim setelah closing.</p>
+   <p>Isi sesi demo aktual dan kirim setelah closing. Form resmi Trainer bisa dibuka tanpa meninggalkan M238.</p>
    {mode!=="daily"?<p>Pilih <strong>Harian</strong> untuk menyiapkan angka per tanggal.</p>:!monitoringLobs[selected]?<p>Form Monitoring menerima Mac, iPad, Apple Watch, dan AirPods. Pilih salah satunya untuk menyiapkan angka.</p>:currentReport&&lob&&!loading?<MonitoringReport key={`${range.to}:${selected}`} date={range.to} lob={lob} isLive={currentReport.liveDates.includes(range.to)}/>:null}
-   <a href={MONITORING_URL} target="_blank" rel="noopener noreferrer" className="lc-submit-link"><ExternalLink size={17}/>Buka Monitoring LOB Champion</a>
+   <button type="button" className="lc-submit-link" aria-haspopup="dialog" onClick={()=>setTrainerOpen(true)}><FileText size={17}/>Buka Form Trainer</button>
+   <a href={MONITORING_URL} target="_blank" rel="noopener noreferrer" className="lc-trainer-fallback">Buka Monitoring di tab baru <ExternalLink size={13}/></a>
+   {trainerOpen?<TrainerForm close={()=>setTrainerOpen(false)}/>:null}
   </section>
   {loading?<p className="lc-status" role="status">Memuat penjualan LOB…</p>:error?<div className="lc-error" role="alert"><p>{error}</p><button type="button" onClick={refresh}>Coba lagi</button></div>:lob&&currentReport?<>
    <div className="lc-total"><span>{label} · M238</span><strong>{num(lob.qty)} unit</strong><b>{money(lob.amount)}</b><small>{lob.staff.length} staff yang menjual</small></div>
