@@ -1,0 +1,15 @@
+.amount{display:inline-grid;grid-template-columns:minmax(0,1fr)}
+.amountFinal,.amountRoll{grid-area:1 / 1}
+.amountRoll{display:none}
+@media (min-width:1024px) and (prefers-reduced-motion:no-preference){
+ .reveal{animation:arrive 300ms cubic-bezier(.22,1,.36,1) both}
+ .kpi{animation:arrive 420ms cubic-bezier(.22,1,.36,1) both}
+ .kpi:nth-child(2){animation-delay:55ms}
+ .kpi:nth-child(3){animation-delay:110ms}
+ .kpi:nth-child(4){animation-delay:165ms}
+ .amountFinal{opacity:0}
+ .amountRoll{display:block;font-variant-numeric:tabular-nums}
+ .chart{animation:draw 560ms cubic-bezier(.22,1,.36,1) both}
+ @keyframes arrive{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+ @keyframes draw{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+}
