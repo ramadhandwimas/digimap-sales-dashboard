@@ -2,12 +2,49 @@
 import {useEffect,useRef,useState} from "react";
 import {ChevronDown,Copy,ExternalLink,RefreshCw,Trophy} from "lucide-react";
 import {CHAMPION_LOBS,CHAMPION_PICS,championRange,championReportText,validChampionDate,type ChampionKey,type ChampionMode,type ChampionReport} from "@/lib/lob-champion";
+import type {MonitorSnapshot,MonitorLob} from "@/lib/lob-champion-monitor";
 import "@/app/lob-champion.css";
 const money=(value:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(value),num=(value:number)=>new Intl.NumberFormat("id-ID").format(value);
 const dateLabel=(value:string)=>new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${value}T00:00:00Z`));
 const MONITORING_URL="https://ztevejob.github.io/LOB-Champion/";
 const monitoringLobs:Partial<Record<ChampionKey,string>>={mac:"Mac",ipad:"iPad",watch:"Apple Watch",airpods:"AirPods"};
 const validSubmitQty=(value:number)=>Number.isSafeInteger(value)&&value>=0;
+
+const monitorRosters:ReadonlyArray<{label:MonitorLob;key:ChampionKey}>=[
+ {label:"Mac",key:"mac"},{label:"iPad",key:"ipad"},{label:"Apple Watch",key:"watch"},{label:"AirPods",key:"airpods"}
+];
+const monitorClock=new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"});
+const monitorHour=new Intl.DateTimeFormat("en-GB",{hour:"2-digit",hourCycle:"h23",timeZone:"Asia/Jakarta"});
+function MonitoringStatus({today}:{today:string}){
+ const [day,setDay]=useState(today),[snapshot,setSnapshot]=useState<MonitorSnapshot|null>(null);
+ const [attempt,setAttempt]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
+ useEffect(()=>{
+  const controller=new AbortController();
+  setError("");setLoading(true);
+  fetch("/api/lob-champion-monitor",{cache:"no-store",signal:controller.signal})
+   .then(async response=>{if(!response.ok)throw Error("Monitoring belum bisa diverifikasi.");const payload:MonitorSnapshot=await response.json();
+    if(!payload?.days||!validChampionDate(payload.firstDate)||!Number.isFinite(Date.parse(payload.checkedAt)))throw Error("Monitoring belum bisa diverifikasi.");
+    if(!controller.signal.aborted)setSnapshot(payload);
+   }).catch(()=>{if(!controller.signal.aborted){setSnapshot(null);setError("Monitoring belum bisa diverifikasi. Status kosong bukan berarti belum submit.")}})
+   .finally(()=>{if(!controller.signal.aborted)setLoading(false)});
+  return()=>controller.abort();
+ },[attempt]);
+ const covered=snapshot&&validChampionDate(day)&&day>=snapshot.firstDate&&day<=today;
+ const received=covered?(snapshot.days[day]??[]):[];
+ const closing=day===today&&(!snapshot||Number(monitorHour.format(new Date(snapshot.checkedAt)))<22);
+ return <section className="lc-submit lc-monitor" aria-label="Monitoring Submit M238">
+  <div className="lc-monitor-head"><div><h3>Monitoring Submit M238</h3><p>Cek laporan yang sudah masuk, termasuk dari petugas pengganti.</p></div><button type="button" className="lc-refresh" aria-label="Perbarui status submit" disabled={loading} onClick={()=>setAttempt(n=>n+1)}><RefreshCw size={17}/></button></div>
+  <div className="lc-filters"><label>Tanggal laporan<input type="date" value={day} max={today} onChange={e=>setDay(e.target.value)}/></label></div>
+  {loading?<p role="status">Memuat status dari Monitoring…</p>:error?<p role="alert">{error}</p>:covered?<>
+   <p><strong>{received.length}/4 laporan tercatat</strong> · {dateLabel(day)}</p>
+   <ul className="lc-monitor-list">{monitorRosters.map(({label,key})=>{
+    const done=received.includes(label);
+    return <li key={key}><div><strong>{label}</strong><small>{CHAMPION_PICS[key]}</small></div><span data-state={done?"done":closing?"pending":"missing"}>{done?"✓ Sudah masuk":closing?"◷ Menunggu closing":"! Belum tercatat"}</span></li>;
+   })}</ul>
+   <p>Terakhir dicek {dateLabel(new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta"}).format(new Date(snapshot.checkedAt)))} · {monitorClock.format(new Date(snapshot.checkedAt))} WIB.</p>
+  </>:<p>Status tanggal ini belum tersedia di sumber Monitoring.</p>}
+ </section>;
+}
 
 function MonitoringReport({date,lob,isLive}:{date:string;lob:ChampionReport["lobs"][number];isLive:boolean}){
  const [staffId,setStaffId]=useState(""),[feedback,setFeedback]=useState("");
@@ -44,6 +81,7 @@ export default function LobChampion(){
  const copy=async()=>{if(!currentReport)return;try{await navigator.clipboard.writeText(championReportText(currentReport,selected));setNotice(`Report ${label} sudah disalin. Tinggal tempel ke WhatsApp.`)}catch{setNotice("Belum bisa menyalin otomatis. Tekan lama teks report di bawah untuk menyalin.")}};
  return <section className="lc-workspace" aria-label="LOB Champion">
   <header className="lc-heading"><div><span><Trophy size={17}/>Report penjualan per LOB</span><h2>LOB Champion</h2></div><button type="button" className="lc-refresh" disabled={loading||!valid} onClick={refresh} aria-label="Perbarui LOB Champion"><RefreshCw size={19}/></button></header>
+  <MonitoringStatus today={today}/>
   <div className="lc-modes" role="group" aria-label="Periode LOB Champion">{([{key:"daily",label:"Harian"},{key:"weekly",label:"Weekly"},{key:"mtd",label:"Tanggal 1–berjalan"},{key:"range",label:"Rentang"}] as const).map(item=><button key={item.key} type="button" className={mode===item.key?"active":""} aria-pressed={mode===item.key} onClick={()=>setMode(item.key)}>{item.label}</button>)}</div>
   <div className="lc-filters">{mode==="range"?<><label>Dari tanggal<input aria-label="Dari tanggal" type="date" value={start} max={end||today} onChange={event=>setStart(event.target.value)}/></label><label>Sampai tanggal<input aria-label="Sampai tanggal" type="date" value={end} min={start} max={today} onChange={event=>setEnd(event.target.value)}/></label></>:<label>{mode==="weekly"?"Pilih tanggal dalam week":mode==="mtd"?"Tanggal terakhir bulan laporan":"Tanggal penjualan"}<input aria-label="Tanggal penjualan" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>}</div>
   {!valid?<p className="lc-error" role="alert">Pilih tanggal yang valid, maksimal 366 hari dan tidak melewati hari ini.</p>:<p className="lc-period">{dateLabel(range.from)}{range.from!==range.to?` s.d. ${dateLabel(range.to)}`:""}{mode==="weekly"?" · Minggu–Sabtu, sampai hari berjalan":""}</p>}
