@@ -9,7 +9,6 @@ const money=(value:number)=>new Intl.NumberFormat("id-ID",{style:"currency",curr
 const dateLabel=(value:string)=>new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${value}T00:00:00Z`));
 const MONITORING_URL="https://ztevejob.github.io/LOB-Champion/";
 const monitoringLobs:Partial<Record<ChampionKey,string>>={mac:"Mac",ipad:"iPad",watch:"Apple Watch",airpods:"AirPods"};
-const validSubmitQty=(value:number)=>Number.isSafeInteger(value)&&value>=0;
 
 const monitorClock=new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"});
 const monitorHour=new Intl.DateTimeFormat("en-GB",{hour:"2-digit",hourCycle:"h23",timeZone:"Asia/Jakarta"});
@@ -55,25 +54,6 @@ function MonitoringStatus({today,day,rangeMode,onOpenForm}:{today:string;day:str
  </section>;
 }
 
-function MonitoringReport({date,lob,isLive}:{date:string;lob:ChampionReport["lobs"][number];isLive:boolean}){
- const [staffId,setStaffId]=useState(""),[feedback,setFeedback]=useState("");
- const person=lob.staff.find(item=>item.id===staffId);
- const personal=staffId==="off"?0:person?.qty;
- const storeReady=validSubmitQty(lob.qty),personalReady=personal!==undefined&&validSubmitQty(personal)&&storeReady&&personal<=lob.qty;
- const copyQty=async(value:number,label:string)=>{try{await navigator.clipboard.writeText(String(value));setFeedback(`${label} disalin.`)}catch{setFeedback("Salin angka secara manual.")}};
- return <div className="lc-submit-draft">
-  <p><strong>{dateLabel(date)} · M238 · {monitoringLobs[lob.key]}</strong><br/>{isLive?"Angka dari SPW live. Pastikan upload terakhir sudah mencakup closing.":"Angka dari Data Copas. Cocokkan dengan rekap closing."}</p>
-  <label>Qty Pribadi untuk<select value={staffId} onChange={event=>{setStaffId(event.target.value);setFeedback("")}}><option value="">Pilih nama Champion yang tercatat jualan</option>{lob.staff.map(staff=><option key={staff.id} value={staff.id}>{staff.name}</option>)}<option value="off">Champion OFF / libur</option></select></label>
-  {!staffId?<p>Kalau nama tidak muncul, cek rekap dulu sebelum isi 0 di form.</p>:null}
-  <div className="lc-submit-fields">
-   <button type="button" disabled={!storeReady} onClick={()=>void copyQty(lob.qty,"Qty Store")}>Qty Store<strong>{num(lob.qty)} <Copy size={15}/></strong></button>
-   <button type="button" disabled={!personalReady} onClick={()=>{if(personalReady)void copyQty(personal,"Qty Pribadi")}}>Qty Pribadi<strong>{personal===undefined?"—":num(personal)} <Copy size={15}/></strong></button>
-  </div>
-  {!storeReady||(personal!==undefined&&!personalReady)?<p role="alert">Cek ulang rekap. Qty harus bilangan bulat, tidak negatif, dan Qty Pribadi tidak melebihi Qty Store.</p>:null}
-  {feedback?<p role="status">{feedback}</p>:null}
- </div>;
-}
-
 function TrainerForm({close}:{close:()=>void}){
  const ref=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const dialog=ref.current;if(dialog&&!dialog.open)dialog.showModal()},[]);
@@ -109,12 +89,7 @@ export default function LobChampion(){
   <MonitoringStatus today={today} day={mode==="range"?end:date} rangeMode={mode==="range"} onOpenForm={()=>setTrainerOpen(true)}/>
   {!valid?<p className="lc-error" role="alert">Pilih tanggal yang valid, maksimal 366 hari dan tidak melewati hari ini.</p>:<p className="lc-period">{dateLabel(range.from)}{range.from!==range.to?` s.d. ${dateLabel(range.to)}`:""}{mode==="weekly"?" · Minggu–Sabtu, sampai hari berjalan":""}</p>}
   <nav className="lc-lobs" aria-label="Pilih LOB">{CHAMPION_LOBS.map(item=><button type="button" key={item.key} className={selected===item.key?"active":""} aria-pressed={selected===item.key} onClick={()=>{setSelected(item.key);setNotice("")}}><span>{item.label}</span><b>{currentReport?`${num(currentReport.lobs.find(lob=>lob.key===item.key)?.qty||0)} unit`:"—"}</b><small>{CHAMPION_PICS[item.key]||"PIC belum diisi"}</small></button>)}</nav>
-  <section className="lc-submit" aria-label="Siapkan Angka Laporan">
-   <h3>Siapkan Angka Laporan</h3>
-   <p>Cek angka untuk tanggal pilihan. Saat closing, isi jumlah demo aktual di Form Trainer.</p>
-   {mode!=="daily"?<p>Pilih <strong>Harian</strong> untuk menyiapkan angka per tanggal.</p>:!monitoringLobs[selected]?<p>Form Monitoring menerima Mac, iPad, Apple Watch, dan AirPods. Pilih salah satunya untuk menyiapkan angka.</p>:currentReport&&lob&&!loading?<MonitoringReport key={`${range.to}:${selected}`} date={range.to} lob={lob} isLive={currentReport.liveDates.includes(range.to)}/>:null}
-   {trainerOpen?<TrainerForm close={()=>setTrainerOpen(false)}/>:null}
-  </section>
+  {trainerOpen?<TrainerForm close={()=>setTrainerOpen(false)}/>:null}
   {loading?<p className="lc-status" role="status">Memuat penjualan LOB…</p>:error?<div className="lc-error" role="alert"><p>{error}</p><button type="button" onClick={refresh}>Coba lagi</button></div>:lob&&currentReport?<>
    <div className="lc-total"><span>{label} · M238</span><strong>{num(lob.qty)} unit</strong><b>{money(lob.amount)}</b><small>{lob.staff.length} staff yang menjual</small></div>
    <div className="lc-pic"><span>PIC {label}</span><strong>{lob.pic||"Belum ditentukan"}</strong><small>Penanggung jawab report seluruh penjualan {label} di M238.</small></div>
