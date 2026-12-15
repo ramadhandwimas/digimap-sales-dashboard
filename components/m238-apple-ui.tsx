@@ -7,9 +7,6 @@ export default function M238AppleUI() {
   const [hidden, setHidden] = useState(true);
 
   useEffect(() => {
-    const mobile = window.matchMedia("(max-width:1023px)").matches;
-    const saved = localStorage.getItem("m238-sidebar-hidden") === "1";
-    const initialHidden = mobile ? true : saved;
 
     setHidden(initialHidden);
     document.body.classList.add("m238-apple-ui");
@@ -18,25 +15,47 @@ export default function M238AppleUI() {
     const setSidebarHidden = (next: boolean) => {
       setHidden(next);
       document.body.classList.toggle("m238-sidebar-hidden", next);
-      if (!mobile) localStorage.setItem("m238-sidebar-hidden", next ? "1" : "0");
     };
 
     const toggle = () =>
       setHidden((current) => {
         const next = !current;
         document.body.classList.toggle("m238-sidebar-hidden", next);
-        if (!mobile) localStorage.setItem("m238-sidebar-hidden", next ? "1" : "0");
         return next;
       });
 
     const closeAfterNav = (event: MouseEvent) => {
-      if (!mobile) return;
+      if (!window.matchMedia("(max-width:1023px)").matches) return;
       const target = event.target as HTMLElement | null;
       const control = target?.closest("nav a, nav button") as HTMLElement | null;
       if (!control || control.hasAttribute("aria-expanded")) return;
       setSidebarHidden(true);
     };
 
+    const desktopQuery = window.matchMedia("(min-width:1024px)");
+    const closeDesktopMenu = () => {
+      if (document.body.classList.contains("m238-sidebar-hidden")) return;
+      setSidebarHidden(true);
+      window.requestAnimationFrame(() => {
+        const focused = document.activeElement;
+        if (!focused || focused === document.body || focused.closest(".m238-sidebar, .m238-sidebar-overlay")) {
+          document.querySelector<HTMLButtonElement>(".m238-menu-open")?.focus({preventScroll:true});
+        }
+      });
+    };
+    const onDesktopSelection = (event: MouseEvent) => {
+      if (!desktopQuery.matches) return;
+      const item = (event.target as Element | null)?.closest<HTMLElement>(".m238-sidebar nav a[href], .m238-sidebar nav button");
+      if (!item || item.matches(":disabled,[aria-disabled='true'],[aria-expanded],[aria-haspopup]")) return;
+      const sibling = item.nextElementSibling;
+      // Older injected menus use a group button followed by a submenu DIV.
+      if (item.tagName === "BUTTON" && item.parentElement?.tagName !== "NAV" &&
+          sibling?.tagName === "DIV" && sibling.querySelector("button, a[href]")) return;
+      closeDesktopMenu();
+    };
+    const onDesktopEscape = (event: KeyboardEvent) => {
+      if (desktopQuery.matches && event.key === "Escape" && !event.defaultPrevented) closeDesktopMenu();
+    };
     const normalizeDarkCanvas = () => {
       const isDark = document.documentElement.classList.contains("dark");
       const main = document.querySelector(".m238-main") as HTMLElement | null;
@@ -107,6 +126,8 @@ export default function M238AppleUI() {
     };
 
     window.addEventListener("m238-sidebar-toggle", toggle);
+    window.addEventListener("click", onDesktopSelection, true);
+    window.addEventListener("keydown", onDesktopEscape);
     document.addEventListener("click", closeAfterNav, true);
     apply();
 
@@ -130,6 +151,8 @@ export default function M238AppleUI() {
       themeObserver.disconnect();
       window.removeEventListener("resize", normalizeDarkCanvas);
       window.removeEventListener("m238-sidebar-toggle", toggle);
+      window.removeEventListener("click", onDesktopSelection, true);
+      window.removeEventListener("keydown", onDesktopEscape);
       document.removeEventListener("click", closeAfterNav, true);
       document.body.classList.remove("m238-apple-ui", "m238-sidebar-hidden");
     };
@@ -658,20 +681,21 @@ export default function M238AppleUI() {
           background: var(--m238-panel-subtle) !important;
         }
 
-        /* Desktop sidebar collapse: keep the shell as a grid so main content never drops below the sidebar */
+        /* Desktop drawer: opening the menu does not move or resize the page. */
         @media (min-width:1024px) {
           body.m238-apple-ui .m238-app-shell {
             display: grid !important;
-            grid-template-columns: 248px minmax(0,1fr) !important;
-            transition: grid-template-columns 240ms cubic-bezier(0.22, 1, 0.36, 1);
+            grid-template-columns: minmax(0,1fr) !important;
           }
 
-          body.m238-sidebar-hidden .m238-app-shell {
-            display: grid !important;
-            grid-template-columns: 0 minmax(0,1fr) !important;
+          body.m238-apple-ui .m238-main > header > div {
+            padding-left: 70px !important;
           }
 
           body.m238-apple-ui .m238-sidebar {
+            position: fixed !important;
+            inset: 0 auto 0 0 !important;
+            z-index: 80 !important;
             width: 248px !important;
             min-width: 248px !important;
             transform: translateX(0);
@@ -703,14 +727,30 @@ export default function M238AppleUI() {
             margin: 0 !important;
           }
 
-          body.m238-sidebar-hidden .m238-main > div[class*="px-4"] {
+          body.m238-apple-ui .m238-main > div[class*="px-4"] {
             max-width: 1700px;
             padding-left: 32px !important;
             padding-right: 32px !important;
           }
 
           .m238-sidebar-overlay {
-            display: none !important;
+            position: fixed;
+            inset: 0;
+            z-index: 70;
+            border: 0;
+            padding: 0;
+            background: rgba(15,23,42,.18);
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 160ms ease, visibility 0s linear 160ms;
+          }
+
+          .m238-sidebar-overlay.is-open {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transition: opacity 160ms ease, visibility 0s;
           }
         }
 
