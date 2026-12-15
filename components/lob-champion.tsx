@@ -13,8 +13,8 @@ const validSubmitQty=(value:number)=>Number.isSafeInteger(value)&&value>=0;
 
 const monitorClock=new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"});
 const monitorHour=new Intl.DateTimeFormat("en-GB",{hour:"2-digit",hourCycle:"h23",timeZone:"Asia/Jakarta"});
-function MonitoringStatus({today,onSnapshot}:{today:string;onSnapshot:(value:MonitorSnapshot|null)=>void}){
- const [day,setDay]=useState(today),[snapshot,setSnapshot]=useState<MonitorSnapshot|null>(null);
+function MonitoringStatus({today,day,onSnapshot}:{today:string;day:string;onSnapshot:(value:MonitorSnapshot|null)=>void}){
+ const [snapshot,setSnapshot]=useState<MonitorSnapshot|null>(null);
  const [attempt,setAttempt]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
  const [schedule,setSchedule]=useState<MonitorRoster|null>(null);
  useEffect(()=>{
@@ -42,7 +42,6 @@ function MonitoringStatus({today,onSnapshot}:{today:string;onSnapshot:(value:Mon
  const closing=day===today&&(!snapshot||Number(monitorHour.format(new Date(snapshot.checkedAt)))<22);
  return <section className="lc-submit lc-monitor" aria-label="Monitoring Submit M238">
   <div className="lc-monitor-head"><div><h3>Monitoring Submit M238</h3><p>Cek laporan yang sudah masuk, termasuk dari petugas pengganti.</p></div><button type="button" className="lc-refresh" aria-label="Perbarui status submit" disabled={loading} onClick={()=>setAttempt(n=>n+1)}><RefreshCw size={17}/></button></div>
-  <div className="lc-filters"><label>Tanggal laporan<input type="date" value={day} max={today} onChange={e=>setDay(e.target.value)}/></label></div>
   {loading?<p role="status">Memuat status dari Monitoring…</p>:error?<p role="alert">{error}</p>:covered?<>
    <p><strong>{received.length}/4 laporan tercatat</strong> · {dateLabel(day)}</p>
    <ul className="lc-monitor-list">{MONITOR_ROSTERS.map(({label,name})=>{
@@ -106,7 +105,7 @@ export default function LobChampion(){
  return <section className="lc-workspace" aria-label="LOB Champion">
   <header className="lc-heading"><div><span><Trophy size={17}/>Report penjualan per LOB</span><h2>LOB Champion</h2></div><button type="button" className="lc-refresh" disabled={loading||!valid} onClick={refresh} aria-label="Perbarui LOB Champion"><RefreshCw size={19}/></button></header>
   <div className="lc-modes" role="group" aria-label="Periode LOB Champion">{([{key:"daily",label:"Harian"},{key:"weekly",label:"Weekly"},{key:"mtd",label:"Tanggal 1–berjalan"},{key:"range",label:"Rentang"}] as const).map(item=><button key={item.key} type="button" className={mode===item.key?"active":""} aria-pressed={mode===item.key} onClick={()=>setMode(item.key)}>{item.label}</button>)}</div>
-  <div className="lc-filters">{mode==="range"?<><label>Dari tanggal<input aria-label="Dari tanggal" type="date" value={start} max={end||today} onChange={event=>setStart(event.target.value)}/></label><label>Sampai tanggal<input aria-label="Sampai tanggal" type="date" value={end} min={start} max={today} onChange={event=>setEnd(event.target.value)}/></label></>:<label>{mode==="weekly"?"Pilih tanggal dalam week":mode==="mtd"?"Tanggal terakhir bulan laporan":"Tanggal penjualan"}<input aria-label="Tanggal penjualan" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>}</div>
+  <div className="lc-filters">{mode==="range"?<><label>Dari tanggal<input aria-label="Dari tanggal" type="date" value={start} max={end||today} onChange={event=>setStart(event.target.value)}/></label><label>Sampai tanggal<input aria-label="Sampai tanggal" type="date" value={end} min={start} max={today} onChange={event=>setEnd(event.target.value)}/></label></>:<label>{mode==="weekly"?"Pilih tanggal dalam week":mode==="mtd"?"Sampai tanggal":"Tanggal"}<input aria-label={mode==="daily"?"Tanggal":"Tanggal acuan"} type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>}</div>
   {!valid?<p className="lc-error" role="alert">Pilih tanggal yang valid, maksimal 366 hari dan tidak melewati hari ini.</p>:<p className="lc-period">{dateLabel(range.from)}{range.from!==range.to?` s.d. ${dateLabel(range.to)}`:""}{mode==="weekly"?" · Minggu–Sabtu, sampai hari berjalan":""}</p>}
   <nav className="lc-lobs" aria-label="Pilih LOB">{CHAMPION_LOBS.map(item=><button type="button" key={item.key} className={selected===item.key?"active":""} aria-pressed={selected===item.key} onClick={()=>{setSelected(item.key);setNotice("")}}><span>{item.label}</span><b>{currentReport?`${num(currentReport.lobs.find(lob=>lob.key===item.key)?.qty||0)} unit`:"—"}</b><small>{CHAMPION_PICS[item.key]||"PIC belum diisi"}</small></button>)}</nav>
   <section className="lc-submit" aria-label="Kirim Laporan Harian">
@@ -114,7 +113,7 @@ export default function LobChampion(){
    {mode!=="daily"?<p>Pilih <strong>Harian</strong> untuk menyiapkan angka per tanggal.</p>:!monitoringLobs[selected]?<div className="lc-draft-options" aria-label="Pilih LOB untuk laporan"><p>Pilih LOB yang mau dilaporkan:</p>{CHAMPION_LOBS.filter(item=>monitoringLobs[item.key]).map(item=><button type="button" key={item.key} onClick={()=>{setSelected(item.key);setNotice("")}}>{monitoringLobs[item.key]}</button>)}</div>:currentReport&&lob&&!loading?<DraftDirectReport key={`${range.to}:${selected}`} date={range.to} lob={lob} isLive={currentReport.liveDates.includes(range.to)} submitted={!!receipts?.days[range.to]?.some(item=>item===monitoringLobs[selected])} closing={range.to===today&&Number(monitorHour.format(new Date()))<22}/>:null}
    <a href={MONITORING_URL} target="_blank" rel="noopener noreferrer" className="lc-trainer-fallback">Buka form Trainer untuk kirim laporan hari ini <ExternalLink size={13}/></a>
   </section>
-  <MonitoringStatus today={today} onSnapshot={setReceipts}/>
+  <MonitoringStatus today={today} day={mode==="range"?end:date} onSnapshot={setReceipts}/>
   {loading?<p className="lc-status" role="status">Memuat penjualan LOB…</p>:error?<div className="lc-error" role="alert"><p>{error}</p><button type="button" onClick={refresh}>Coba lagi</button></div>:lob&&currentReport?<>
    <div className="lc-total"><span>{label} · M238</span><strong>{num(lob.qty)} unit</strong><b>{money(lob.amount)}</b><small>{lob.staff.length} staff yang menjual</small></div>
    <div className="lc-pic"><span>PIC {label}</span><strong>{lob.pic||"Belum ditentukan"}</strong><small>Penanggung jawab report seluruh penjualan {label} di M238.</small></div>
