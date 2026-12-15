@@ -54,27 +54,37 @@ function MonitoringStatus({today,onSnapshot}:{today:string;onSnapshot:(value:Mon
  </section>;
 }
 
-function DraftDirectReport({date,lob,isLive,submitted,checked,closing}:{date:string;lob:ChampionReport["lobs"][number];isLive:boolean;submitted:boolean;checked:boolean;closing:boolean}){
- const champion=MONITOR_ROSTERS.find(x=>x.label===monitoringLobs[lob.key]);
+function DraftDirectReport({date,lob,isLive,submitted,closing}:{date:string;lob:ChampionReport["lobs"][number];isLive:boolean;submitted:boolean;closing:boolean}){
+ const category=monitoringLobs[lob.key]!;
+ const champion=MONITOR_ROSTERS.find(x=>x.label===category);
  const normalized=(v:string)=>v.trim().replace(/\s+/g," ").toLowerCase();
  const matches=champion?lob.staff.filter(staff=>normalized(staff.name)===normalized(champion.name)):[];
- const [demo,setDemo]=useState(""),[mode,setMode]=useState<"normal"|"off"|"zero">("normal"),[reviewed,setReviewed]=useState(false);
- const personal=mode!=="normal"?0:matches.length===1?matches[0].qty:undefined;
- const haveQty=personal!==undefined&&validSubmitQty(personal)&&validSubmitQty(lob.qty)&&personal<=lob.qty;
- const demoq=/^(?:0|[1-9]\d*)$/.test(demo)&&validSubmitQty(Number(demo));
- const ready=haveQty&&demoq&&checked&&!submitted&&!closing;
+ const [demo,setDemo]=useState(""),[manualQty,setManualQty]=useState(""),[off,setOff]=useState(false);
+ useEffect(()=>{
+  const controller=new AbortController();
+  fetch("/api/lob-champion-roster?"+new URLSearchParams({date}),{cache:"no-store",signal:controller.signal})
+   .then(async response=>{if(!response.ok)return;const payload:MonitorRoster=await response.json();if(!controller.signal.aborted&&payload.date===date)setOff(payload.shifts[category]==="off")})
+   .catch(()=>{});
+  return()=>controller.abort();
+ },[category,date]);
+ const automatic=matches.length===1&&validSubmitQty(matches[0].qty)&&matches[0].qty<=lob.qty?matches[0].qty:undefined;
+ const personal=off?0:automatic;
+ const validManual=manualQty!==""&&validSubmitQty(Number(manualQty))&&Number(manualQty)<=lob.qty;
+ const showQtyError=personal===undefined&&manualQty!==""&&!validManual;
+ const demoValid=demo===""||validSubmitQty(Number(demo));
  return <section className="lc-submit-draft" aria-label="Draf Submit langsung">
-  <p><strong>{dateLabel(date)} · M238 · {monitoringLobs[lob.key]}</strong><br/>{champion?.name}</p>
-  <div className="lc-native-qty"><p>Qty Store<strong>{num(lob.qty)}</strong></p><p>Qty Pribadi<strong>{personal===undefined?"Perlu cek":num(personal)}</strong></p></div>
-  <div className="lc-filters"><label>Kondisi Champion<select value={mode} onChange={e=>{setMode(e.target.value as typeof mode);setReviewed(false)}}><option value="normal">Bertugas · ambil penjualan Champion</option><option value="zero">Bertugas · sudah cek, tidak ada penjualan pribadi</option><option value="off">OFF · laporan diisi pengganti</option></select></label>
-  <label>Total demo toko<input type="number" min="0" step="1" inputMode="numeric" value={demo} placeholder="Isi jumlah aktual, termasuk 0" onChange={e=>{setDemo(e.target.value);setReviewed(false)}}/></label></div>
-  <p>{isLive?"Qty Store masih dari SPW live. Cek sudah mencakup closing.":"Qty Store dari Data Copas. Cocokkan dengan penjualan akhir."} Isi demo toko aktual, termasuk demo pengganti.</p>
-  {submitted?<p role="status">✓ Laporan untuk tanggal dan LOB ini sudah tercatat di Monitoring. Jangan kirim ulang.</p>:!checked?<p>Belum dapat memeriksa apakah laporan ini sudah tercatat.</p>:closing?<p>Laporan baru bisa dikirim setelah closing.</p>:null}
-  {personal===undefined?<p>Nama Champion belum cocok dengan data penjualan. Jangan anggap otomatis 0.</p>:!haveQty?<p role="alert">Cek kuantitas: Qty Pribadi tidak boleh melebihi Qty Store.</p>:null}
-  <button type="button" className="lc-submit-link" disabled={!ready} onClick={()=>setReviewed(true)}>Cek draf</button>
-  {reviewed?<p role="status">Draf diperiksa: {lob.qty} unit toko, {personal} unit pribadi, {Number(demo)} demo. Belum dikirim.</p>:null}
-  <button type="button" className="lc-submit-link" disabled aria-describedby="lc-draft-blocker">Submit ke Monitoring Trainer</button>
-  <p id="lc-draft-blocker">Versi uji saja. Pengiriman baru diaktifkan setelah koneksi resmi Trainer tersedia dan bisa mengonfirmasi laporan tersimpan.</p>
+  <div className="lc-draft-summary"><strong>{category} · {dateLabel(date)}</strong><p>{champion?.name}{off?" · OFF":""}</p></div>
+  <div className="lc-native-qty">
+   <div><label>Penjualan Champion{personal===undefined?<input aria-label="Penjualan Champion (unit)" type="number" min="0" max={Math.max(0,lob.qty)} step="1" inputMode="numeric" value={manualQty} placeholder="Isi unit" onChange={e=>setManualQty(e.target.value)}/>:<strong>{num(personal)} unit</strong>}</label><small>{off?"0 karena Champion libur":personal===undefined?"Isi setelah cek. Kalau tidak jual, isi 0.":"Unit yang dijual Champion"}</small></div>
+   <div><span>Penjualan Toko</span><strong>{num(lob.qty)} unit</strong><small>Sudah termasuk penjualan Champion</small></div>
+  </div>
+  {showQtyError?<p role="alert">Penjualan Champion harus angka bulat dari 0 sampai {num(lob.qty)} unit.</p>:null}
+  <div className="lc-filters"><label>Total Demo Toko<input aria-label="Total Demo Toko" type="number" min="0" step="1" inputMode="numeric" value={demo} placeholder="Isi jumlah demo, misalnya 3" onChange={e=>setDemo(e.target.value)}/></label></div>
+  <p>Hitung demo tim untuk {category}. Kalau tidak ada, isi 0.</p>
+  {!demoValid?<p role="alert">Jumlah demo harus angka bulat, minimal 0.</p>:null}
+  {submitted?<p role="status">✓ Sudah report. Jangan kirim ulang.</p>:closing&&isLive?<p>Angka masih berjalan sampai closing.</p>:null}
+  <button type="button" className="lc-submit-link" disabled aria-describedby="lc-draft-blocker">Submit Laporan</button>
+  <p id="lc-draft-blocker">Versi uji. Submit belum terhubung ke Trainer.</p>
  </section>;
 }
 
@@ -95,17 +105,16 @@ export default function LobChampion(){
  const copy=async()=>{if(!currentReport)return;try{await navigator.clipboard.writeText(championReportText(currentReport,selected));setNotice(`Report ${label} sudah disalin. Tinggal tempel ke WhatsApp.`)}catch{setNotice("Belum bisa menyalin otomatis. Tekan lama teks report di bawah untuk menyalin.")}};
  return <section className="lc-workspace" aria-label="LOB Champion">
   <header className="lc-heading"><div><span><Trophy size={17}/>Report penjualan per LOB</span><h2>LOB Champion</h2></div><button type="button" className="lc-refresh" disabled={loading||!valid} onClick={refresh} aria-label="Perbarui LOB Champion"><RefreshCw size={19}/></button></header>
-  <MonitoringStatus today={today} onSnapshot={setReceipts}/>
   <div className="lc-modes" role="group" aria-label="Periode LOB Champion">{([{key:"daily",label:"Harian"},{key:"weekly",label:"Weekly"},{key:"mtd",label:"Tanggal 1–berjalan"},{key:"range",label:"Rentang"}] as const).map(item=><button key={item.key} type="button" className={mode===item.key?"active":""} aria-pressed={mode===item.key} onClick={()=>setMode(item.key)}>{item.label}</button>)}</div>
   <div className="lc-filters">{mode==="range"?<><label>Dari tanggal<input aria-label="Dari tanggal" type="date" value={start} max={end||today} onChange={event=>setStart(event.target.value)}/></label><label>Sampai tanggal<input aria-label="Sampai tanggal" type="date" value={end} min={start} max={today} onChange={event=>setEnd(event.target.value)}/></label></>:<label>{mode==="weekly"?"Pilih tanggal dalam week":mode==="mtd"?"Tanggal terakhir bulan laporan":"Tanggal penjualan"}<input aria-label="Tanggal penjualan" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>}</div>
   {!valid?<p className="lc-error" role="alert">Pilih tanggal yang valid, maksimal 366 hari dan tidak melewati hari ini.</p>:<p className="lc-period">{dateLabel(range.from)}{range.from!==range.to?` s.d. ${dateLabel(range.to)}`:""}{mode==="weekly"?" · Minggu–Sabtu, sampai hari berjalan":""}</p>}
   <nav className="lc-lobs" aria-label="Pilih LOB">{CHAMPION_LOBS.map(item=><button type="button" key={item.key} className={selected===item.key?"active":""} aria-pressed={selected===item.key} onClick={()=>{setSelected(item.key);setNotice("")}}><span>{item.label}</span><b>{currentReport?`${num(currentReport.lobs.find(lob=>lob.key===item.key)?.qty||0)} unit`:"—"}</b><small>{CHAMPION_PICS[item.key]||"PIC belum diisi"}</small></button>)}</nav>
   <section className="lc-submit" aria-label="Kirim Laporan Harian">
-   <h3>Submit Laporan dari M238 · Versi uji</h3>
-   <p>Cek angka closing, isi total demo, lalu periksa draf. Tidak ada data yang dikirim dari versi uji ini.</p>
-   {mode!=="daily"?<p>Pilih <strong>Harian</strong> untuk menyiapkan angka per tanggal.</p>:!monitoringLobs[selected]?<p>Form Monitoring menerima Mac, iPad, Apple Watch, dan AirPods. Pilih salah satunya untuk menyiapkan angka.</p>:currentReport&&lob&&!loading?<DraftDirectReport key={`${range.to}:${selected}`} date={range.to} lob={lob} isLive={currentReport.liveDates.includes(range.to)} checked={!!receipts&&range.to>=receipts.firstDate} submitted={!!receipts?.days[range.to]?.some(item=>item===monitoringLobs[selected])} closing={range.to===today&&Number(monitorHour.format(new Date()))<22}/>:null}
-   <a href={MONITORING_URL} target="_blank" rel="noopener noreferrer" className="lc-trainer-fallback">Untuk laporan asli, gunakan form resmi Trainer <ExternalLink size={13}/></a>
+   <h3>Laporan Harian LOB</h3>
+   {mode!=="daily"?<p>Pilih <strong>Harian</strong> untuk menyiapkan angka per tanggal.</p>:!monitoringLobs[selected]?<div className="lc-draft-options" aria-label="Pilih LOB untuk laporan"><p>Pilih LOB yang mau dilaporkan:</p>{CHAMPION_LOBS.filter(item=>monitoringLobs[item.key]).map(item=><button type="button" key={item.key} onClick={()=>{setSelected(item.key);setNotice("")}}>{monitoringLobs[item.key]}</button>)}</div>:currentReport&&lob&&!loading?<DraftDirectReport key={`${range.to}:${selected}`} date={range.to} lob={lob} isLive={currentReport.liveDates.includes(range.to)} submitted={!!receipts?.days[range.to]?.some(item=>item===monitoringLobs[selected])} closing={range.to===today&&Number(monitorHour.format(new Date()))<22}/>:null}
+   <a href={MONITORING_URL} target="_blank" rel="noopener noreferrer" className="lc-trainer-fallback">Buka form Trainer untuk kirim laporan hari ini <ExternalLink size={13}/></a>
   </section>
+  <MonitoringStatus today={today} onSnapshot={setReceipts}/>
   {loading?<p className="lc-status" role="status">Memuat penjualan LOB…</p>:error?<div className="lc-error" role="alert"><p>{error}</p><button type="button" onClick={refresh}>Coba lagi</button></div>:lob&&currentReport?<>
    <div className="lc-total"><span>{label} · M238</span><strong>{num(lob.qty)} unit</strong><b>{money(lob.amount)}</b><small>{lob.staff.length} staff yang menjual</small></div>
    <div className="lc-pic"><span>PIC {label}</span><strong>{lob.pic||"Belum ditentukan"}</strong><small>Penanggung jawab report seluruh penjualan {label} di M238.</small></div>
