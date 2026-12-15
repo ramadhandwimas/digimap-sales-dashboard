@@ -8,9 +8,9 @@ export default function M238AppleUI() {
 
   useEffect(() => {
 
-    setHidden(initialHidden);
+    setHidden(true);
     document.body.classList.add("m238-apple-ui");
-    document.body.classList.toggle("m238-sidebar-hidden", initialHidden);
+    document.body.classList.add("m238-sidebar-hidden");
 
     const setSidebarHidden = (next: boolean) => {
       setHidden(next);
