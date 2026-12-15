@@ -807,7 +807,9 @@ fileRef = useRef<HTMLInputElement>(null),
                 {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
               </button>
               <button
-                onClick={() => void load(true)}
+                onClick={() => {
+                  if(window.dispatchEvent(new Event("m238:overview-refresh",{cancelable:true})))void load(true);
+                }}
                 className="flex items-center gap-2 rounded-xl border bg-white px-3 py-2 text-sm font-semibold dark:bg-slate-900"
               >
                 <RefreshCw
