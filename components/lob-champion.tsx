@@ -1,19 +1,19 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {ChevronDown,Copy,ExternalLink,FileText,RefreshCw,Trophy,X} from "lucide-react";
+import {ChevronDown,Copy,ExternalLink,RefreshCw,Trophy} from "lucide-react";
 import {CHAMPION_LOBS,CHAMPION_PICS,championRange,championReportText,validChampionDate,type ChampionKey,type ChampionMode,type ChampionReport} from "@/lib/lob-champion";
-import type {MonitorSnapshot} from "@/lib/lob-champion-monitor";
+import type {MonitorSnapshot,MonitorLob} from "@/lib/lob-champion-monitor";
 import {MONITOR_ROSTERS,monitorRowStatus,type MonitorRoster} from "@/lib/lob-monitor-roster";
 import "@/app/lob-champion.css";
 const money=(value:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(value),num=(value:number)=>new Intl.NumberFormat("id-ID").format(value);
 const dateLabel=(value:string)=>new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${value}T00:00:00Z`));
 const MONITORING_URL="https://ztevejob.github.io/LOB-Champion/";
-const monitoringLobs:Partial<Record<ChampionKey,string>>={mac:"Mac",ipad:"iPad",watch:"Apple Watch",airpods:"AirPods"};
+const monitoringLobs:Partial<Record<ChampionKey,MonitorLob>>={mac:"Mac",ipad:"iPad",watch:"Apple Watch",airpods:"AirPods"};
 const validSubmitQty=(value:number)=>Number.isSafeInteger(value)&&value>=0;
 
 const monitorClock=new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"});
 const monitorHour=new Intl.DateTimeFormat("en-GB",{hour:"2-digit",hourCycle:"h23",timeZone:"Asia/Jakarta"});
-function MonitoringStatus({today}:{today:string}){
+function MonitoringStatus({today,onSnapshot}:{today:string;onSnapshot:(value:MonitorSnapshot|null)=>void}){
  const [day,setDay]=useState(today),[snapshot,setSnapshot]=useState<MonitorSnapshot|null>(null);
  const [attempt,setAttempt]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
  const [schedule,setSchedule]=useState<MonitorRoster|null>(null);
@@ -23,11 +23,11 @@ function MonitoringStatus({today}:{today:string}){
   fetch("/api/lob-champion-monitor",{cache:"no-store",signal:controller.signal})
    .then(async response=>{if(!response.ok)throw Error("Monitoring belum bisa diverifikasi.");const payload:MonitorSnapshot=await response.json();
     if(!payload?.days||!validChampionDate(payload.firstDate)||!Number.isFinite(Date.parse(payload.checkedAt)))throw Error("Monitoring belum bisa diverifikasi.");
-    if(!controller.signal.aborted)setSnapshot(payload);
-   }).catch(()=>{if(!controller.signal.aborted){setSnapshot(null);setError("Monitoring belum bisa diverifikasi. Status kosong bukan berarti belum submit.")}})
+    if(!controller.signal.aborted){setSnapshot(payload);onSnapshot(payload)}
+   }).catch(()=>{if(!controller.signal.aborted){setSnapshot(null);onSnapshot(null);setError("Monitoring belum bisa diverifikasi. Status kosong bukan berarti belum submit.")}})
    .finally(()=>{if(!controller.signal.aborted)setLoading(false)});
   return()=>controller.abort();
- },[attempt]);
+ },[attempt,onSnapshot]);
  useEffect(()=>{
   setSchedule(null);
   if(!validChampionDate(day)||day>today)return;
@@ -54,41 +54,33 @@ function MonitoringStatus({today}:{today:string}){
  </section>;
 }
 
-function MonitoringReport({date,lob,isLive}:{date:string;lob:ChampionReport["lobs"][number];isLive:boolean}){
- const [staffId,setStaffId]=useState(""),[feedback,setFeedback]=useState("");
- const person=lob.staff.find(item=>item.id===staffId);
- const personal=staffId==="off"?0:person?.qty;
- const storeReady=validSubmitQty(lob.qty),personalReady=personal!==undefined&&validSubmitQty(personal)&&storeReady&&personal<=lob.qty;
- const copyQty=async(value:number,label:string)=>{try{await navigator.clipboard.writeText(String(value));setFeedback(`${label} disalin.`)}catch{setFeedback("Salin angka secara manual.")}};
- return <div className="lc-submit-draft">
-  <p><strong>{dateLabel(date)} · M238 · {monitoringLobs[lob.key]}</strong><br/>{isLive?"Angka dari SPW live. Pastikan upload terakhir sudah mencakup closing.":"Angka dari Data Copas. Cocokkan dengan rekap closing."}</p>
-  <label>Qty Pribadi untuk<select value={staffId} onChange={event=>{setStaffId(event.target.value);setFeedback("")}}><option value="">Pilih nama Champion yang tercatat jualan</option>{lob.staff.map(staff=><option key={staff.id} value={staff.id}>{staff.name}</option>)}<option value="off">Champion OFF / libur</option></select></label>
-  {!staffId?<p>Kalau nama tidak muncul, cek rekap dulu sebelum isi 0 di form.</p>:null}
-  <div className="lc-submit-fields">
-   <button type="button" disabled={!storeReady} onClick={()=>void copyQty(lob.qty,"Qty Store")}>Qty Store<strong>{num(lob.qty)} <Copy size={15}/></strong></button>
-   <button type="button" disabled={!personalReady} onClick={()=>{if(personalReady)void copyQty(personal,"Qty Pribadi")}}>Qty Pribadi<strong>{personal===undefined?"—":num(personal)} <Copy size={15}/></strong></button>
-  </div>
-  {!storeReady||(personal!==undefined&&!personalReady)?<p role="alert">Cek ulang rekap. Qty harus bilangan bulat, tidak negatif, dan Qty Pribadi tidak melebihi Qty Store.</p>:null}
-  {feedback?<p role="status">{feedback}</p>:null}
- </div>;
-}
-
-function TrainerForm({close}:{close:()=>void}){
- const ref=useRef<HTMLDialogElement>(null);
- useEffect(()=>{const dialog=ref.current;if(dialog&&!dialog.open)dialog.showModal()},[]);
- return <dialog ref={ref} className="lc-trainer-dialog" aria-labelledby="lc-trainer-title" onClose={close}>
-  <div className="lc-trainer-bar">
-   <div><h3 id="lc-trainer-title">Form Laporan Trainer</h3><p>Pilih <strong>Form Submit</strong>, isi laporan M238, lalu konfirmasi di form.</p></div>
-   <button type="button" className="lc-refresh" aria-label="Tutup form Trainer" onClick={close}><X size={20}/></button>
-  </div>
-  <iframe src={MONITORING_URL} title="Form resmi Monitoring LOB Champion Trainer" sandbox="allow-scripts allow-forms allow-same-origin" referrerPolicy="no-referrer"/>
-  <footer><span>Kalau form tidak tampil di sini,</span> <a href={MONITORING_URL} target="_blank" rel="noopener noreferrer">buka di tab baru <ExternalLink size={13}/></a>.</footer>
- </dialog>;
+function DraftDirectReport({date,lob,isLive,submitted,checked,closing}:{date:string;lob:ChampionReport["lobs"][number];isLive:boolean;submitted:boolean;checked:boolean;closing:boolean}){
+ const champion=MONITOR_ROSTERS.find(x=>x.label===monitoringLobs[lob.key]);
+ const normalized=(v:string)=>v.trim().replace(/\s+/g," ").toLowerCase();
+ const matches=champion?lob.staff.filter(staff=>normalized(staff.name)===normalized(champion.name)):[];
+ const [demo,setDemo]=useState(""),[mode,setMode]=useState<"normal"|"off"|"zero">("normal"),[reviewed,setReviewed]=useState(false);
+ const personal=mode!=="normal"?0:matches.length===1?matches[0].qty:undefined;
+ const haveQty=personal!==undefined&&validSubmitQty(personal)&&validSubmitQty(lob.qty)&&personal<=lob.qty;
+ const demoq=/^(?:0|[1-9]\d*)$/.test(demo)&&validSubmitQty(Number(demo));
+ const ready=haveQty&&demoq&&checked&&!submitted&&!closing;
+ return <section className="lc-submit-draft" aria-label="Draf Submit langsung">
+  <p><strong>{dateLabel(date)} · M238 · {monitoringLobs[lob.key]}</strong><br/>{champion?.name}</p>
+  <div className="lc-native-qty"><p>Qty Store<strong>{num(lob.qty)}</strong></p><p>Qty Pribadi<strong>{personal===undefined?"Perlu cek":num(personal)}</strong></p></div>
+  <div className="lc-filters"><label>Kondisi Champion<select value={mode} onChange={e=>{setMode(e.target.value as typeof mode);setReviewed(false)}}><option value="normal">Bertugas · ambil penjualan Champion</option><option value="zero">Bertugas · sudah cek, tidak ada penjualan pribadi</option><option value="off">OFF · laporan diisi pengganti</option></select></label>
+  <label>Total demo toko<input type="number" min="0" step="1" inputMode="numeric" value={demo} placeholder="Isi jumlah aktual, termasuk 0" onChange={e=>{setDemo(e.target.value);setReviewed(false)}}/></label></div>
+  <p>{isLive?"Qty Store masih dari SPW live. Cek sudah mencakup closing.":"Qty Store dari Data Copas. Cocokkan dengan penjualan akhir."} Isi demo toko aktual, termasuk demo pengganti.</p>
+  {submitted?<p role="status">✓ Laporan untuk tanggal dan LOB ini sudah tercatat di Monitoring. Jangan kirim ulang.</p>:!checked?<p>Belum dapat memeriksa apakah laporan ini sudah tercatat.</p>:closing?<p>Laporan baru bisa dikirim setelah closing.</p>:null}
+  {personal===undefined?<p>Nama Champion belum cocok dengan data penjualan. Jangan anggap otomatis 0.</p>:!haveQty?<p role="alert">Cek kuantitas: Qty Pribadi tidak boleh melebihi Qty Store.</p>:null}
+  <button type="button" className="lc-submit-link" disabled={!ready} onClick={()=>setReviewed(true)}>Cek draf</button>
+  {reviewed?<p role="status">Draf diperiksa: {lob.qty} unit toko, {personal} unit pribadi, {Number(demo)} demo. Belum dikirim.</p>:null}
+  <button type="button" className="lc-submit-link" disabled aria-describedby="lc-draft-blocker">Submit ke Monitoring Trainer</button>
+  <p id="lc-draft-blocker">Versi uji saja. Pengiriman baru diaktifkan setelah koneksi resmi Trainer tersedia dan bisa mengonfirmasi laporan tersimpan.</p>
+ </section>;
 }
 
 export default function LobChampion(){
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta"}).format(new Date()),[mode,setMode]=useState<ChampionMode>("daily"),[date,setDate]=useState(today),[start,setStart]=useState(`${today.slice(0,7)}-01`),[end,setEnd]=useState(today),[selected,setSelected]=useState<ChampionKey>("iphone"),[report,setReport]=useState<ChampionReport|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[revision,setRevision]=useState(0),fresh=useRef(false);
- const [trainerOpen,setTrainerOpen]=useState(false);
+ const [receipts,setReceipts]=useState<MonitorSnapshot|null>(null);
  const range=championRange(mode,date,start,end,today),valid=validChampionDate(range.from)&&validChampionDate(range.to)&&range.from<=range.to&&range.to<=today&&(Date.parse(range.to)-Date.parse(range.from))/86400000<=365;
  const refresh=()=>{fresh.current=true;setRevision(value=>value+1)};
  useEffect(()=>{const onRefresh=()=>{fresh.current=true;setRevision(value=>value+1)};window.addEventListener("m238:lob-champion-refresh",onRefresh);return()=>window.removeEventListener("m238:lob-champion-refresh",onRefresh)},[]);
@@ -103,18 +95,16 @@ export default function LobChampion(){
  const copy=async()=>{if(!currentReport)return;try{await navigator.clipboard.writeText(championReportText(currentReport,selected));setNotice(`Report ${label} sudah disalin. Tinggal tempel ke WhatsApp.`)}catch{setNotice("Belum bisa menyalin otomatis. Tekan lama teks report di bawah untuk menyalin.")}};
  return <section className="lc-workspace" aria-label="LOB Champion">
   <header className="lc-heading"><div><span><Trophy size={17}/>Report penjualan per LOB</span><h2>LOB Champion</h2></div><button type="button" className="lc-refresh" disabled={loading||!valid} onClick={refresh} aria-label="Perbarui LOB Champion"><RefreshCw size={19}/></button></header>
-  <MonitoringStatus today={today}/>
+  <MonitoringStatus today={today} onSnapshot={setReceipts}/>
   <div className="lc-modes" role="group" aria-label="Periode LOB Champion">{([{key:"daily",label:"Harian"},{key:"weekly",label:"Weekly"},{key:"mtd",label:"Tanggal 1–berjalan"},{key:"range",label:"Rentang"}] as const).map(item=><button key={item.key} type="button" className={mode===item.key?"active":""} aria-pressed={mode===item.key} onClick={()=>setMode(item.key)}>{item.label}</button>)}</div>
   <div className="lc-filters">{mode==="range"?<><label>Dari tanggal<input aria-label="Dari tanggal" type="date" value={start} max={end||today} onChange={event=>setStart(event.target.value)}/></label><label>Sampai tanggal<input aria-label="Sampai tanggal" type="date" value={end} min={start} max={today} onChange={event=>setEnd(event.target.value)}/></label></>:<label>{mode==="weekly"?"Pilih tanggal dalam week":mode==="mtd"?"Tanggal terakhir bulan laporan":"Tanggal penjualan"}<input aria-label="Tanggal penjualan" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>}</div>
   {!valid?<p className="lc-error" role="alert">Pilih tanggal yang valid, maksimal 366 hari dan tidak melewati hari ini.</p>:<p className="lc-period">{dateLabel(range.from)}{range.from!==range.to?` s.d. ${dateLabel(range.to)}`:""}{mode==="weekly"?" · Minggu–Sabtu, sampai hari berjalan":""}</p>}
   <nav className="lc-lobs" aria-label="Pilih LOB">{CHAMPION_LOBS.map(item=><button type="button" key={item.key} className={selected===item.key?"active":""} aria-pressed={selected===item.key} onClick={()=>{setSelected(item.key);setNotice("")}}><span>{item.label}</span><b>{currentReport?`${num(currentReport.lobs.find(lob=>lob.key===item.key)?.qty||0)} unit`:"—"}</b><small>{CHAMPION_PICS[item.key]||"PIC belum diisi"}</small></button>)}</nav>
   <section className="lc-submit" aria-label="Kirim Laporan Harian">
-   <h3>Kirim Laporan Harian</h3>
-   <p>Isi sesi demo aktual dan kirim setelah closing. Form resmi Trainer bisa dibuka tanpa meninggalkan M238.</p>
-   {mode!=="daily"?<p>Pilih <strong>Harian</strong> untuk menyiapkan angka per tanggal.</p>:!monitoringLobs[selected]?<p>Form Monitoring menerima Mac, iPad, Apple Watch, dan AirPods. Pilih salah satunya untuk menyiapkan angka.</p>:currentReport&&lob&&!loading?<MonitoringReport key={`${range.to}:${selected}`} date={range.to} lob={lob} isLive={currentReport.liveDates.includes(range.to)}/>:null}
-   <button type="button" className="lc-submit-link" aria-haspopup="dialog" onClick={()=>setTrainerOpen(true)}><FileText size={17}/>Buka Form Trainer</button>
-   <a href={MONITORING_URL} target="_blank" rel="noopener noreferrer" className="lc-trainer-fallback">Buka Monitoring di tab baru <ExternalLink size={13}/></a>
-   {trainerOpen?<TrainerForm close={()=>setTrainerOpen(false)}/>:null}
+   <h3>Submit Laporan dari M238 · Versi uji</h3>
+   <p>Cek angka closing, isi total demo, lalu periksa draf. Tidak ada data yang dikirim dari versi uji ini.</p>
+   {mode!=="daily"?<p>Pilih <strong>Harian</strong> untuk menyiapkan angka per tanggal.</p>:!monitoringLobs[selected]?<p>Form Monitoring menerima Mac, iPad, Apple Watch, dan AirPods. Pilih salah satunya untuk menyiapkan angka.</p>:currentReport&&lob&&!loading?<DraftDirectReport key={`${range.to}:${selected}`} date={range.to} lob={lob} isLive={currentReport.liveDates.includes(range.to)} checked={!!receipts&&range.to>=receipts.firstDate} submitted={!!receipts?.days[range.to]?.some(item=>item===monitoringLobs[selected])} closing={range.to===today&&Number(monitorHour.format(new Date()))<22}/>:null}
+   <a href={MONITORING_URL} target="_blank" rel="noopener noreferrer" className="lc-trainer-fallback">Untuk laporan asli, gunakan form resmi Trainer <ExternalLink size={13}/></a>
   </section>
   {loading?<p className="lc-status" role="status">Memuat penjualan LOB…</p>:error?<div className="lc-error" role="alert"><p>{error}</p><button type="button" onClick={refresh}>Coba lagi</button></div>:lob&&currentReport?<>
    <div className="lc-total"><span>{label} · M238</span><strong>{num(lob.qty)} unit</strong><b>{money(lob.amount)}</b><small>{lob.staff.length} staff yang menjual</small></div>
