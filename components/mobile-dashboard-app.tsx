@@ -5,6 +5,7 @@ import {thirdPartyPhotoPeriod} from "@/lib/m238-third-party-picture";
 import type {WeekPeriod} from "@/lib/m238-week-periods";
 import {isCopasActivity,thirdPartyTargets} from "@/lib/m238-third-party";
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from "react";
+import HomeClosingReminder from "@/components/home-closing-reminder";
 import dynamic from "next/dynamic";
 import {
   Activity,Bell,Box,Briefcase,CalendarDays,ChevronRight,ClipboardCheck,Copy,CreditCard,FileDown,
@@ -308,7 +309,7 @@ export default function MobileDashboardApp(){
   const refresh=useCallback(async()=>{
     setRefreshing(true);
     try{
-      if(tab==="home")await loadOverview(true);
+      if(tab==="home"){window.dispatchEvent(new Event("m238:home-reminder-refresh"));await loadOverview(true)}
       else if(tab==="sales"){if(salesMode==="lob")window.dispatchEvent(new CustomEvent("m238:third-party-refresh"));if(salesMode==="champion")window.dispatchEvent(new CustomEvent("m238:lob-champion-refresh"));else await (salesMode==="daily"?loadDaily(true):loadSummary(true))}
       else if(tab==="report")await (reportMode==="weekly"?loadWeekly(true):reportMode==="feedback"?loadFeedback(true):loadCx(true));
       else if(tab==="team")await loadOverview(true);
@@ -483,6 +484,7 @@ export default function MobileDashboardApp(){
     </header>
     <main className="m238m-content">
       {tab==="sales"&&salesMode==="champion"?null:<button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(weekly?.labelB||"Week berjalan")}</small><ChevronRight size={15}/></button>}
+      {tab==="home"?<HomeClosingReminder onOpen={()=>{setSalesMode("champion");setTab("sales");window.scrollTo(0,0)}}/>:null}
       {refreshing?<div className="m238m-refreshing"><RefreshCw size={14} className="spin"/> Memperbarui data…</div>:null}
       {error?<Card className="m238m-error">{error}</Card>:null}
       {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
