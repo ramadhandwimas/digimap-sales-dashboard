@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import {ChevronDown,Copy,ExternalLink,FileText,RefreshCw,Trophy,X} from "lucide-react";
 import {CHAMPION_LOBS,CHAMPION_PICS,championRange,championReportText,validChampionDate,type ChampionKey,type ChampionMode,type ChampionReport} from "@/lib/lob-champion";
 import type {MonitorSnapshot} from "@/lib/lob-champion-monitor";
+import {getMonitor,peekMonitor} from "@/lib/lob-monitor-client";
 import {MONITOR_ROSTERS,monitorRowStatus,type MonitorRoster} from "@/lib/lob-monitor-roster";
 import "@/app/lob-champion.css";
 const money=(value:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(value),num=(value:number)=>new Intl.NumberFormat("id-ID").format(value);
@@ -12,20 +13,21 @@ const monitoringLobs:Partial<Record<ChampionKey,string>>={mac:"Mac",ipad:"iPad",
 
 const monitorClock=new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"});
 const monitorHour=new Intl.DateTimeFormat("en-GB",{hour:"2-digit",hourCycle:"h23",timeZone:"Asia/Jakarta"});
+const recentSales=new Map<string,{at:number;report:ChampionReport}>();
 function MonitoringStatus({today,day,rangeMode,onOpenForm}:{today:string;day:string;rangeMode:boolean;onOpenForm:()=>void}){
  const [snapshot,setSnapshot]=useState<MonitorSnapshot|null>(null);
  const [attempt,setAttempt]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
  const [schedule,setSchedule]=useState<MonitorRoster|null>(null);
  useEffect(()=>{
-  const controller=new AbortController();
-  setError("");setLoading(true);
-  fetch("/api/lob-champion-monitor",{cache:"no-store",signal:controller.signal})
-   .then(async response=>{if(!response.ok)throw Error("Monitoring belum bisa diverifikasi.");const payload:MonitorSnapshot=await response.json();
-    if(!payload?.days||!validChampionDate(payload.firstDate)||!Number.isFinite(Date.parse(payload.checkedAt)))throw Error("Monitoring belum bisa diverifikasi.");
-    if(!controller.signal.aborted)setSnapshot(payload);
-   }).catch(()=>{if(!controller.signal.aborted){setSnapshot(null);setError("Monitoring belum bisa diverifikasi. Status kosong bukan berarti belum submit.")}})
-   .finally(()=>{if(!controller.signal.aborted)setLoading(false)});
-  return()=>controller.abort();
+  let active=true;
+  const cached=peekMonitor();
+  if(cached)setSnapshot(cached);
+  setError("");setLoading(!cached);
+  getMonitor(attempt>0)
+   .then(payload=>{if(active)setSnapshot(payload)})
+   .catch(()=>{if(active){setSnapshot(null);setError("Monitoring belum bisa diverifikasi. Status kosong bukan berarti belum submit.")}})
+   .finally(()=>{if(active)setLoading(false)});
+  return()=>{active=false};
  },[attempt]);
  useEffect(()=>{
   setSchedule(null);
@@ -75,8 +77,10 @@ export default function LobChampion(){
  useEffect(()=>{const onRefresh=()=>{fresh.current=true;setRevision(value=>value+1)};window.addEventListener("m238:lob-champion-refresh",onRefresh);return()=>window.removeEventListener("m238:lob-champion-refresh",onRefresh)},[]);
  useEffect(()=>{
   setReport(null);setError("");setNotice("");if(!valid){setLoading(false);return}
+  const key=range.from+":"+range.to,cached=recentSales.get(key);
+  if(!fresh.current&&cached&&Date.now()-cached.at<20_000){setReport(cached.report);setLoading(false);return}
   const controller=new AbortController(),query=new URLSearchParams({from:range.from,to:range.to});if(fresh.current)query.set("refresh","1");fresh.current=false;setLoading(true);
-  fetch(`/api/lob-champion?${query}`,{cache:"no-store",signal:controller.signal}).then(async response=>{const body=await response.json();if(!response.ok)throw Error(body.error||"Report belum dapat dimuat.");if(!controller.signal.aborted)setReport(body)}).catch(error=>{if(!controller.signal.aborted)setError(error instanceof Error?error.message:"Report belum dapat dimuat.")}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});
+  fetch(`/api/lob-champion?${query}`,{cache:"no-store",signal:controller.signal}).then(async response=>{const body=await response.json();if(!response.ok)throw Error(body.error||"Report belum dapat dimuat.");if(body.from!==range.from||body.to!==range.to)throw Error("Periode report tidak cocok. Coba lagi.");if(!controller.signal.aborted){if(recentSales.size>=8)recentSales.clear();recentSales.set(key,{at:Date.now(),report:body});setReport(body)}}).catch(error=>{if(!controller.signal.aborted)setError(error instanceof Error?error.message:"Report belum dapat dimuat.")}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});
   return()=>controller.abort();
  },[range.from,range.to,valid,revision]);
  const currentReport=report?.from===range.from&&report?.to===range.to?report:null;
