@@ -6,8 +6,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { weeklyPresentationBytes } from "@/lib/weekly-presentation";
 import {enrichWeeklyPresentation} from "@/lib/weekly-presentation-source";
-import {GET as getWeekly} from "@/app/api/weekly/route";
-import {NextRequest} from "next/server";
+import {buildWeeklyReport,loadWeeklyReportSource} from "@/lib/weekly-report-source";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,10 +20,11 @@ export async function POST(request: Request) {
     const parsed = z.object({ data: weekly, filename: z.string().min(1).max(120), format:z.enum(["complete","m238"]).optional(), presentationMonth:z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/).optional(), notes:z.object({issues:z.string().max(3000),actionPlan:z.string().max(3000),support:z.string().max(3000)}).optional() }).safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: "Data weekly untuk PowerPoint tidak valid." }, { status: 400 });
     const url=new URL("/api/weekly",request.url);url.searchParams.set("from",parsed.data.data.labelA);url.searchParams.set("to",parsed.data.data.labelB);url.searchParams.set("fromYear",parsed.data.data.yearA||parsed.data.data.periodA.start.slice(0,4));url.searchParams.set("toYear",parsed.data.data.yearB||parsed.data.data.periodB.start.slice(0,4));
-    const response=await getWeekly(new NextRequest(url)),live=await response.json();
-    if(!response.ok||live.error)throw new Error(live.error||"Data weekly gagal dimuat.");
+    const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
+    if(!email||!key)throw new Error("Google Sheets belum dikonfigurasi.");
+    const source=await loadWeeklyReportSource(email,key),live=buildWeeklyReport(url.searchParams,source);
     if(live.labelA!==parsed.data.data.labelA||live.labelB!==parsed.data.data.labelB||live.periodA.start!==parsed.data.data.periodA.start||live.periodB.start!==parsed.data.data.periodB.start) return NextResponse.json({error:"Periode weekly berubah. Perbarui report lalu unduh lagi."},{status:409});
-    const enriched=await enrichWeeklyPresentation(live,{period:parsed.data.presentationMonth}),report={...enriched,notes:parsed.data.notes};
+    const enriched=await enrichWeeklyPresentation(live,{period:parsed.data.presentationMonth,source}),report={...enriched,notes:parsed.data.notes};
     if(parsed.data.format==="m238"&&request.headers.get("accept")==="application/json"){
       const {labelA,labelB,periodA,periodB,a,b,reference,analysis,notes}=report;
       if(!reference)throw new Error("Data bulanan presentasi belum lengkap.");
