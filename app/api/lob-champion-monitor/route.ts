@@ -18,5 +18,5 @@ async function getSnapshot(){
 export async function GET(request:NextRequest){
  if(!verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value))return NextResponse.json({error:"Sesi login berakhir."},{status:401,headers:noStore});
  try{return NextResponse.json(await getSnapshot(),{headers:noStore})}
- catch{ return NextResponse.json({error:"Status dari Monitoring belum bisa diverifikasi. Coba perbarui; ini bukan berarti belum submit."},{status:503,headers:noStore})}
+ catch(error){ console.warn("lob-champion-monitor",error instanceof Error?error.name:"UnknownError");return NextResponse.json({error:"Status dari Monitoring belum bisa diverifikasi. Coba perbarui; ini bukan berarti belum submit."},{status:503,headers:noStore})}
 }
