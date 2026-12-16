@@ -389,6 +389,7 @@ export default function MobileDashboardApp(){
   const doShare=async(kind:string)=>{if(!overview&&(kind==="wa"||kind==="copy"||kind==="xlsx"||tab==="home"||tab==="team"))return;if(kind==="wa")window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`,"_blank");else if(kind==="copy")await navigator.clipboard.writeText(shareText);else if(rootRef.current&&kind==="png")await exportReportPng(rootRef.current,`M238-${period}`);else if(rootRef.current&&kind==="pdf")await exportReportPdf(rootRef.current,`M238-${period}`);else if(kind==="xlsx"&&overview)await exportReportXlsx([{name:"Overview",rows:[["Periode",overview.label],["Sales",overview.summary.amount],["Target",overview.target.amount],["Achievement",achievement],["UPT",overview.summary.upt],[],["Staff","Sales","Achievement"],...overview.staff.map(s=>[s.name,s.amount,s.achievement??0])]}],`M238-${period}`);setSheet(null)};
 
   const handleMore=async(action:string)=>{
+    if(action==="daily-sales"){setSalesMode("daily");setTab("sales");setSheet(null);return}
     if(action==="soh"||action==="bnpl"){setAdminStart(action);setTab("admin");setSheet(null);return}
     if(action==="activity"){setTab("sales");setSalesMode("summary");return}
     setMoreKind(action);setSheet("more");

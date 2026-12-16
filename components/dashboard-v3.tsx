@@ -509,12 +509,6 @@ fileRef = useRef<HTMLInputElement>(null),
         icon: LayoutDashboard,
         items: [
           { key: "dashboard", label: "Overview", icon: LayoutDashboard },
-          { key: "daily", label: "Daily Sales", icon: TrendingUp },
-          {
-            key: "daily-summary",
-            label: "Daily Summary",
-            icon: ClipboardList,
-          },
           { key: "staff", label: "Staff Performance", icon: Users },
           { key: "incentive", label: "Est. Incentive", icon: WalletCards },
           { key: "soh", label: "SOH", icon: PackageSearch },
@@ -535,6 +529,25 @@ fileRef = useRef<HTMLInputElement>(null),
         ],
       },
       {
+        key: "kasir",
+        label: "Kasir",
+        icon: CreditCard,
+        items: [
+          { key: "daily", label: "Daily Sales", icon: TrendingUp },
+          { key: "daily-summary", label: "Daily Summary", icon: ClipboardList },
+          { key: "cashier-spw", label: "Upload SPW", icon: Upload },
+          { key: "cashier-cutoff", label: "Cut Off Data", icon: ClipboardCheck },
+          { key: "cashier-exchange", label: "No Exchange Invoice", icon: FileSpreadsheet },
+          { key: "cashier-compile", label: "Compile Data M996", icon: FileSpreadsheet },
+          { key: "promo-board", label: "Price List & Promo", icon: Tag, href: "/promo-board" },
+          { key: "cashier-device", label: "Upload Pricelist Device", icon: Upload },
+          { key: "cashier-accessory", label: "Upload Pricelist Aksesoris", icon: Upload },
+          { key: "cashier-vas", label: "Upload Pricelist VAS", icon: Upload },
+          { key: "price-ticket", label: "Price Ticket", icon: FileSpreadsheet, href: "/price-ticket" },
+          { key: "cashier-labels", label: "Tom & Jerry", icon: Tag, href: "/tom-jerry" },
+        ],
+      },
+      {
         key: "administration",
         label: "Administrasi",
         icon: ClipboardCheck,
@@ -550,12 +563,6 @@ fileRef = useRef<HTMLInputElement>(null),
             label: "Promo Board",
             icon: Tag,
             href: "/promo-board",
-          },
-          {
-            key: "price-ticket",
-            label: "Price Ticket",
-            icon: FileSpreadsheet,
-            href: "/price-ticket",
           },
           {
             key: "checklist-spv",
@@ -771,7 +778,7 @@ fileRef = useRef<HTMLInputElement>(null),
                                     "noopener,noreferrer",
                                   );
                                 else window.location.href = item.href;
-                              } else setTab(item.key);
+                              } else if (!(item.key as string).startsWith("cashier-")) setTab(item.key);
                             }}
                             aria-current={tab === item.key ? "page" : undefined}
                             className={`m238-menu-item flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-bold lg:pl-7 ${tab === item.key ? "is-active" : "text-white/80 hover:bg-white/10"}`}
