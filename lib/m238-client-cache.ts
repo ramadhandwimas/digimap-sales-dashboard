@@ -14,14 +14,18 @@ type SwrOptions=CacheOptions&{force?:boolean};
 const PREFIX="m238-cache-v3:";
 const DB_NAME="m238-dashboard-cache";
 const DB_STORE="responses";
+// Optional disk cache must not hold the menu while WebKit resumes storage.
+const DISK_READ_BUDGET_MS=120;
 const memory=new Map<string,CacheEntry>();
+const diskReads=new Map<string,Promise<CacheEntry|undefined>>();
 const inflight=new Map<string,Promise<unknown>>();
 const scopes=new Map<string,{key:string;controller:AbortController}>();
 const perf={requests:0,network:0,cacheHits:0,deduped:0,aborted:0,failed:0};
 
 function debugEnabled(){
   if(typeof window==="undefined")return false;
-  return process.env.NODE_ENV!=="production"||window.localStorage.getItem("m238-perf-debug")==="1";
+  try{return process.env.NODE_ENV!=="production"||window.localStorage.getItem("m238-perf-debug")==="1";}
+  catch{return false;}
 }
 function debug(event:string,detail:Record<string,unknown>={}){
   if(debugEnabled())console.debug("[M238 PERF]",event,detail);
@@ -52,9 +56,11 @@ function safeParse(raw:string|null):CacheEntry|undefined{
 }
 function readLocal<T>(key:string):CacheEntry<T>|undefined{
   if(typeof window==="undefined")return;
-  const hit=safeParse(window.localStorage.getItem(storageKey(key))) as CacheEntry<T>|undefined;
-  if(hit)memory.set(key,hit);
-  return hit;
+  try{
+    const hit=safeParse(window.localStorage.getItem(storageKey(key))) as CacheEntry<T>|undefined;
+    if(hit)memory.set(key,hit);
+    return hit;
+  }catch{return undefined;}
 }
 function writeLocal(entry:CacheEntry){
   if(typeof window==="undefined")return;
@@ -74,12 +80,28 @@ function openDb():Promise<IDBDatabase|null>{
   });
 }
 async function readIdb<T>(key:string):Promise<CacheEntry<T>|undefined>{
-  const db=await openDb();if(!db)return;
+  if(typeof indexedDB==="undefined")return;
   return new Promise(resolve=>{
-    const tx=db.transaction(DB_STORE,"readonly"),req=tx.objectStore(DB_STORE).get(key);
-    req.onsuccess=()=>resolve(req.result as CacheEntry<T>|undefined);
-    req.onerror=()=>resolve(undefined);
-    tx.oncomplete=()=>db.close();
+    let done=false,db:IDBDatabase|undefined;
+    const finish=(value?:CacheEntry<T>)=>{
+      if(done)return;
+      done=true;clearTimeout(timer);db?.close();resolve(value);
+    };
+    const timer=setTimeout(()=>finish(),DISK_READ_BUDGET_MS);
+    try{
+      const open=indexedDB.open(DB_NAME,1);
+      open.onupgradeneeded=()=>{if(!open.result.objectStoreNames.contains(DB_STORE))open.result.createObjectStore(DB_STORE,{keyPath:"key"})};
+      open.onerror=open.onblocked=()=>finish();
+      open.onsuccess=()=>{
+        db=open.result;
+        if(done){db.close();return;}
+        try{
+          const tx=db.transaction(DB_STORE,"readonly"),req=tx.objectStore(DB_STORE).get(key);
+          req.onsuccess=()=>finish(req.result as CacheEntry<T>|undefined);
+          req.onerror=tx.onabort=tx.onerror=()=>finish();
+        }catch{finish();}
+      };
+    }catch{finish();}
   });
 }
 async function writeIdb(entry:CacheEntry){
@@ -95,7 +117,7 @@ async function writeIdb(entry:CacheEntry){
 function save<T>(key:string,url:string,data:T,ttl:number,persist=true){
   const entry:CacheEntry<T>={key,url,data,ttl,at:Date.now()};
   memory.set(key,entry);
-  if(persist){writeLocal(entry);void writeIdb(entry)}
+  if(persist){writeLocal(entry);void writeIdb(entry).catch(()=>undefined)}
   return entry;
 }
 export function peekJsonCache<T>(urlOrKey:string){
@@ -108,7 +130,14 @@ export function peekJsonCache<T>(urlOrKey:string){
 export async function hydrateJsonCache<T>(urlOrKey:string){
   const key=urlOrKey.startsWith("M238:")?urlOrKey:cacheKeyForUrl(urlOrKey);
   const hot=peekJsonCache<T>(key);if(hot)return hot;
-  const entry=await readIdb<T>(key);
+  let pending=diskReads.get(key);
+  if(!pending){
+    pending=readIdb(key).finally(()=>diskReads.delete(key));
+    diskReads.set(key,pending);
+  }
+  const entry=await pending as CacheEntry<T>|undefined;
+  const warmed=peekJsonCache<T>(key);
+  if(warmed)return warmed;
   if(!entry)return null;
   memory.set(key,entry);writeLocal(entry);
   perf.cacheHits++;

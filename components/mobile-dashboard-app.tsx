@@ -216,9 +216,17 @@ export default function MobileDashboardApp(){
   useEffect(()=>{if(tab==="home"&&homeMode!=="monthly"&&!fullOverview)void loadFullOverview().catch(()=>undefined)},[tab,homeMode,fullOverview,loadFullOverview]);
   useEffect(()=>{
     if(!overview)return;
-    clearExpiredLocalCache();
     if(process.env.NODE_ENV!=="production")console.debug("[M238 PERF] home-ready",{stats:getM238PerfStats()});
   },[overview]);
+  useEffect(()=>{
+    // Housekeeping is once per mount and does not run during each Home refresh.
+    if(typeof window.requestIdleCallback==="function"){
+      const task=window.requestIdleCallback(()=>clearExpiredLocalCache());
+      return()=>window.cancelIdleCallback(task);
+    }
+    const task=window.setTimeout(()=>clearExpiredLocalCache(),5000);
+    return()=>window.clearTimeout(task);
+  },[]);
   useEffect(()=>{
     let backgroundAt=0;
     const onVisibility=()=>{if(document.hidden){backgroundAt=Date.now();return}if(backgroundAt&&Date.now()-backgroundAt>180000)void loadOverview(false).catch(()=>undefined)};
@@ -233,10 +241,12 @@ export default function MobileDashboardApp(){
     const allowedThemes:ThemePreset[]=["classic","midnight","aurora","playful","graphite","sunset","forest","mono","webhero","mecha","alliance"];
     const removedTheme=saved==="natalia"||saved==="bumblebee";
     const initial:ThemePreset=allowedThemes.includes(saved as ThemePreset)?saved as ThemePreset:removedTheme?"classic":legacyDark?"midnight":"classic";
-    const motion=(localStorage.getItem("m238-motion-preset")||"smooth") as MotionPreset;
+    const standalone=window.matchMedia("(display-mode: standalone)").matches||(navigator as Navigator&{standalone?:boolean}).standalone===true;
+    const defaultMotion=standalone?"minimal":"smooth";
+    const motion=(localStorage.getItem("m238-motion-preset")||defaultMotion) as MotionPreset;
     const style=(localStorage.getItem("m238-motion-style")||"clean") as MotionStyle;
     const font=(localStorage.getItem("m238-font-preset")||"system") as FontPreset;
-    setThemePreset(initial);setMotionPreset(["instant","minimal","smooth","dynamic","cinematic"].includes(motion)?motion:"smooth");
+    setThemePreset(initial);setMotionPreset(["instant","minimal","smooth","dynamic","cinematic"].includes(motion)?motion:defaultMotion);
     setMotionStyle(["clean","ios-spring","glass-flow","playful-bounce","executive","stagger","blur","elastic","fade-up","zoom-soft","slide-flow","float"].includes(style)?style:"clean");
     setFontPreset(["system","rounded","compact","modern","editorial","tech","soft","bold","mono"].includes(font)?font:"system");
     const isDark=initial==="midnight"||initial==="graphite"||initial==="mono"||initial==="webhero"||initial==="mecha"||initial==="alliance";setDark(isDark);document.documentElement.classList.toggle("dark",isDark);
