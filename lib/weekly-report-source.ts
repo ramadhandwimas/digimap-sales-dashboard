@@ -42,12 +42,20 @@ const focusDefinitions=[{lob:"MAC",label:"MacBook Neo",column:17,match:/\bMBN\b|
 function allocateTypeTargets(lob:string,target:number,previous:Record<string,Agg>={},current:Record<string,Agg>={},focusRow:unknown[]=[]):Record<string,TypeTarget>{const types=[...new Set([...Object.keys(current),...Object.keys(previous)])],result:Record<string,TypeTarget>={},focus=focusDefinitions.find(item=>item.lob===lob),focusTarget=focus?n(focusRow[focus.column]):0,focusType=focus?(types.find(type=>focus.match.test(type))??focus.label):"";if(focusType&&focusTarget>0)result[focusType]={target:focusTarget,focus:true};const remaining=Math.max(0,target-focusTarget),candidates=types.filter(type=>type!==focusType);if(!candidates.length||remaining<=0){for(const type of candidates)result[type]={target:0,focus:false};return result}const weights=candidates.map(type=>previous[type]?.qty||current[type]?.qty||0),weightTotal=weights.reduce((sum,value)=>sum+value,0),raw=candidates.map((type,index)=>({type,value:weightTotal?(remaining*weights[index])/weightTotal:remaining/candidates.length})),allocated=raw.map(item=>({...item,target:Math.floor(item.value)}));let leftover=remaining-allocated.reduce((sum,item)=>sum+item.target,0);allocated.sort((a,b)=>b.value-b.target-(a.value-a.target)).forEach(item=>{if(leftover>0){item.target+=1;leftover-=1}});for(const item of allocated)result[item.type]={target:item.target,focus:false};return result}
 function buildWeekEntries(items:Array<{raw:unknown[];row:ReturnType<typeof parseSalesRow>}>){const map=new Map<string,WeekEntry>();for(const{raw,row}of items){const label=s(raw[14]);if(row.store!=="M238"||!isValidSale(row)||!row.date||!/^Week \d+ Q\d+$/i.test(label))continue;const year=row.date.slice(0,4),key=`${year}:${label}`;const current=map.get(key);if(!current||row.date<current.firstDate)map.set(key,{label,year,firstDate:row.date})}return[...map.values()].sort((a,b)=>a.firstDate.localeCompare(b.firstDate))}
 
+// The Sheets reader reuses a completed rows array briefly. Keep only pure
+// parsed values by identity; fresh sheet reads and exchange state still apply.
+const parsedWeeklyRows=new WeakMap<unknown[][],Array<ReturnType<typeof parseSalesRow>&{index:number}>>();
+function parseWeeklyRows(rows:unknown[][]){
+ let parsed=parsedWeeklyRows.get(rows);
+ if(!parsed){parsed=rows.map((raw,index)=>Object.assign(parseSalesRow(raw),{index}));parsedWeeklyRows.set(rows,parsed)}
+ return parsed;
+}
 export async function loadWeeklyReportSource(email:string,key:string){
  const [[rows,feedbackRows,configRows],exchange]=await Promise.all([
   getSheetRanges(ID,["'Data Copas'!A2:S50000","'Dashboard Feedback'!A2:G5000","Config!A1:AG120"],email,key),
   readExchangeState({email,key})
  ]);
- const adjusted=adjustExchangeSales(rows.map((raw,index)=>({...parseSalesRow(raw),index})),exchange);
+ const adjusted=adjustExchangeSales(parseWeeklyRows(rows),exchange,{normalizedStoresAndDates:true});
  return {adjusted,rows,feedbackRows,configRows};
 }
 export type WeeklyReportSource=Awaited<ReturnType<typeof loadWeeklyReportSource>>;

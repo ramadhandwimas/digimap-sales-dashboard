@@ -11,14 +11,26 @@ export const formulaKey=(r:ExchangeSale)=>[r.date,s(r.id??r.staffId),s(r.invoice
 export const exchangeKey=(r:ExchangeSale)=>`${sourceStore(r)}|${formulaKey(r)}`;
 export const scopeKey=(r:ExchangeSale)=>`${sourceStore(r)}|${r.date}|${s(r.invoice)}`;
 export function confirmedDetails(rows:unknown[][]){const map=new Map<string,unknown[]>();for(const r of rows){if(s(r[3])!=="CONFIRMED")continue;const key=s(r[15]);if(map.has(key))throw new Error("Detail exchange memiliki key ganda. Periksa tab Detail Exchange.");if(!Number.isFinite(Number(r[13]))||Number(r[13])<0||Number(r[13])>Number(r[11]))throw new Error("Qty pada Detail Exchange tidak valid.");map.set(key,r)}return map}
-export function adjustExchangeSales<T extends ExchangeSale>(rows:T[],state:ExchangeState):T[]{
+export function adjustExchangeSales<T extends ExchangeSale>(rows:T[],state:ExchangeState,options?:{normalizedStoresAndDates?:boolean}):T[]{
  const details=confirmedDetails(state.details),legacy=new Set(state.legacy.map(s)),archived=new Set(state.history.map(r=>`${s(r[0])}|${s(r[1])}`)),used=new Map<string,number>();
- return rows.flatMap(row=>{
-  if(legacy.has(s(row.invoice))||archived.has(`${row.date.slice(0,7)}|${s(row.invoice)}`))return[];
-  const key=exchangeKey(row),detail=details.get(key);if(!detail||row.qty<=0)return[row];
+ // For callers whose parser guarantees ISO dates and canonical store codes, a
+ // confirmed key can only match a row on that date. Unknown key formats fall back.
+ const detailDates=options?.normalizedStoresAndDates?new Set<string>():null;
+ let useDateIndex=!!detailDates;
+ if(detailDates)for(const key of details.keys()){
+  const match=/^M\d+\|(\d{4}-\d{2}-\d{2})\|/.exec(key);
+  if(!match){useDateIndex=false;break}
+  detailDates.add(match[1]);
+ }
+ const result:T[]=[];
+ for(const row of rows){
+  if((legacy.size&&legacy.has(s(row.invoice)))||(archived.size&&archived.has(`${row.date.slice(0,7)}|${s(row.invoice)}`)))continue;
+  if(!details.size||row.qty<=0||(useDateIndex&&/^M\d+$/.test(row.store||"M238")&&!detailDates!.has(row.date))){result.push(row);continue}
+  const key=exchangeKey(row),detail=details.get(key);if(!detail){result.push(row);continue}
   const already=used.get(key)||0,remove=Math.min(row.qty,Math.max(0,Number(detail[13])-already));used.set(key,already+remove);
-  const qty=row.qty-remove;if(qty<=0)return[];return[{...row,qty,amount:Math.round(row.amount*qty/row.qty*100)/100}];
- });
+  const qty=row.qty-remove;if(qty<=0)continue;result.push({...row,qty,amount:Math.round(row.amount*qty/row.qty*100)/100});
+ }
+ return result;
 }
 export function assertExchangePosSafety(rows:ExchangeSale[],state:ExchangeState){
  const active=new Map<string,string>();for(const r of state.details)if(r[3]==="CONFIRMED"&&Number(r[13])>0)active.set(String(r[16]),String(r[6]));

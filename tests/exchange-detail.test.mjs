@@ -17,3 +17,10 @@ test('persistence saves details, immutable audit and legacy-Y conversion in one 
  const result=await store.saveInvoiceExchange({email:'test',key:'test'},snapshot,[{key:plan.items[0].key,qty:2}],'partial','Tester');assert.equal(result.remainingQty,1);assert.equal(result.remainingAmount,300000);assert.equal(calls.length,1);
  const req=JSON.parse(calls[0][4].body).requests;assert.equal(req.length,3);assert.equal(req[0].updateCells.range.startRowIndex,1);assert.equal(req[0].updateCells.rows[0].values[13].userEnteredValue.numberValue,2);assert.equal(req[1].updateCells.range.sheetId,2);assert.equal(req[2].updateCells.range.startColumnIndex,24);assert.equal(req[2].updateCells.fields,'userEnteredValue');
 });
+test('weekly indexed exchange matches unindexed output for duplicate lines and historical exclusions',()=>{
+ const a=sale('CASE',1,350001),b=sale('CASE',1,370000),later={...a,date:'2026-12-14'},other={...a,invoice:'LEGACY'},archive={...a,invoice:'ARCH'};
+ const withPartial={details:[detail({...a,qty:2,amount:a.amount*2},1)],legacy:['LEGACY'],history:[['2026-11','ARCH']]};
+ const input=[a,a,b,later,other,archive];
+ assert.deepEqual(model.adjustExchangeSales(input,withPartial,{normalizedStoresAndDates:true}),model.adjustExchangeSales(input,withPartial));
+ assert.equal(model.adjustExchangeSales(input,withPartial,{normalizedStoresAndDates:true}).length,3);
+});
