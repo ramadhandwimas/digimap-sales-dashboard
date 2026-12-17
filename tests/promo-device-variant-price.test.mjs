@@ -126,17 +126,17 @@ test('AirPods 5 casing text follows SKU, while stock total and selected price st
   const button=(label)=>root.root.findAllByType('button').find(b=>txt(b).startsWith(label));
   await act(async()=>button('AirPods').props.onClick());
   assert.match(txt(root.toJSON()),/Varian Casing/);
-  assert.match(txt(button('Casing Nirkabel')),/SOH 44/);
-  assert.match(txt(button('Casing USB-C')),/SOH 40/);
+  assert.match(txt(button('WC')),/SOH 44/);
+  assert.match(txt(button('Biasa')),/SOH 40/);
   assert.match(txt(button('Cek varian')),/APPUNKNOWNID\/A/);
   const total=()=>root.root.findAllByType('div').find(n=>n.props.className?.includes('pb-stock-total'));
   assert.match(txt(total()),/84/);
-  await act(async()=>button('Casing USB-C').props.onClick());
+  await act(async()=>button('Biasa').props.onClick());
   assert.equal(root.root.findAllByProps({'data-quote-price':2499000}).length,1);
   assert.match(txt(total()),/84/);
-  await act(async()=>button('Casing Nirkabel').props.onClick());
+  await act(async()=>button('WC').props.onClick());
   assert.equal(root.root.findAllByProps({'data-quote-price':3059000}).length,1);
   await act(async()=>button('Lihat Detail').props.onClick());
-  assert.match(txt(root.root.findByProps({role:'dialog'})),/Casing Nirkabel.*APPMKFT4ID\/A/);
+  assert.match(txt(root.root.findByProps({role:'dialog'})),/Wireless Charging Case.*APPMKFT4ID\/A/);
  }finally{if(root)await act(async()=>root.unmount());globalThis.window=originalWindow;globalThis.IS_REACT_ACT_ENVIRONMENT=prev}
 });

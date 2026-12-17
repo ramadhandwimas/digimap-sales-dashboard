@@ -84,13 +84,13 @@ function promoMeta(p:PromoProduct){
   return{label:"Perlu Diperiksa",price:activePromoPrice(p),cls:"text-slate-600 bg-slate-50 border-slate-200"};
 }
 
-function deviceVariantLabel(item:PromoCatalogItem, variant:PromoStockVariant){
+function deviceVariantLabel(item:PromoCatalogItem, variant:PromoStockVariant, detail=false){
   if(item.lob!=="AirPods"||item.model!=="AirPods 5")return variant.color;
   // Apple product certification distinguishes the case by part number. Never infer from price or SOH.
   const sap=variant.product.sapArticle.trim().toUpperCase();
   const part=sap.match(/^(?:APP)?(MKFT4|MKFU4|MKFX4|MKFW4)(?:[A-Z0-9]{1,3}\/A)?$/)?.[1];
-  if(part==="MKFT4"||part==="MKFX4")return "Casing Nirkabel";
-  if(part==="MKFU4"||part==="MKFW4")return "Casing USB-C";
+  if(part==="MKFT4"||part==="MKFX4")return detail?"Wireless Charging Case":"WC";
+  if(part==="MKFU4"||part==="MKFW4")return detail?"Casing USB-C":"Biasa";
   return sap?"Cek varian · "+sap:"Varian belum terverifikasi";
 }
 
@@ -99,7 +99,7 @@ function DetailSheet({choice,onClose}:{choice:DetailChoice;onClose:()=>void}){
   return <div className="fixed inset-0 z-[10000] flex items-end justify-center bg-slate-950/40 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-label={`Detail ${item.friendlyName}`} onClick={onClose}>
     <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-[30px] bg-white p-5 shadow-2xl dark:bg-slate-950 sm:max-w-3xl sm:rounded-[30px]" onClick={e=>e.stopPropagation()}>
       <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-slate-200 sm:hidden"/>
-      <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-black uppercase tracking-[.14em] text-blue-600">{lobLabel[item.lob]}</p><h2 className="mt-1 text-2xl font-black">{item.friendlyName}</h2><p className="mt-1 text-sm font-black">{deviceVariantLabel(item,variant)}</p><p className="text-xs font-bold text-slate-400">{variant.product.sapArticle}</p></div><button onClick={onClose} aria-label="Tutup detail produk" className="grid size-11 place-items-center rounded-full bg-slate-100 dark:bg-slate-900"><X className="size-4"/></button></div>
+      <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-black uppercase tracking-[.14em] text-blue-600">{lobLabel[item.lob]}</p><h2 className="mt-1 text-2xl font-black">{item.friendlyName}</h2><p className="mt-1 text-sm font-black">{deviceVariantLabel(item,variant,true)}</p><p className="text-xs font-bold text-slate-400">{variant.product.sapArticle}</p></div><button onClick={onClose} aria-label="Tutup detail produk" className="grid size-11 place-items-center rounded-full bg-slate-100 dark:bg-slate-900"><X className="size-4"/></button></div>
       <div className="mt-4 flex flex-wrap gap-2"><span className={`rounded-full border px-3 py-1.5 text-xs font-black ${meta.cls}`}>{meta.label}</span><span className={`rounded-full px-3 py-1.5 text-xs font-black ${stock.cls}`}>{variant.soh==null?"SOH belum terbaca":`SOH ${variant.soh} • ${stock.label}`}</span><span className={`rounded-full px-3 py-1.5 text-xs font-black ${total.cls}`}>Total {total.value} • {total.label}</span></div><p className="mt-2 text-xs text-slate-500">{typeStock.matchedVariants} dari {typeStock.totalVariants} varian terbaca{typeStock.stockCompleteness==="PARTIAL"?" · stok belum lengkap":""}</p>
       <div className="mt-5 grid gap-3 sm:grid-cols-2"><div className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-900"><p className="text-xs font-black uppercase text-slate-400">Harga Aktif</p><p className="mt-1 text-2xl font-black text-blue-600">{meta.price?money.format(meta.price):"-"}</p>{showPromo?<><p className="mt-1 text-xs text-slate-400 line-through">{money.format(p.normalPrice)}</p><p className="mt-2 text-xs font-black text-emerald-600">Hemat {money.format(p.savingAmount)} • {p.discountPercentage.toFixed(1)}%</p></>:null}</div><div className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-900"><QoalaBundleQuote price={meta.price} lob={item.lob} detail/></div></div>
       <div className="mt-5 rounded-2xl border p-4 text-sm dark:border-slate-800"><p><b>SAP Description:</b> {variant.product.sapDescription}</p><p className="mt-2"><b>Model:</b> {item.model}</p><p className="mt-2"><b>Generation/Chip:</b> {item.generation||item.chip||"-"}</p><p className="mt-2"><b>Size:</b> {item.size||"-"}</p><p className="mt-2"><b>Capacity:</b> {item.capacity||"-"}</p><p className="mt-2"><b>Connectivity:</b> {item.connectivity||"-"}</p><p className="mt-2"><b>RAM/Config:</b> {[item.ram,item.configuration].filter(Boolean).join(" • ")||"-"}</p></div>
