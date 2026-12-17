@@ -25,12 +25,13 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    title: "M238 Dashboard",
+    title: "Digimap M238",
     statusBarStyle: "black-translucent",
   },
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",
+    apple: [{ url: "/brand/digimap-home-180.png", sizes: "180x180", type: "image/png" }],
   },
 };
 

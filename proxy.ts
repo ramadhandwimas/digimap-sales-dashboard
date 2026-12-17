@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth-session";
 
-const publicPaths = new Set(["/login", "/api/auth/login"]);
+const publicPaths = new Set(["/login", "/api/auth/login", "/manifest.webmanifest"]);
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
