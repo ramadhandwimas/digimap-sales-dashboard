@@ -84,3 +84,26 @@
 /* Only the outer toolbar sticks on the Accessories catalog. */
 .pb-page .pb-toolbar-accessories{background:#f7f8fc}
 .dark .pb-page .pb-toolbar-accessories{background:#10151f}
+
+@media (max-width: 640px) {
+  /* Keep the update notice in view when scrolling the Device catalog. */
+  .pb-page .pb-toolbar.pb-toolbar-device { position: relative; }
+  .pb-page .pb-toolbar-device p.pb-device-date {
+    font-size: 11px; line-height: 1.45; font-weight: 650; color: var(--pb-muted);
+  }
+  .pb-page .pb-upload-warning { line-height: 1.55; }
+  .pb-page .pb-toolbar-device .pb-tabs > button,
+  .pb-page [data-pb-choice] {
+    min-height: 44px; padding-inline: 10px; border: 1px solid var(--pb-line);
+    border-radius: 11px; background: #f1f5fb; color: #334155;
+    font-size: 13px; font-weight: 700; line-height: 1.22; text-decoration: none;
+  }
+  .pb-page .pb-toolbar-device .pb-tabs > button[aria-pressed="true"],
+  .pb-page [data-pb-choice][aria-pressed="true"] {
+    border-color: #194cc6; background: #194cc6; color: #fff;
+  }
+  .dark .pb-page .pb-toolbar-device .pb-tabs > button:not([aria-pressed="true"]),
+  .dark .pb-page [data-pb-choice]:not([aria-pressed="true"]) {
+    background: #1b2535; color: #d9e3f2;
+  }
+}
