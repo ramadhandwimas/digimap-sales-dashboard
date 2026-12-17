@@ -101,3 +101,42 @@ for(const [title,stock,expected] of [
   assert.equal(getTotal(),'7');
  }finally{if(root)await act(async()=>root.unmount());globalThis.window=originalWindow;globalThis.IS_REACT_ACT_ENVIRONMENT=prev}
 });
+
+test('AirPods 5 casing text follows SKU, while stock total and selected price stay independent',async()=>{
+ const originalWindow=globalThis.window,prev=globalThis.IS_REACT_ACT_ENVIRONMENT;
+ globalThis.window={setTimeout,clearTimeout};globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+ const rows=[
+   {sku:'APPMKFT4ID/A',price:3059000,soh:44},
+   {sku:'APPMKFU4ID/A',price:2499000,soh:40},
+   {sku:'APPUNKNOWNID/A',price:2200000,soh:0}
+ ];
+ const products=rows.map(({sku,price})=>product(sku,'',price,price,{sapDescription:'AirPods 5',category:'AirPods',section:'AirPods'}));
+ const stock=rows.map(({sku,soh})=>({code:sku,description:'AirPods 5',soh}));
+ // Feed generated catalog groups but keep stock matching independent of fixture-source row format.
+ const items=catalog.buildPromoCatalog(products,[]).map(item=>({...item,stockVariants:item.stockVariants.map(variant=>({...variant,soh:rows.find(row=>row.sku===variant.product.sapArticle).soh}))}));
+ const Board=load('components/promo-board-v9.tsx',{
+  'next/dynamic':()=>()=>null,'@/lib/promo-board-client':{peekPromo:()=>({active:{products},rows:stock}),promoJson:async()=>({active:{products},rows:stock})},
+  '@/lib/promo-board-accessory-client':{},'@/lib/promo-board-insights':insights,
+  '@/lib/promo-board-catalog':{...catalog,buildPromoCatalog:()=>items},
+  '@/components/qoala-bundle-quote':({price})=>React.createElement('strong',{'data-quote-price':price},price),
+ }).default;
+ let root;
+ try{
+  await act(async()=>{root=create(React.createElement(Board))});
+  const button=(label)=>root.root.findAllByType('button').find(b=>txt(b).startsWith(label));
+  await act(async()=>button('AirPods').props.onClick());
+  assert.match(txt(root.toJSON()),/Varian Casing/);
+  assert.match(txt(button('Casing Nirkabel')),/SOH 44/);
+  assert.match(txt(button('Casing USB-C')),/SOH 40/);
+  assert.match(txt(button('Cek varian')),/APPUNKNOWNID\/A/);
+  const total=()=>root.root.findAllByType('div').find(n=>n.props.className?.includes('pb-stock-total'));
+  assert.match(txt(total()),/84/);
+  await act(async()=>button('Casing USB-C').props.onClick());
+  assert.equal(root.root.findAllByProps({'data-quote-price':2499000}).length,1);
+  assert.match(txt(total()),/84/);
+  await act(async()=>button('Casing Nirkabel').props.onClick());
+  assert.equal(root.root.findAllByProps({'data-quote-price':3059000}).length,1);
+  await act(async()=>button('Lihat Detail').props.onClick());
+  assert.match(txt(root.root.findByProps({role:'dialog'})),/Casing Nirkabel.*APPMKFT4ID\/A/);
+ }finally{if(root)await act(async()=>root.unmount());globalThis.window=originalWindow;globalThis.IS_REACT_ACT_ENVIRONMENT=prev}
+});
