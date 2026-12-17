@@ -112,12 +112,8 @@
   .pb-page .pb-accessory-catalog [data-pb-accessory-card] {
     text-decoration: none;
   }
-  .pb-page .pb-toolbar [data-pb-scan],
-  .pb-page .pb-accessory-catalog [data-pb-catalog-action] {
+  .pb-page .pb-toolbar [data-pb-scan] {
     min-height: 44px; font-size: 13px; line-height: 1.22; font-weight: 700;
-  }
-  .pb-page .pb-toolbar [data-pb-scan],
-  .pb-page .pb-accessory-catalog [data-pb-catalog-action="filter"] {
     background: #194cc6; color: #fff;
   }
   .pb-page .pb-accessory-catalog [data-pb-accessory-card] h3 {
@@ -127,4 +123,30 @@
     font-weight: 750;
   }
 
+}
+
+/* Identical catalog action buttons; supplier names never push Sort off-screen. */
+.pb-page .pb-accessory-controls {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 6px;
+}
+.pb-page .pb-accessory-controls > button {
+  display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0;
+  min-height: 44px; border: 1px solid #dfe6ef; border-radius: 11px; padding: 4px 5px;
+  background: #f1f5fb; color: #334155; font-size: 12px; font-weight: 700;
+  line-height: 1.2; text-decoration: none;
+}
+.pb-page .pb-accessory-controls > button > span:first-of-type {
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.pb-page .pb-accessory-controls svg { width: 13px; height: 13px; flex: 0 0 auto; }
+.pb-page .pb-accessory-controls .pb-filter-count {
+  flex: 0 0 auto; min-width: 15px; border-radius: 9px; padding: 2px;
+  background: #194cc6; color: #fff; font-size: 10px; text-align: center;
+}
+.pb-page .pb-accessory-controls > button:is([data-active="true"], [aria-expanded="true"]) {
+  border-color: #b9cdfa; background: #e8efff; color: #194cc6;
+}
+@media (min-width: 641px) {
+  .pb-page .pb-accessory-controls { max-width: 460px; }
 }
