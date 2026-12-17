@@ -102,9 +102,9 @@ export default function PromoBoardPromoList({catalog}:{catalog:PromoCatalogItem[
   },[promos,lob,query]);
 
   return <section className="pb-promo-list mt-4">
-    <div className="rounded-3xl border bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+    <div className="pb-filters rounded-3xl border bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-950">
       <div className="relative"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"/><input value={query} onChange={e=>setQuery(e.target.value)} aria-label="Cari promo" placeholder="Cari promo, model, atau warna" className="h-12 w-full rounded-2xl border bg-transparent pl-10 pr-4 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-200"/></div>
-      <div className="mt-3 flex gap-2 overflow-x-auto pb-1">{LOBS.map(x=><button key={x} aria-pressed={lob===x} onClick={()=>setLob(x)} className={`min-h-11 shrink-0 rounded-xl px-4 text-sm font-black ${lob===x?"bg-blue-600 text-white":"bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"}`}>{LABELS[x]||x}</button>)}</div>
+      <div className="mt-3 flex gap-2 overflow-x-auto pb-1">{LOBS.map(x=><button key={x} type="button" data-pb-choice aria-pressed={lob===x} onClick={()=>setLob(x)} className={`min-h-11 shrink-0 rounded-xl px-4 text-sm font-black ${lob===x?"bg-blue-600 text-white":"bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"}`}>{LABELS[x]||x}</button>)}</div>
     </div>
 
     <div className="mt-4 flex items-center justify-between"><div><p className="text-xs font-black uppercase tracking-[.14em] text-blue-600">Promo Aktif</p><p className="mt-1 text-sm text-slate-500">{filtered.length} promo yang masih berlaku • tipe terbaru di atas</p></div><div className="grid size-11 place-items-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950/30"><Tag className="size-5"/></div></div>
