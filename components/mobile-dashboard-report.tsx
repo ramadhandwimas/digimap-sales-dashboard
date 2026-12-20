@@ -1,10 +1,16 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {ChevronRight,Copy,FileDown,FileSpreadsheet,RefreshCw,Share2,X} from "lucide-react";
+import dynamic from "next/dynamic";
 import WeeklyTargetReport from "./m238-weekly-target-report";
 import {exportReportPdf,exportReportPng,exportReportXlsx} from "@/lib/dashboard-export";
 
-type ReportMode="weekly"|"feedback"|"cx";
+export type ReportMode="weekly"|"weekly-reason"|"feedback"|"cx";
+
+const WeeklyReasonPage=dynamic(()=>import("@/components/weekly-reason-live-page"),{
+ ssr:false,
+ loading:()=> <p role="status" className="m238m-card">Memuat Weekly Reason…</p>,
+});
 type Staff=any;
 type Weekly=any;
 type DailySummary=any;
@@ -30,7 +36,7 @@ function salesDateLabel(date:string){const d=new Date(`${date}T00:00:00+07:00`),
 function Card({children,className=""}:{children:ReactNode;className?:string}){return <section className={`m238m-card ${className}`}>{children}</section>}
 function Progress({value}:{value:number}){return <div className="m238m-progress"><i style={{width:`${Math.max(0,Math.min(100,value))}%`}}/></div>}
 function Metric({label,value,sub}:{label:string;value:string;sub?:string}){return <Card className="m238m-metric"><span>{label}</span><strong>{value}</strong>{sub?<small>{sub}</small>:null}</Card>}
-function Segmented<T extends string>({value,onChange,items}:{value:T;onChange:(v:T)=>void;items:{value:T;label:string}[]}){return <div className="m238m-segment">{items.map(x=><button key={x.value} onClick={()=>onChange(x.value)} className={value===x.value?"active":""}>{x.label}</button>)}</div>}
+function Segmented<T extends string>({value,onChange,items}:{value:T;onChange:(v:T)=>void;items:{value:T;label:string}[]}){return <div className="m238m-segment m238m-report-segment" role="group" aria-label="Menu Report">{items.map(x=><button key={x.value} type="button" aria-pressed={value===x.value} onClick={()=>onChange(x.value)} className={value===x.value?"active":""}>{x.label}</button>)}</div>}
 function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>void;title:string;children:ReactNode}){
  useEffect(()=>{
   if(!open)return;
@@ -50,7 +56,7 @@ function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>void;titl
 function Skeleton(){return <div className="m238m-stack m238m-fade"><div className="m238m-skeleton hero"/><div className="m238m-grid">{Array.from({length:4},(_,i)=><div key={i} className="m238m-skeleton tile"/>)}</div></div>}
 
 export default function ReportScreen({mode,setMode,weekly,weeklySummary,feedback,cx,staff,period,periodMode,activeRange,selectedWeek}:{mode:ReportMode;setMode:(v:ReportMode)=>void;weekly:Weekly|null;weeklySummary:DailySummary|null;feedback:Feedback|null;cx:Cx|null;staff:Staff[];period:string;periodMode:"month"|"week";activeRange:{from:string;to:string}|null;selectedWeek?:string}){
- return <div className="m238m-stack m238m-enter"><Segmented value={mode} onChange={setMode} items={[{value:"weekly",label:"Weekly"},{value:"feedback",label:"Feedback"},{value:"cx",label:"CX"}]}/>{mode==="weekly"?<WeeklyView weeklyData={weekly} summary={weeklySummary} target={<WeeklyTargetReport key={period+":"+(activeRange?.from||"")} period={period} anchor={activeRange?.from||weekly?.periodB?.start} anchorLabel={selectedWeek||weekly?.labelB} selected={activeRange?.from}/>}/>:mode==="feedback"?(feedback?<FeedbackView data={feedback} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>):(cx?<CxView data={cx} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>)}</div>
+ return <div className="m238m-stack m238m-enter"><Segmented value={mode} onChange={setMode} items={[{value:"weekly",label:"Weekly"},{value:"weekly-reason",label:"Weekly Reason"},{value:"feedback",label:"Feedback"},{value:"cx",label:"CX"}]}/>{mode==="weekly"?<WeeklyView weeklyData={weekly} summary={weeklySummary} target={<WeeklyTargetReport key={period+":"+(activeRange?.from||"")} period={period} anchor={activeRange?.from||weekly?.periodB?.start} anchorLabel={selectedWeek||weekly?.labelB} selected={activeRange?.from}/>}/>:mode==="weekly-reason"?<WeeklyReasonPage mobile/>:mode==="feedback"?(feedback?<FeedbackView data={feedback} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>):(cx?<CxView data={cx} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>)}</div>
 }
 function WeeklyView({weeklyData,summary,target}:{weeklyData:Weekly|null;summary:DailySummary|null;target:ReactNode}){
  const weekly=weeklyData??{labelA:"",labelB:"",a:{scheme:{},vas:{},lob:{}},b:{scheme:{},vas:{},lob:{}}};

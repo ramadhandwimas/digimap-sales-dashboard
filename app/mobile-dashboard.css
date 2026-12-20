@@ -1596,3 +1596,5 @@
 .m238m-incentive-staff dl{margin:8px 0 0;font-size:13px}
 .m238m-incentive-staff dl>div{border-top:1px solid var(--m-line);padding:8px 0;display:flex;justify-content:space-between;gap:8px}
 .m238m-incentive-staff dl dd{margin:0;font-weight:700}
+
+.m238m-report-segment button{min-width:0;min-height:44px;padding-inline:4px;white-space:normal;line-height:1.2}

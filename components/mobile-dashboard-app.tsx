@@ -7,6 +7,7 @@ import {isCopasActivity,thirdPartyTargets} from "@/lib/m238-third-party";
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from "react";
 import HomeClosingReminder from "@/components/home-closing-reminder";
 import dynamic from "next/dynamic";
+import type {ReportMode} from "@/components/mobile-dashboard-report";
 import {
   Activity,Bell,Box,Briefcase,CalendarDays,ChevronRight,ClipboardCheck,Copy,CreditCard,FileDown,
   FileSpreadsheet,Ghost,Home,Lightbulb,LogOut,MessageCircle,MoreHorizontal,Moon,
@@ -33,7 +34,6 @@ type TeamView="achievement"|"target"|"incentive";
 type Tab="home"|"sales"|"team"|"report"|"admin"|"more";
 type SalesMode="daily"|"summary"|"lob"|"champion";
 type FocusMode="lob"|"vas"|"third";
-type ReportMode="weekly"|"feedback"|"cx";
 type HomeMode="monthly"|"ytd"|"compare";
 type ThemePreset="classic"|"midnight"|"aurora"|"playful"|"graphite"|"sunset"|"forest"|"mono"|"webhero"|"mecha"|"alliance";
 type MotionPreset="instant"|"minimal"|"smooth"|"dynamic"|"cinematic";
@@ -321,7 +321,10 @@ export default function MobileDashboardApp(){
     try{
       if(tab==="home"){window.dispatchEvent(new Event("m238:home-reminder-refresh"));await loadOverview(true)}
       else if(tab==="sales"){if(salesMode==="lob")window.dispatchEvent(new CustomEvent("m238:third-party-refresh"));if(salesMode==="champion")window.dispatchEvent(new CustomEvent("m238:lob-champion-refresh"));else await (salesMode==="daily"?loadDaily(true):loadSummary(true))}
-      else if(tab==="report")await (reportMode==="weekly"?loadWeekly(true):reportMode==="feedback"?loadFeedback(true):loadCx(true));
+      else if(tab==="report"){
+        if(reportMode==="weekly-reason")window.dispatchEvent(new Event("m238:weekly-reason-refresh"));
+        else await (reportMode==="weekly"?loadWeekly(true):reportMode==="feedback"?loadFeedback(true):loadCx(true));
+      }
       else if(tab==="team")await loadOverview(true);
     }catch{if(tab!=="sales"&&tab!=="home"&&tab!=="team")setError("Data belum berhasil diperbarui. Coba lagi.");}finally{setRefreshing(false)}
   },[tab,salesMode,reportMode,loadOverview,loadDaily,loadSummary,loadWeekly,loadFeedback,loadCx]);
