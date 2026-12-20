@@ -16,7 +16,7 @@ const load=(path,mocks)=>{
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const icon=new Proxy({},{get:()=>()=>null});
-const metrics={a:{sales:100,traffic:50,transactions:4,qty:8,upt:2},b:{sales:200,traffic:80,transactions:8,qty:16,upt:2},products:[]};
+const metrics={a:{sales:100,traffic:50,transactions:4,qty:8,upt:2,period:{start:"2026-12-06",end:"2026-12-12"}},b:{sales:200,traffic:80,transactions:8,qty:16,upt:2,period:{start:"2026-12-13",end:"2026-12-19"}},products:[]};
 const w11='Week 11 Q1',w12='Week 12 Q1';
 const weekly=(to=w12)=>({labelA:w11,labelB:to,availableWeeks:[w11,w12],a:{lob:{}},b:{lob:{}},analysis:{},feedbackSummary:''});
 const label=node=>typeof node==='string'?node:(node.children??[]).map(label).join('');
@@ -50,11 +50,13 @@ test('mobile reads current and historical Weekly Reason and refreshes without wr
   const data=url.pathname==='/api/weekly-reason-metrics'?metrics:url.pathname==='/api/weekly-reason-context'?{byLob:{},feedbackCount:0}:url.pathname==='/api/weekly-reason-snapshot'?{snapshot:{data:weekly(w11)}}:weekly(url.searchParams.get('to')??w12);
   return Response.json(data);
  };
- const Reason=load('components/weekly-reason-live-page-v2.tsx',{'@/lib/dashboard-export':{}}).default;
+ const Reason=load('components/weekly-reason-live-page-v2.tsx',{'@/lib/dashboard-export':{},'@/lib/m238-client-cache':{cachedJson:async()=>({weeks:[{label:w11},{label:w12}]})}}).default;
  let view;
  try{
   await act(async()=>{view=create(React.createElement(Reason,{mobile:true}));});
   assert.ok(find(view,'h3',w12));
+  assert.equal(calls.filter(([u])=>u.pathname==='/api/weekly').length,1);
+  assert.ok(calls.some(([u])=>u.pathname==='/api/weekly'&&u.searchParams.get('from')===w11&&u.searchParams.get('to')===w12));
   assert.ok(find(view,'button','Unduh PDF'));
   assert.ok(find(view,'button','Share WhatsApp'));
   await act(async()=>view.root.findByType('select').props.onChange({target:{value:w11}}));
@@ -68,4 +70,38 @@ test('mobile reads current and historical Weekly Reason and refreshes without wr
   if(view)await act(async()=>view.unmount());
   Object.assign(globalThis,old);
  }
+});
+
+test('429 on the initial period and exchange reads can both be retried without losing the selected Week',async()=>{
+ const events=new EventTarget(),old={fetch:globalThis.fetch,window:globalThis.window},calls=[];
+ let periodsBlocked=true,exchangeBlocked=true,metricsBlocked=false;
+ globalThis.window=events;
+ globalThis.fetch=async (raw,options={})=>{
+  const u=new URL(raw,'https://fixture.invalid');calls.push([u,options.method??'GET']);
+  if(u.pathname==='/api/weekly'&&exchangeBlocked)return Response.json({error:'Sumber data exchange sedang sibuk. (Google Sheets 429)'},{status:503});
+  const data=u.pathname==='/api/weekly-reason-metrics'?(metricsBlocked?{...metrics,a:{...metrics.a,period:{start:''}},b:{...metrics.b,period:{start:''}}}:metrics):u.pathname==='/api/weekly-reason-context'?{byLob:{},feedbackCount:0}:weekly(u.searchParams.get('to')??w12);
+  return Response.json(data);
+ };
+ const Reason=load('components/weekly-reason-live-page-v2.tsx',{'@/lib/dashboard-export':{},'@/lib/m238-client-cache':{cachedJson:async()=>{
+  if(periodsBlocked)throw new Error('Daftar Week gagal dimuat');
+  return {weeks:[{label:w11},{label:w12},{label:'Week 13 Q1'}]};
+ }}}).default;
+ let view;
+ try{
+  await act(async()=>{view=create(React.createElement(Reason,{mobile:true,preferredWeek:w12}));});
+  const retry=()=>find(view,'button','Coba lagi');
+  assert.ok(retry()&&!retry().props.disabled);
+  assert.equal(calls.length,0);
+  periodsBlocked=false;await act(async()=>retry().props.onClick());
+  assert.equal(view.root.findByType('select').props.value,w12);
+  assert.equal(view.root.findByType('select').props.disabled,false);
+  assert.ok(retry()&&!retry().props.disabled);
+  assert.ok(view.root.findByProps({role:'alert'}).children.join('').includes('429'));
+  exchangeBlocked=false;await act(async()=>retry().props.onClick());
+  assert.ok(find(view,'h3',w12));
+  metricsBlocked=true;await act(async()=>find(view,'button','Perbarui Reason').props.onClick());
+  assert.equal(find(view,'h3',w12),undefined);
+  assert.ok(view.root.findByProps({role:'alert'}).children.join('').includes('belum bisa diverifikasi'));
+  assert.ok(calls.every(([,method])=>method==='GET'));
+ }finally{if(view)await act(async()=>view.unmount());Object.assign(globalThis,old);}
 });
