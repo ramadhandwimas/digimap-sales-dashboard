@@ -117,6 +117,7 @@ test('weekly staff uses net rows, compares the chosen weeks and sorts by rupiah 
   sale('2026-12-06','S1','A',w11,'IPHONE','DEVICES',100),
   sale('2026-12-13','S1','A',w12,'IPHONE','DEVICES',40),
   sale('2026-12-13','S1','A',w12,'ACC','ACCESSORIES',10),
+  sale('2026-12-13','S1','A',w12,'AIRPODS','ACCESSORIES',5),
   sale('2026-12-06','S2','B',w11,'IPAD','DEVICES',10),
   sale('2026-12-13','S2','B',w12,'IPAD','DEVICES',20),
   sale('2026-12-13','S3','Other store',w12,'IPAD','DEVICES',111,'M996'),
@@ -127,9 +128,10 @@ test('weekly staff uses net rows, compares the chosen weeks and sorts by rupiah 
  adjusted[1].amount=30; // after exchange adjustment
  const args=[new URLSearchParams({from:w11,to:w12,fromYear:"2026",toYear:"2026"}),{adjusted,rows,feedbackRows:[],configRows:[]}];
  const response=source.buildWeeklyReport(...args,true);
- assert.deepEqual(response.staffPerformance.map(x=>[x.name,x.previous.amount,x.current.amount]),[['A',100,40],['B',10,20]]);
- assert.deepEqual(response.staffPerformance[0].lobs.map(x=>x.label),['iPhone','Accessories']);
- assert.equal(response.b.scheme.DEVICE.amount+response.b.scheme.ACC.amount,60);
+ assert.deepEqual(response.staffPerformance.map(x=>[x.name,x.previous.amount,x.current.amount]),[['A',100,45],['B',10,20]]);
+ assert.deepEqual(response.staffPerformance[0].lobs.map(x=>x.label),['iPhone','AirPods','Accessories']);
+ assert.equal(response.staffPerformance[0].lobs.find(item=>item.label==='AirPods').current.amount,5);
+ assert.equal(response.b.scheme.DEVICE.amount+response.b.scheme.ACC.amount,65);
  assert.equal(source.buildWeeklyReport(...args).staffPerformance,undefined);
 });
 
