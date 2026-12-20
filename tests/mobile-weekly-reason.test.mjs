@@ -11,7 +11,7 @@ const load=(path,mocks)=>{
  const source=readFileSync(new URL('../'+path,import.meta.url),'utf8');
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
  const module={exports:{}};
- new Function('require','module','exports',code)(name=>Object.hasOwn(mocks,name)?mocks[name]:require(name),module,module.exports);
+ new Function('require','module','exports',code)(name=>Object.hasOwn(mocks,name)?mocks[name]:name==='./weekly-staff-performance'?load('components/weekly-staff-performance.tsx',{}):require(name),module,module.exports);
  return module.exports;
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
@@ -104,4 +104,67 @@ test('429 on the initial period and exchange reads can both be retried without l
   assert.ok(view.root.findByProps({role:'alert'}).children.join('').includes('belum bisa diverifikasi'));
   assert.ok(calls.every(([,method])=>method==='GET'));
  }finally{if(view)await act(async()=>view.unmount());Object.assign(globalThis,old);}
+});
+
+test('weekly staff uses net rows, compares the chosen weeks and sorts by rupiah drop',()=>{
+ const helper=load('lib/weekly-staff-performance.ts',{});
+ const source=load('lib/weekly-report-source.ts',{
+  '@/lib/weekly-staff-performance':helper,'@/lib/exchange-detail-store':{},'@/lib/exchange-detail':{},'@/lib/google-sheets':{},
+  '@/lib/m238-sales-sanitize':load('lib/m238-sales-sanitize.ts',{}),
+ });
+ const sale=(date,id,name,week,category,scheme,amount,store='M238')=>[date,id,name,'INV','SAP',category,category,1,amount,category,'APPLE','',scheme,'',week,store];
+ const rows=[
+  sale('2026-12-06','S1','A',w11,'IPHONE','DEVICES',100),
+  sale('2026-12-13','S1','A',w12,'IPHONE','DEVICES',40),
+  sale('2026-12-13','S1','A',w12,'ACC','ACCESSORIES',10),
+  sale('2026-12-06','S2','B',w11,'IPAD','DEVICES',10),
+  sale('2026-12-13','S2','B',w12,'IPAD','DEVICES',20),
+  sale('2026-12-13','S3','Other store',w12,'IPAD','DEVICES',111,'M996'),
+  sale('2026-12-13','S4','Voucher',w12,'VOUCHER','DEVICES',1000),
+ ];
+ const {parseSalesRow}=load('lib/m238-sales-sanitize.ts',{});
+ const adjusted=rows.map((raw,index)=>({...parseSalesRow(raw),index}));
+ adjusted[1].amount=30; // after exchange adjustment
+ const args=[new URLSearchParams({from:w11,to:w12,fromYear:"2026",toYear:"2026"}),{adjusted,rows,feedbackRows:[],configRows:[]}];
+ const response=source.buildWeeklyReport(...args,true);
+ assert.deepEqual(response.staffPerformance.map(x=>[x.name,x.previous.amount,x.current.amount]),[['A',100,40],['B',10,20]]);
+ assert.deepEqual(response.staffPerformance[0].lobs.map(x=>x.label),['iPhone','Accessories']);
+ assert.equal(response.b.scheme.DEVICE.amount+response.b.scheme.ACC.amount,60);
+ assert.equal(source.buildWeeklyReport(...args).staffPerformance,undefined);
+});
+
+test('weekly staff comparison rejects non-SPV before reading sales',async()=>{
+ const calls=[];
+ const api=load('app/api/weekly/route.ts',{
+  'next/server':{NextResponse:{json:(body,options)=>({body,...options})}},
+  '@/lib/auth-session':{SESSION_COOKIE:'session',verifySessionToken:()=>({isSpv:false})},
+  '@/lib/weekly-report-source':{loadWeeklyReportSource:()=>calls.push('sheets')},
+ });
+ const response=await api.GET({nextUrl:new URL('https://example.test/api/weekly?staffPerformance=1'),cookies:{get:()=>({value:'staff'})}});
+ assert.equal(response.status,403);
+ assert.deepEqual(calls,[]);
+});
+
+test('mobile staff view fetches only when tapped and exposes the chosen weeks and LOB units',async()=>{
+ const Panel=load('components/weekly-staff-performance.tsx',{}).default;
+ const oldFetch=globalThis.fetch,calls=[];
+ let view;
+ globalThis.fetch=async(path)=>{
+  calls.push(new URL(path,'https://example.test'));
+  return new Response(JSON.stringify({labelA:w11,labelB:w12,yearA:'2026',yearB:'2026',periodA:{start:'2026-12-06'},periodB:{start:'2026-12-13'},staffPerformance:[{name:'Staff QA',previous:{qty:2,amount:100},current:{qty:1,amount:50},lobs:[{label:'Apple Watch',previous:{qty:2,amount:100},current:{qty:1,amount:50}}]}]}));
+ };
+ try{
+  await act(async()=>{view=create(React.createElement(Panel,{from:w11,to:w12,fromYear:'2026',toYear:'2026'}))});
+  assert.equal(calls.length,0);
+  await act(async()=>find(view,'button','Lihat performa staff').props.onClick());
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].searchParams.get('to'),w12);
+  assert.equal(calls[0].searchParams.get('fromYear'),'2026');
+  assert.ok(find(view,'strong','Staff QA'));
+  assert.ok(find(view,'strong','Apple Watch'));
+  assert.ok(view.root.findAllByType('span').some(node=>label(node).includes('2 → 1 unit')));
+ }finally{
+  if(view)await act(async()=>view.unmount());
+  globalThis.fetch=oldFetch;
+ }
 });

@@ -4,7 +4,8 @@
   "buildCommand": "npm run build:vercel",
   "git": {
     "deploymentEnabled": {
-      "qa/cloudflare-m238-weekly-reason-mobile": false
+      "qa/cloudflare-m238-weekly-reason-mobile": false,
+      "qa/cloudflare-m238-weekly-staff": false
     }
   }
 }

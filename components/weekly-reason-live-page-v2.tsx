@@ -2,6 +2,7 @@
 
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {cachedJson} from "@/lib/m238-client-cache";
+import WeeklyStaffPerformance from "./weekly-staff-performance";
 import {exportReportPdf} from "@/lib/dashboard-export";
 
 const money=new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0});
@@ -9,7 +10,7 @@ const num=new Intl.NumberFormat("id-ID");
 const pct=(v:number)=>`${new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}).format(Number.isFinite(v)?v:0)}%`;
 type Agg={qty:number;amount:number};
 type Analysis={review:string;actionPlan:string;target:number;achievement:number;gap:number};
-type Weekly={labelA:string;labelB:string;availableWeeks:string[];a:{lob:Record<string,Record<string,Agg>>};b:{lob:Record<string,Record<string,Agg>>};analysis:Record<string,Analysis>;feedbackSummary:string;error?:string};
+type Weekly={labelA:string;labelB:string;yearA?:string;yearB?:string;availableWeeks:string[];a:{lob:Record<string,Record<string,Agg>>};b:{lob:Record<string,Record<string,Agg>>};analysis:Record<string,Analysis>;feedbackSummary:string;error?:string};
 type Side={label:string;period:{start:string;end:string};traffic:number;transactions:number;qty:number;upt:number;sales:number};
 type Product={article:string;description:string;type:string;lob:string;prevQty:number;currQty:number;stockQty:number};
 type Metrics={a:Side;b:Side;products:Product[];error?:string};
@@ -755,6 +756,7 @@ export default function WeeklyReasonLivePageV2({mobile=false,preferredWeek}:{mob
  <section className="rounded-2xl border bg-white p-4 shadow-sm dark:bg-slate-950"><div className="grid gap-3 md:grid-cols-[1fr_1fr_auto]"><label><span className="mb-1 block text-xs font-black uppercase text-slate-400">Pilih Week</span><select value={selected} disabled={mobile&&(loading||!weeks.length)} onChange={e=>{setSelected(e.target.value);void load(e.target.value,false)}} className="h-11 w-full rounded-xl border bg-white px-3 dark:bg-slate-900">{mobile&&!weeks.length?<option value="">Daftar Week belum dimuat</option>:null}{weeks.map(w=><option key={w}>{w}</option>)}</select></label><div className="rounded-xl border bg-slate-50 px-4 py-2 dark:bg-slate-900"><span className="text-xs font-black uppercase text-slate-400">Compare</span><p className="mt-1 font-black">{selected?compareFor(weeks,selected):"—"}</p></div><button onClick={mobile?retryMobile:()=>void load(selected,true)} disabled={loading} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-black text-white disabled:opacity-50">{loading?"Memuat…":mobile?(error?"Coba lagi":"Perbarui Reason"):"Update Reason"}</button></div><p className="mt-3 text-xs font-semibold text-slate-500">{source}{!mobile&&selected===latest?" • otomatis refresh 60 detik":""}</p></section>
  {mobile&&loading?<p role="status" className="m238m-card">Memuat Weekly Reason…</p>:null}
  {error&&<div role={mobile?"alert":undefined} className="rounded-2xl bg-rose-50 p-4 font-bold text-rose-700">{error}</div>}
+ {mobile&&weekly&&metrics&&!loading&&!error&&<WeeklyStaffPerformance key={JSON.stringify([weekly.labelA,weekly.labelB,weekly.yearA,weekly.yearB])} from={weekly.labelA} to={weekly.labelB} fromYear={weekly.yearA} toYear={weekly.yearB}/>}
  {weekly&&metrics&&(!mobile||(!loading&&!error))&&<div ref={reportRef} className="space-y-5 bg-slate-50 p-1 dark:bg-slate-900"><section className="rounded-2xl border bg-white p-5 shadow-sm dark:bg-slate-950"><h2 className="text-xl font-black">M238 DIGIMAP PIM 2</h2><h3 className="mt-1 text-lg font-black">{weekly.labelB}</h3><p className="mt-4 leading-7">Total sales <b>{money.format(metrics.b.sales)}</b>, {salesGrowth>=0?"naik":"turun"} <b>{pct(Math.abs(salesGrowth))}</b> dibanding {weekly.labelA} <b>{money.format(metrics.a.sales)}</b>.</p></section>
  <section className="rounded-2xl border bg-white p-5 shadow-sm dark:bg-slate-950">
  <h3 className="font-black">Store Performance</h3>
