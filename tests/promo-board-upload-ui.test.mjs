@@ -8,7 +8,7 @@ import ts from 'typescript';
 const require=createRequire(import.meta.url);
 const source=fs.readFileSync(new URL('../components/promo-board-v9.tsx',import.meta.url),'utf8');
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,module={exports:{}};
-const mocks={'@/lib/promo-board-insights':{activePromoPrice:p=>p.promotionPrice},'@/lib/promo-board-catalog':{buildPromoCatalog:()=>[],mergeFirstPartyAccessoryProducts:products=>products},'@/components/promo-board-promo-list':{default:()=>null},'@/components/promo-board-accessories':{default:()=>null}};
+const mocks={'@/lib/promo-board-accessory-client':{activeAccessory:async()=>null},'@/lib/promo-board-insights':{activePromoPrice:p=>p.promotionPrice},'@/lib/promo-board-catalog':{buildPromoCatalog:()=>[],mergeFirstPartyAccessoryProducts:products=>products},'@/components/promo-board-promo-list':{default:()=>null},'@/components/promo-board-accessories':{default:()=>null}};
 const cacheModule={exports:{}};new Function('module','exports',ts.transpileModule(fs.readFileSync(new URL('../lib/promo-board-client.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(cacheModule,cacheModule.exports);
 mocks['@/lib/promo-board-client']=cacheModule.exports;
 mocks['@/components/qoala-bundle-quote']={default:()=>null};
@@ -21,6 +21,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const response=(body,ok=true,status=200)=>({ok,status,json:async()=>body});
 const preview={fileName:'device.xlsx',products:[],issues:[],blockingErrors:0,totalSku:8,totalRows:8,priceListDate:'2026-10-23',warnings:[]};
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+globalThis.window={setTimeout,clearTimeout};
 async function openUpload(view){await act(async()=>view.root.findByProps({'aria-label':'Manage Pricelist'}).props.onClick());await act(async()=>button(view,'Update Device Pricelist').props.onClick())}
 
 test('Device update uses a visible native file input, sends one preview then activates the same file',async()=>{
@@ -74,6 +75,8 @@ test('device prices finish loading before a slow stock response and accessories 
   assert.ok(calls.includes('/api/promo-board?view=catalog'));
   assert.ok(!calls.some(url=>url.includes('accessories')));
   assert.ok(!calls.includes('/api/promo-board'));
+  await new Promise(resolve=>setTimeout(resolve,160));
+  assert.equal(typeof finishStock,"function");
   await act(async()=>{finishStock();await tick()});
  }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch}
 });
@@ -87,4 +90,32 @@ test('compact Qoala layout is shipped from the global promo stylesheet',()=>{
  assert.ok(!page.includes('promo-board-soft.module.css'));
  assert.ok(source.includes('Total Stok Type'));
  assert.ok(source.includes('totalStock.value'));
+});
+
+test('Device lists blocking issues before nonblocking New Article notes',async()=>{
+ const originalFetch=globalThis.fetch;let view;
+ const blocked={...preview,blockingErrors:1,issues:[{severity:'WARNING',row:253,sapArticle:'TEST-NOTE',reason:'New Article'},{severity:'BLOCKING',row:802,sapArticle:'TEST-PROMO',reason:'Tanggal mulai promo melewati tanggal berakhir.',value:'Promo 29 November 2026 - 13 Januari 2026'}]};
+ globalThis.fetch=async(url,options={})=>response(options.method?{preview:blocked}:{rows:[],active:null,history:[]});
+ try{
+  await act(async()=>{view=create(React.createElement(Board));await tick()});await openUpload(view);
+  await act(async()=>{view.root.findByProps({'aria-label':'Pilih file pricelist Device'}).props.onChange({target:{files:[new File(['x'],'fixture.xlsx')]}});await tick()});
+  assert.match(text(view.toJSON()),/Baris 802 · TEST-PROMO/);
+  assert.doesNotMatch(text(view.toJSON()),/TEST-NOTE/);
+ }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch}
+});
+
+test('Accessories reserves a scan control in the only sticky header, not inside the scrollable filters',async()=>{
+ const originalFetch=globalThis.fetch;let view;
+ globalThis.fetch=async()=>response({active:null,rows:[]});
+ const slot={fixture:"sticky scan slot"};
+ try{
+  await act(async()=>{view=create(React.createElement(Board),{createNodeMock:node=>node.props["data-acc-scan-slot"]===true?slot:null});await tick()});
+  assert.equal(view.root.findAllByProps({"data-acc-scan-slot":true}).length,0);
+  await act(async()=>button(view,"Accessories").props.onClick());
+  const header=view.root.findByType("header");
+  assert.match(header.props.className,/sticky top-0/);
+  assert.equal(header.findAllByProps({"data-acc-scan-slot":true}).length,1);
+  await act(async()=>button(view,"Promo").props.onClick());
+  assert.equal(header.findAllByProps({"data-acc-scan-slot":true}).length,0);
+ }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch}
 });

@@ -3,18 +3,31 @@ import {useEffect,useMemo,useState} from "react";
 import {Download,RefreshCw,Share2} from "lucide-react";
 import {prepareWeeklyPresentation,shareWeeklyPresentation} from "@/lib/weekly-presentation-client";
 import type {WeeklyPresentationData} from "@/lib/weekly-presentation";
+import {fetchPresentationCompare,matchesPresentationWeeks,type PresentationCompare} from "@/lib/presentation-compare-client";
 import {presentationCompareUrl,presentationDefaultWeeks,presentationMonthWeeks,presentationWeekId,type PresentationWeek} from "@/lib/presentation-selection";
-type Report=WeeklyPresentationData&{availableWeekEntries:PresentationWeek[]};
+type Report=PresentationCompare;
 const monthText=(period:string)=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${period}-01T00:00:00Z`));
 const money=(amount:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(amount);
 export default function SpvPresentation(){
  const[weeks,setWeeks]=useState<PresentationWeek[]>([]),[period,setPeriod]=useState(""),[previousId,setPreviousId]=useState(""),[currentId,setCurrentId]=useState(""),[report,setReport]=useState<Report|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[revision,setRevision]=useState(0),[weeksAttempt,setWeeksAttempt]=useState(0),[notes,setNotes]=useState({issues:"",actionPlan:"",support:""});
- useEffect(()=>{const controller=new AbortController();setLoading(true);fetch("/api/weekly-stable",{cache:"no-store",signal:controller.signal}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error||"Daftar week gagal dimuat.");const list:PresentationWeek[]=j.availableWeekEntries||[];setWeeks(list);setPeriod(list.at(-1)?.firstDate.slice(0,7)||"")}).catch(e=>{if(e.name!=="AbortError")setError(e.message)}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});return()=>controller.abort()},[weeksAttempt]);
+ const[initialReport,setInitialReport]=useState<Report|null>(null);
+ useEffect(()=>{const controller=new AbortController();setLoading(true);setError("");fetchPresentationCompare("/api/weekly-stable",controller.signal).then(j=>{if(controller.signal.aborted)return;const list=j.availableWeekEntries;setInitialReport(j);setWeeks(list);setPeriod(list.at(-1)?.firstDate.slice(0,7)||"")}).catch(e=>{if(!controller.signal.aborted&&e.name!=="AbortError")setError(e.message)}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});return()=>controller.abort()},[weeksAttempt]);
  useEffect(()=>{const selection=presentationDefaultWeeks(weeks,period);setPreviousId(selection?presentationWeekId(selection.previous):"");setCurrentId(selection?presentationWeekId(selection.current):"")},[weeks,period]);
  const months=useMemo(()=>[...new Set(weeks.map(w=>w.firstDate.slice(0,7)))].sort().reverse(),[weeks]);
  const currentWeeks=useMemo(()=>presentationMonthWeeks(weeks,period),[weeks,period]);
  const previous=weeks.find(w=>presentationWeekId(w)===previousId),current=weeks.find(w=>presentationWeekId(w)===currentId),url=previous&&current&&previousId!==currentId?presentationCompareUrl(previous,current):"";
- useEffect(()=>{setReport(null);if(!url)return;const controller=new AbortController();setLoading(true);setError("");fetch(url,{cache:"no-store",signal:controller.signal}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error||"Compare weekly gagal dimuat.");setReport(j)}).catch(e=>{if(e.name!=="AbortError")setError(e.message)}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});return()=>controller.abort()},[url,revision]);
+ useEffect(()=>{
+  setReport(null);if(!url||!previous||!current)return;
+  setError("");
+  if(revision===0&&initialReport&&matchesPresentationWeeks(initialReport,previous,current)){setReport(initialReport);setLoading(false);return}
+  const controller=new AbortController();setLoading(true);
+  fetchPresentationCompare(url,controller.signal).then(j=>{
+   if(controller.signal.aborted)return;
+   if(!matchesPresentationWeeks(j,previous,current))throw new Error("Data yang diterima tidak cocok dengan minggu pilihan. Perbarui daftar week lalu pilih ulang.");
+   setReport(j);
+  }).catch(e=>{if(!controller.signal.aborted&&e.name!=="AbortError")setError(e.message)}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});
+  return()=>controller.abort();
+ },[url,revision,initialReport,previous,current]);
  const[prepared,setPrepared]=useState<{key:string;file:File;url:string}|null>(null),[preparing,setPreparing]=useState(false),[notice,setNotice]=useState("");
  const exportKey=report?JSON.stringify({report,notes,period}):"",ready=prepared?.key===exportKey?prepared:null;
  useEffect(()=>{

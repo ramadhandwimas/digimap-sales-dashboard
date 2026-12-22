@@ -1,5 +1,6 @@
 import {randomInt,randomUUID} from "node:crypto";
-import {getSheetRangesFresh,sheetRequestOnce} from "./google-sheets";
+import {getSheetRangesFresh,sheetReadRequest,sheetRequestOnce} from "./google-sheets";
+import {assessRejectedLock} from "./m238-lock-diagnostics";
 import {invoiceFingerprint,planRawExchangeEntry,type findCopasInvoice} from "./copas-invoices";
 export const COPAS_ID="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
 const LOG="Data Copas Exchange Log",LOCK=238190126;
@@ -10,7 +11,12 @@ export class CopasInvoiceError extends Error{constructor(message:string,public s
 const request=(credentials:CopasCredentials,suffix:string,init?:RequestInit)=>sheetRequestOnce(COPAS_ID,suffix,credentials.email,credentials.key,init);
 const batch=(credentials:CopasCredentials,requests:unknown[])=>request(credentials,":batchUpdate",{method:"POST",body:JSON.stringify({requests})});
 async function metadata(credentials:CopasCredentials){
- const response=await request(credentials,"?fields=sheets.properties");if(!response.ok)throw new CopasInvoiceError("Struktur Data Copas gagal dibaca.");
+ const response=await sheetReadRequest(COPAS_ID,"?fields=sheets.properties",credentials.email,credentials.key);
+ if(!response.ok){
+  console.warn("copas-metadata-read",{status:response.status});
+  const message=response.status===429||response.status>=500?"Google Sheets sedang sibuk. Cek data lagi sebelum simpan.":response.status===401||response.status===403?"Akses dashboard ke Data Copas ditolak. Hubungi pengelola dashboard.":"Struktur Data Copas belum bisa dibaca.";
+  throw new CopasInvoiceError(`${message} (Google Sheets ${response.status})`,503);
+ }
  const body=await response.json() as {sheets:Array<{properties:Sheet}>};return body.sheets.map(sheet=>sheet.properties);
 }
 export async function readCopasInvoiceSnapshot(credentials:CopasCredentials){
@@ -28,21 +34,81 @@ export async function readRawExchangeColumn(credentials:CopasCredentials,sheets:
  const title=raw.title.replace(/'/g,"''"),[rows]=await getSheetRangesFresh(COPAS_ID,[`'${title}'!Y2:Y${raw.gridProperties.rowCount}`],credentials.email,credentials.key);
  return rows||[];
 }
-export async function readRemovedInvoiceFingerprints(credentials:CopasCredentials){
- const log=(await metadata(credentials)).find(sheet=>sheet.title===LOG);if(!log)return [];
+export async function readRemovedInvoiceFingerprints(credentials:CopasCredentials,sheets?:Sheet[]){
+ const log=(sheets??await metadata(credentials)).find(sheet=>sheet.title===LOG);if(!log)return [];
  const [rows]=await getSheetRangesFresh(COPAS_ID,[`'${LOG}'!F1:F${log.gridProperties.rowCount}`],credentials.email,credentials.key);
  if(rows?.[0]?.[0]!=="Fingerprint")throw new CopasInvoiceError("Riwayat exchange/cancel tidak sesuai. Cek ulang sebelum Cut Off.",409);
  return(rows||[]).slice(1).map(row=>String(row[0]??"")).filter(Boolean);
 }
-export async function acquireCopasLock(credentials:CopasCredentials){
- const owner=randomUUID();
- const result=await batch(credentials,[{createDeveloperMetadata:{developerMetadata:{metadataId:LOCK,metadataKey:"m238_copas_mutation_lock",metadataValue:owner,location:{spreadsheet:true},visibility:"DOCUMENT"}}}]);
- if(!result.ok)throw new CopasInvoiceError("Data Copas sedang diproses. Tunggu sebentar lalu cek ulang.",409);
+// Google explicitly rejects a 429 request. Only that response is safe to
+// retry on a non-idempotent append; never replay timeout/network/5xx outcomes.
+async function retryQuotaOnly(send:()=>Promise<Response>){
+ const waits=[1000,2000,4000,8000,16000,32000];
+ let remaining=65000;
+ for(let n=0;;n++){
+  const response=await send();
+  if(response.status!==429||n===waits.length)return response;
+  const seconds=Number(response.headers?.get("Retry-After"));
+  const retryAfter=Number.isFinite(seconds)&&seconds>0?Math.min(seconds*1000,60000):0;
+  const wait=Math.max(waits[n],retryAfter)+Math.floor(Math.random()*300);
+  if(wait>remaining)return response;
+  remaining-=wait;
+  await response.body?.cancel().catch(()=>{});
+  await new Promise(resolve=>setTimeout(resolve,wait));
+ }
+}
+const LOCK_KEY="m238_copas_mutation_lock";
+export async function acquireCopasLock(credentials:CopasCredentials,waitForQuota=false){
+ const owner=`${Date.now()}:${randomUUID()}`;
+ const acquire=()=>batch(credentials,[{createDeveloperMetadata:{developerMetadata:{metadataId:LOCK,metadataKey:LOCK_KEY,metadataValue:owner,location:{spreadsheet:true},visibility:"DOCUMENT"}}}]);
+ const result=waitForQuota?await retryQuotaOnly(acquire):await acquire();
+ if(!result.ok){
+  const error=await assessRejectedLock("Data Copas",LOCK_KEY,result.status,()=>sheetReadRequest(COPAS_ID,`/developerMetadata/${LOCK}`,credentials.email,credentials.key));
+  throw new CopasInvoiceError(error.message,error.status);
+ }
  return owner;
 }
-const unlock=()=>({deleteDeveloperMetadata:{dataFilter:{developerMetadataLookup:{metadataId:LOCK}}}});
-export async function releaseCopasLock(credentials:CopasCredentials){
- const result=await batch(credentials,[unlock()]);if(!result.ok)throw new CopasInvoiceError("Kunci proses Data Copas belum dapat dilepas.",503);
+const unlock=(owner?:string)=>({deleteDeveloperMetadata:{dataFilter:{developerMetadataLookup:{metadataId:LOCK,...(owner?{metadataKey:LOCK_KEY,metadataValue:owner}:{})}}}});
+type CutoffCommit={owner:string;sheet:Sheet;existingRows:number;values:unknown[][];dateKey:(value:unknown)=>string};
+export async function commitCutoffRows(credentials:CopasCredentials,plan:CutoffCommit){
+ const {owner,sheet,existingRows,values,dateKey}=plan;
+ const start=1+existingRows,end=start+values.length;
+ if(!/^\d{13}:[0-9a-f-]{36}$/i.test(owner)||sheet.title!=="Data Copas"||sheet.gridProperties.columnCount<17||
+  !Number.isInteger(existingRows)||existingRows<0||start>sheet.gridProperties.rowCount||!values.length)
+  throw new CopasInvoiceError("Struktur Data Copas berubah. Tidak ada transaksi yang dikirim.",409);
+ const rows=values.map(row=>{
+  const date=dateKey(row[0]),millis=Date.parse(date+"T00:00:00Z");
+  if(row.length!==17||!Number.isFinite(millis)||new Date(millis).toISOString().slice(0,10)!==date)
+   throw new CopasInvoiceError("Tanggal transaksi tidak valid. Tidak ada transaksi yang dikirim.",422);
+  const normalized=[...row];normalized[0]=millis/86400000+25569;
+  for(const i of [7,8]){
+   const raw=String(row[i]??"").trim(),number=Number(raw);
+   if(!raw||!Number.isFinite(number))throw new CopasInvoiceError("Qty atau nominal tidak valid. Tidak ada transaksi yang dikirim.",422);
+   normalized[i]=number;
+  }
+  return cells(normalized);
+ });
+ const requests:unknown[]=[];
+ if(end>sheet.gridProperties.rowCount)requests.push({appendDimension:{sheetId:sheet.sheetId,dimension:"ROWS",length:end-sheet.gridProperties.rowCount}});
+ requests.push(
+  {updateCells:{range:{sheetId:sheet.sheetId,startRowIndex:start,endRowIndex:end,startColumnIndex:0,endColumnIndex:17},rows,fields:"userEnteredValue"}},
+  {repeatCell:{range:{sheetId:sheet.sheetId,startRowIndex:start,endRowIndex:end,startColumnIndex:0,endColumnIndex:1},cell:{userEnteredFormat:{numberFormat:{type:"DATE",pattern:"dd-mm-yyyy"}}},fields:"userEnteredFormat.numberFormat"}},
+  unlock(owner)
+ );
+ // Sheet writes and exact-owner unlock commit together. An ambiguous result
+ // must not replay the batch; the next preview reconciles persisted rows.
+ const uncertain=()=>new CopasInvoiceError("Hasil simpan Cut Off belum terkonfirmasi. Cek hasil di Data Copas sebelum mengulang.",503,false);
+ let response:Response;
+ try{response=await retryQuotaOnly(()=>batch(credentials,requests))}catch{throw uncertain()}
+ if(response.ok)return;
+ if(response.status===408||response.status>=500)throw uncertain();
+ if(response.status===429)throw new CopasInvoiceError("Google Sheets masih membatasi penyimpanan. Permintaan ini tidak menambahkan transaksi. Cek data lagi sebelum mencoba.",503);
+ if(response.status===401||response.status===403)throw new CopasInvoiceError("Izin simpan Cut Off ke Google Sheets ditolak.",503);
+ throw new CopasInvoiceError(`Google Sheets menolak batch Cut Off (${response.status}). Tidak ada penyimpanan ulang otomatis.`,503);
+}
+export async function releaseCopasLock(credentials:CopasCredentials,owner?:string){
+ const release=()=>batch(credentials,[unlock(owner)]);
+ const result=owner?await retryQuotaOnly(release):await release();if(!result.ok)throw new CopasInvoiceError("Kunci proses Data Copas belum dapat dilepas.",503);
 }
 const cells=(values:unknown[])=>({values:values.map(value=>({userEnteredValue:typeof value==="number"?{numberValue:value}:{stringValue:String(value??"")}}))});
 // Shift only the transaction table; columns R onward stay at their original positions.

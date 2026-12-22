@@ -1,8 +1,8 @@
-import {readFile} from "node:fs/promises";
-import path from "node:path";
+import {readOriginalTicket} from "@/lib/price-ticket-platform";
 import type {PriceTicketTemplate,TicketSyncResult} from "@/lib/price-ticket";
-import {renderPriceTicketDocx} from "@/lib/price-ticket-docx";
-import {CloudConvertError,convertDocxToPdf} from "@/lib/cloudconvert-docx";
+import {findReadyPdf,readyPdfName} from "@/lib/price-ticket-ready-pdf";
+
+import {renderIphone17Pdf,renderMappedTicketPdf} from "@/lib/price-ticket-iphone17-pdf";
 
 export class PriceTicketPdfError extends Error{
   constructor(message:string,public status=409){super(message)}
@@ -10,14 +10,10 @@ export class PriceTicketPdfError extends Error{
 
 export async function renderPriceTicketPdf(ticket:PriceTicketTemplate,resolved:TicketSyncResult){
   if(resolved.status==="BLOCKED")throw new PriceTicketPdfError("PDF diblokir karena ada SKU yang belum ditemukan atau memiliki harga konflik. Periksa status sinkronisasi lebih dulu.");
-  const sourcePath=path.join(process.cwd(),"public","price-tickets","pdf",ticket.pdfFile);
-  const original=await readFile(sourcePath);
-  if(!resolved.changedCount)return original;
-  try{
-    const docx=await renderPriceTicketDocx(ticket,resolved);
-    return await convertDocxToPdf(docx,`${ticket.id}.docx`);
-  }catch(error){
-    if(error instanceof CloudConvertError)throw new PriceTicketPdfError(error.message,error.status);
-    throw error;
-  }
+  if(!resolved.changedCount)return readOriginalTicket("pdf",ticket.pdfFile);
+  const ready=await findReadyPdf(ticket.id,await readyPdfName(ticket,resolved));
+  if(ready)return ready;
+  const live=ticket.id==="iphone-17"?await renderIphone17Pdf(ticket,resolved):await renderMappedTicketPdf(ticket,resolved);
+  if(live)return live;
+  throw new PriceTicketPdfError(`PDF harga terbaru untuk ${ticket.title} belum tersedia. Unduh Word terbaru atau minta SPV lampirkan PDF siap cetak.`);
 }

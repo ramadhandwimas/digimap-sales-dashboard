@@ -28,3 +28,16 @@ test("O2O selects exactly one PIC per shift in cashier, Andhea, Bagas priority",
  assert.deepEqual(selected(staff.map(p=>p.id!=="1"?{...p,status:"OFF"}:p)),["Bagas Tegar Saputra"]);
  assert.deepEqual(selected(staff.map(p=>({...p,status:"OFF"}))),[]);
 });
+
+test("Weekday codes populate Mading shift groups and existing O2O assignment",()=>{
+ const mock=(id,position,status)=>({id,name:id,position,status});
+ const rows=[mock("morning","Kasir"," d2274 "),mock("middle","SA","D2275 (12.00 - 19.30)"),mock("afternoon","Cashier","D2276"),mock("off","Cashier","OFF"),mock("training","SA","TRAINING"),mock("unknown","SA","D22760")];
+ const x=groupMadingSchedule("2026-12-14","Schedule weekly",rows);
+ assert.deepEqual(x.shifts.pagi.map(p=>p.id),["morning"]);
+ assert.deepEqual(x.shifts.middle.map(p=>p.id),["middle"]);
+ assert.deepEqual(x.shifts.siang.map(p=>p.id),["afternoon"]);
+ assert.deepEqual(x.o2o.map(p=>p.id),["morning","afternoon"]);
+ assert.deepEqual(x.other.map(p=>p.id),["unknown"]);
+ assert.deepEqual(x.training.map(p=>p.id),["training"]);
+ assert.deepEqual(x.off.map(p=>p.id),["off"]);
+});

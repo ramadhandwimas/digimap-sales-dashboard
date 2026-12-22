@@ -1,5 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {getSheetRanges} from "@/lib/google-sheets";
+import {ARCHIVE_2025,getM238ArchiveDay,isArchiveDay} from "@/lib/m238-archive-day";
 
 const SOURCE_ID="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
 const MASTER_ID="1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk";
@@ -92,16 +93,21 @@ export async function GET(req:NextRequest){
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
  if(!email||!key)return NextResponse.json({error:"Google Sheets belum dikonfigurasi"},{status:503});
  try{
+  let rows:ReturnType<typeof parseRow>[],source:string;
+  if(isArchiveDay(date)){
+   rows=(await getM238ArchiveDay(SOURCE_ID,date,email,key,iso)).map(parseRow);source=ARCHIVE_2025;
+  }else{
   const[normalized]=await getSheetRanges(MASTER_ID,[`'${NORMALIZED}'!A2:Q50000`],email,key);
-  let rows=(normalized||[]).map(parseRow).filter(r=>r.date===date&&(!r.store||r.store===STORE));
+  rows=(normalized||[]).map(parseRow).filter(r=>r.date===date&&(!r.store||r.store===STORE));
 
-  let source="MASTER DATA M238 → SALES DASHBOARD DATA";
+  source="MASTER DATA M238 → SALES DASHBOARD DATA";
   if(!rows.length){
    const[dataCopas]=await getSheetRanges(SOURCE_ID,["'Data Copas'!A2:S50000"],email,key);
    rows=(dataCopas||[]).map(parseRow).filter(r=>r.date===date&&(!r.store||r.store===STORE));
    source="Data Copas fallback";
   }
 
+  }
   const staff=new Map<string,StaffRec>();
   const productTotals=new Map<string,T>();
   for(const r of rows){

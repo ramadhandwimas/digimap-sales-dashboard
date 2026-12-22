@@ -9,7 +9,6 @@ export function canClearStoreData(position:unknown){
  const role=String(position??"").trim().replace(/\s+/g," ").toUpperCase();
  return /^(?:STORE SUPERVISOR|SPV|SUPERVISOR|STORE TRAINER|ST|CASHIER|KASIR|MT)$/.test(role);
 }
-
 export async function isStoreClearOperator(nik:string,email:string,key:string){
  const [rows]=await getSheetRanges(SOURCE_ID,["Config!H28:L60"],email,key);
  return rows.some(row=>String(row[0]??"").trim().toUpperCase()==="M238"&&String(row[1]??"").trim()===nik&&canClearStoreData(row[3]));

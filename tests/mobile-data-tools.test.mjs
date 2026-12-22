@@ -32,7 +32,7 @@ test('embedded Cut Off uses a reviewed plan, locks inputs, and clears the plan w
  }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch;globalThis.window=originalWindow}
 });
 
-for(const [Component,tool] of [[Daily,'spw-clear'],[Soh,'soh-clear']])test(`${tool} remains inline, requires confirmation, and submits once without a Vercel passcode`,async()=>{
+for(const [Component,tool] of [[Daily,'spw-clear'],[Soh,'soh-clear']])test(`${tool} remains inline, requires confirmation and role-authorized endpoint, and submits once`,async()=>{
  const originalFetch=globalThis.fetch,originalConfirm=globalThis.confirm,originalWindow=globalThis.window,calls=[];let view,approved=false,finish;
  globalThis.window={dispatchEvent:()=>true};globalThis.confirm=()=>approved;globalThis.fetch=async(url,options)=>{calls.push({url,body:JSON.parse(options.body)});await new Promise(resolve=>{finish=resolve});return response({message:'Selesai'})};
  try{
@@ -41,7 +41,7 @@ for(const [Component,tool] of [[Daily,'spw-clear'],[Soh,'soh-clear']])test(`${to
   assert.equal(view.root.findAllByProps({'aria-label':'Passcode Admin'}).length,0);
   await act(async()=>button(view,'Ya, Clear').props.onClick());assert.equal(calls.length,0);
   approved=true;await act(async()=>{button(view,'Ya, Clear').props.onClick();button(view,'Ya, Clear').props.onClick();await tick()});
-  assert.deepEqual(calls,[{url:'/api/data-tools',body:{action:tool==='spw-clear'?'clear-spw':'clear-soh'}}]);assert.equal(button(view,'Ya, Clear'),undefined);
+  assert.deepEqual(calls,[{url:'/api/data-tools',body:{action:tool==='spw-clear'?'clear-spw':'clear-soh'}}]);assert.equal(button(view,'Memproses...').props.disabled,true);
   await act(async()=>{finish();await tick()});assert.ok(text(view.toJSON()).includes('Selesai'));
  }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch;globalThis.confirm=originalConfirm;globalThis.window=originalWindow}
 });
@@ -56,5 +56,38 @@ test('embedded SPW upload retains M238/M996 choices and sends the selected sourc
   await act(async()=>view.root.findByType('select').props.onChange({target:{value:'M996'}}));
   await act(async()=>{button(view,'Upload SPW M996').props.onClick();await tick()});
   assert.deepEqual(calls,[{url:'/api/upload-spw',store:'M996',file:'m996.xlsx'}]);assert.equal(fileInput.value,'');
+ }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch;globalThis.window=originalWindow}
+});
+
+test('SPW conflict stops pending status, preserves the file and does not refresh or retry',async()=>{
+ const originalFetch=globalThis.fetch,originalWindow=globalThis.window;let view,finish,calls=0,refreshed=0;
+ globalThis.window={dispatchEvent:()=>true};
+ globalThis.fetch=async()=>{calls++;return new Promise(resolve=>{finish=()=>resolve({ok:false,status:409,json:async()=>({error:'Kunci SPW belum terverifikasi.'})})})};
+ const fileInput={files:[new File(['mock'],'spw.xls')],value:'spw.xls'};
+ try{
+  await act(async()=>{view=create(React.createElement(Daily,{tool:'spw-upload',onChanged:()=>{refreshed++}}),{createNodeMock:e=>e.type==='input'?fileInput:null})});
+  const upload=button(view,'Upload SPW M238').props.onClick;
+  await act(async()=>{void upload();void upload();await tick()});
+  assert.equal(button(view,'Menunggu konfirmasi simpan…').props.disabled,true);
+  await act(async()=>{finish();await tick()});
+  assert.equal(button(view,'Upload SPW M238').props.disabled,false);
+  assert.match(text(view.toJSON()),/Kunci SPW belum terverifikasi/);
+  assert.doesNotMatch(text(view.toJSON()),/Processing Sales|Menunggu konfirmasi simpan/);
+  assert.equal(fileInput.value,'spw.xls');assert.equal(calls,1);assert.equal(refreshed,0);
+ }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch;globalThis.window=originalWindow}
+});
+
+test('SPW save stays confirmed if the report refresh fails',async()=>{
+ const originalFetch=globalThis.fetch,originalWindow=globalThis.window;let view,refreshed=0;
+ globalThis.window={dispatchEvent:()=>true};
+ globalThis.fetch=async()=>response({fast:{ok:true},dailySummaryCache:{ok:false},combinedAmount:50,processedRows:1});
+ const fileInput={files:[new File(['mock'],'spw.xls')],value:'spw.xls'};
+ try{
+  await act(async()=>{view=create(React.createElement(Daily,{tool:'spw-upload',onChanged:()=>{refreshed++;throw new Error('refresh failed')}}),{createNodeMock:e=>e.type==='input'?fileInput:null})});
+  await act(async()=>{await button(view,'Upload SPW M238').props.onClick()});
+  assert.match(text(view.toJSON()),/SPW M238 tersimpan/);
+  assert.match(text(view.toJSON()),/Ringkasan belum berhasil diperbarui. Jangan upload ulang/);
+  assert.doesNotMatch(text(view.toJSON()),/Status simpan SPW belum terkonfirmasi/);
+  assert.equal(fileInput.value,'');assert.equal(refreshed,1);
  }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch;globalThis.window=originalWindow}
 });

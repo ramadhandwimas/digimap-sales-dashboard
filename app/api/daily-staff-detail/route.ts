@@ -1,6 +1,7 @@
 "use server";
 import {NextRequest,NextResponse} from "next/server";
 import {getSheetRanges} from "@/lib/google-sheets";
+import {ARCHIVE_2025,getM238ArchiveDay,isArchiveDay} from "@/lib/m238-archive-day";
 
 const ID="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0",MASTER_ID="1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk",STORE="M238";
 const s=(v:unknown)=>String(v??"").replace(/\u00a0/g," ").trim();
@@ -139,9 +140,11 @@ export async function GET(req:NextRequest){
  if(!email||!key)return NextResponse.json({error:"Koneksi Google Sheets belum tersedia"},{status:503});
  const date=req.nextUrl.searchParams.get("date")||today(),staffId=s(req.nextUrl.searchParams.get("staffId")),detailMode=req.nextUrl.searchParams.get("detail")==="1";
  try{
+  const archived=isArchiveDay(date);
+  let raw:unknown[][]=[],source=archived?ARCHIVE_2025:"RAW SalesPerson";
+  if(archived){raw=await getM238ArchiveDay(ID,date,email,key,iso)}else{
   const first=await getSheetRanges(ID,["'RAW SalesPerson'!AB2:AB65536"],email,key),dates=first[0]||[],matches:number[]=[];
   dates.forEach((r,i)=>{if(iso(r[0])===date)matches.push(i+2)});
-  let raw:unknown[][]=[],source="RAW SalesPerson";
   if(matches.length){
    const range="'RAW SalesPerson'!AB"+matches[0]+":AR"+matches[matches.length-1];
    const data=await getSheetRanges(ID,[range],email,key);raw=data[0]||[];
@@ -149,6 +152,7 @@ export async function GET(req:NextRequest){
    const data=await getSheetRanges(ID,["'Data Copas'!A2:S50000"],email,key);
    raw=(data[0]||[]).filter(r=>iso(r[0])===date&&up(r[15])===STORE);
    source="Data Copas fallback";
+  }
   }
   const rows=raw.map(r=>({date:iso(r[0]),id:s(r[1]),name:s(r[2]),invoice:s(r[3]),article:s(r[4]),desc:s(r[5]),type:s(r[6]),qty:n(r[7]),amount:n(r[8]),category:s(r[9]),brand:s(r[10]),scheme:s(r[12]),vendor:s(r[13]),week:weekKey(r[14]),store:up(r[15])})).filter(r=>r.date===date&&(!r.store||r.store===STORE)&&up(r.scheme)!=="VOUCHER");
 

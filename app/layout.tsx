@@ -4,7 +4,6 @@ import "./globals.css";
 import "./mobile-dashboard.css";
 import "./mobile-settings.css";
 import "./promo-board-refined.css";
-import IdleLogout from "@/components/idle-logout";
 import MobileTabScrollReset from "@/components/mobile-tab-scroll-reset";
 import MobileInvoiceTapFix from "@/components/mobile-invoice-tap-fix";
 import DashboardAccessTracker from "@/components/dashboard-access-tracker";
@@ -26,12 +25,13 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    title: "M238 Dashboard",
+    title: "Digimap M238",
     statusBarStyle: "black-translucent",
   },
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",
+    apple: [{ url: "/brand/digimap-home-180.png", sizes: "180x180", type: "image/png" }],
   },
 };
 
@@ -57,7 +57,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
-      <body className="m238-apple-ui antialiased"><IdleLogout/><MobileTabScrollReset/><MobileInvoiceTapFix/><DashboardAccessTracker/><DashboardPresenceTracker/>{children}</body>
+      <body className="m238-apple-ui antialiased"><MobileTabScrollReset/><MobileInvoiceTapFix/><DashboardAccessTracker/><DashboardPresenceTracker/>{children}</body>
     </html>
   );
 }

@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {loginReturnPath} from "@/lib/m238-login-return";
+
+const goToDashboard=()=>window.location.replace(loginReturnPath(new URLSearchParams(window.location.search).get("next")));
 import {
   ArrowRight,
   Eye,
@@ -72,7 +75,12 @@ export default function LoginPage() {
     const controller = new AbortController();
     void fetch("/api/auth/login", {
       cache: "no-store",
+      credentials:"same-origin",
       signal: controller.signal,
+    }).then(async response=>{
+      if(!response.ok)return;
+      const state=await response.json();
+      if(!controller.signal.aborted&&state.signedIn===true)goToDashboard();
     }).catch(() => {});
     return () => controller.abort();
   }, []);
@@ -108,7 +116,7 @@ export default function LoginPage() {
       setSuccess(true);
       setLoading(false);
       setStatusText("Welcome back!");
-      window.setTimeout(() => window.location.replace("/"), 120);
+      window.setTimeout(goToDashboard,120);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Login gagal.";
       setError(

@@ -33,10 +33,16 @@ export default function OverviewMain({period,setPeriod}:{period:string;setPeriod
  const needPush=useMemo(()=>[...(data?.staff||[])].filter(x=>x.status!=="Productive").sort((a,b)=>(a.achievement??999)-(b.achievement??999)||a.amount-b.amount).slice(0,3),[data]);
  const setCurrent=()=>{setMonthMode("current");setPeriod(currentPeriod())};
  return <div className="m238-overview-canvas min-h-[100dvh] space-y-4 bg-slate-50 text-slate-950 sm:space-y-5 dark:bg-black dark:text-white">
+  <div className="lg:space-y-4">
+   <div data-m238-overview-brand className="hidden items-center gap-5 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-slate-50 px-6 py-4 dark:border-slate-800 dark:from-[#14223d] dark:to-[#111827] lg:flex">
+    <span className="grid h-16 w-[6.25rem] shrink-0 place-items-center rounded-2xl bg-[#245dd8] text-[1.65rem] font-black leading-none tracking-tight text-white">M238</span>
+    <span className="text-3xl font-black leading-tight tracking-tight text-slate-950 dark:text-white xl:text-4xl">Digimap PIM 2</span>
+   </div>
   <div className="grid w-full grid-cols-3 rounded-2xl border border-slate-200 bg-white p-1 shadow-sm dark:border-white/[0.08] dark:bg-[#1c1c1e] dark:shadow-none">
    <button onClick={()=>setMode("monthly")} className={`rounded-lg px-2 py-2.5 text-[11px] font-black sm:px-5 sm:text-sm ${mode==="monthly"?"bg-[#3a3a3c] text-white":"text-slate-500 dark:text-[#8e8e93]"}`}>Overview Bulanan</button>
    <button onClick={()=>setMode("ytd")} className={`rounded-lg px-2 py-2.5 text-[11px] font-black sm:px-5 sm:text-sm ${mode==="ytd"?"bg-[#3a3a3c] text-white":"text-slate-500 dark:text-[#8e8e93]"}`}>YTD Overview</button>
    <button onClick={()=>setMode("compare")} className={`rounded-lg px-2 py-2.5 text-[11px] font-black sm:px-5 sm:text-sm ${mode==="compare"?"bg-[#3a3a3c] text-white":"text-slate-500 dark:text-[#8e8e93]"}`}>Compare 2025 vs 2026</button>
+  </div>
   </div>
   {mode==="monthly"&&<>
    <section className={`${card} p-4`}><div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-slate-400">Periode</p><div className="mt-2 flex flex-wrap gap-2"><button onClick={setCurrent} className={`rounded-xl border px-3 py-2 text-sm font-bold ${monthMode==="current"?"border-[#0a84ff] bg-blue-50 text-blue-700 dark:bg-[#1d2a44] dark:text-[#7eb0ff]":"bg-white dark:border-white/[0.08] dark:bg-[#2c2c2e] dark:text-white"}`}>● Bulan Berjalan</button><button onClick={()=>setMonthMode("pick")} className={`rounded-xl border px-3 py-2 text-sm font-bold ${monthMode==="pick"?"border-[#0a84ff] bg-blue-50 text-blue-700 dark:bg-[#1d2a44] dark:text-[#7eb0ff]":"bg-white dark:border-white/[0.08] dark:bg-[#2c2c2e] dark:text-white"}`}>○ Pilih Bulan</button>{monthMode==="pick"&&<select value={period} onChange={e=>setPeriod(e.target.value)} className="h-10 rounded-xl border bg-white px-3 text-sm font-bold dark:border-white/[0.08] dark:bg-[#2c2c2e] dark:text-white">{months.map(x=><option key={x} value={x}>{monthLabel(x)}</option>)}</select>}</div></div><b className="text-sm text-slate-500">{data?.label||monthLabel(period)}</b></div></section>

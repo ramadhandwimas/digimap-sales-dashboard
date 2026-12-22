@@ -1,14 +1,23 @@
 "use client";
 
+import ThirdPartyPhoto from "@/components/m238-third-party-photo";
+import {thirdPartyPhotoPeriod} from "@/lib/m238-third-party-picture";
+import type {WeekPeriod} from "@/lib/m238-week-periods";
+import {isCopasActivity,thirdPartyTargets} from "@/lib/m238-third-party";
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from "react";
+import HomeClosingReminder from "@/components/home-closing-reminder";
 import dynamic from "next/dynamic";
+import type {ReportMode} from "@/components/mobile-dashboard-report";
 import {
   Activity,Bell,Box,Briefcase,CalendarDays,ChevronRight,ClipboardCheck,Copy,CreditCard,FileDown,
   FileSpreadsheet,Ghost,Home,Lightbulb,LogOut,MessageCircle,MoreHorizontal,Moon,
   PackageSearch,RefreshCw,Settings,Share2,Sun,Tag,Target,TrendingUp,Users,WalletCards,X,Cpu,Shield,Zap
 } from "lucide-react";
 import {exportReportPdf,exportReportPng,exportReportXlsx} from "@/lib/dashboard-export";
+import type {MonthlyTeamTargets,TeamTargetKind} from "@/lib/m238-team-monthly-targets";
+import {shareWasCancelled} from "@/lib/m238-share-cancelled";
 import {cachedJson,swrJson,peekJsonCache,prefetchJson,abortCacheScope,clearExpiredLocalCache,getM238PerfStats} from "@/lib/m238-client-cache";
+import MobileDailyAccVendors from "@/components/mobile-daily-acc-vendors";
 import TargetRecoveryPanel from "@/components/target-recovery-panel";
 import type {TargetRecovery} from "@/lib/target-recovery";
 
@@ -19,10 +28,12 @@ const MobileOperations=dynamic(()=>import("@/components/mobile-operations"),{ssr
 const QoalaStaffShare=dynamic(()=>import("@/components/qoala-staff-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat report VAS…</div>});
 const StaffAchievementShare=dynamic(()=>import("@/components/staff-achievement-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat report pencapaian staff…</div>});
 
+const MobileTeamIncentive=dynamic(()=>import("@/components/mobile-team-incentive"),{ssr:false,loading:()=> <p role="status" className="m238m-empty">Memuat estimasi Incentive…</p>});
+
+type TeamView="achievement"|"target"|"incentive";
 type Tab="home"|"sales"|"team"|"report"|"admin"|"more";
 type SalesMode="daily"|"summary"|"lob"|"champion";
 type FocusMode="lob"|"vas"|"third";
-type ReportMode="weekly"|"feedback"|"cx";
 type HomeMode="monthly"|"ytd"|"compare";
 type ThemePreset="classic"|"midnight"|"aurora"|"playful"|"graphite"|"sunset"|"forest"|"mono"|"webhero"|"mecha"|"alliance";
 type MotionPreset="instant"|"minimal"|"smooth"|"dynamic"|"cinematic";
@@ -30,10 +41,12 @@ type MotionStyle="clean"|"ios-spring"|"glass-flow"|"playful-bounce"|"executive"|
 type FontPreset="system"|"rounded"|"compact"|"modern"|"editorial"|"tech"|"soft"|"bold"|"mono";
 type CompareLob={lob:string;amount2025:number;amount2026:number|null;qty2025:number;qty2026:number|null;diff:number|null;growth:number|null;qtyDiff:number|null;qtyGrowth:number|null};
 type CompareMonth={month:number;period2025:string;period2026:string;amount2025:number;amount2026:number|null;qty2025:number;qty2026:number|null;diff:number|null;growth:number|null;qtyDiff:number|null;qtyGrowth:number|null;device2025:number;device2026:number|null;deviceQty2025:number;deviceQty2026:number|null;deviceDiff:number|null;deviceGrowth:number|null;deviceQtyDiff:number|null;deviceQtyGrowth:number|null;lobs:CompareLob[];started:boolean};
+type DailyShareKind="daily"|"lob"|"vas"|"acc-detail"|"vas-detail";
+const DAILY_PHOTO_MS=60_000;
 type SheetName="period"|"share"|"staff-report"|"staff"|"day"|"home-sales"|"more"|null;
 type ProviderMetric={qty:number;value:number};
 type Staff={
- id:string;name:string;position?:string;status?:string;amount:number;device:number;accessories:number;vas:number;qty:number;invoices:number;upt:number;atv:number;
+ id:string;name:string;position?:string;status?:string;scheduledForSales?:boolean;amount:number;device:number;accessories:number;vas:number;qty:number;invoices:number;upt:number;atv:number;
  target?:number;achievement?:number|null;gap?:number;
  targets?:{amount:number;device:number;accessories:number;vas:number};
  lob?:{iphone:number;mac:number;ipad:number;watch:number;airpods:number};
@@ -154,10 +167,12 @@ function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>void;titl
 }
 
 export default function MobileDashboardApp(){
-  const[moreTaskBusy,setMoreTaskBusy]=useState(false);
+  const[moreTaskBusy,setMoreTaskBusy]=useState(false),[teamView,setTeamView]=useState<TeamView>("achievement");
   const[tab,setTab]=useState<Tab>("home"),[period,setPeriod]=useState(periodNow()),[draftPeriod,setDraftPeriod]=useState(periodNow()),[periodMode,setPeriodMode]=useState<"month"|"week">("month"),[draftPeriodMode,setDraftPeriodMode]=useState<"month"|"week">("month"),[selectedWeek,setSelectedWeek]=useState(""),[draftWeek,setDraftWeek]=useState(""),[activeRange,setActiveRange]=useState<{from:string;to:string}|null>(null),[sheet,setSheet]=useState<SheetName>(null),[moreKind,setMoreKind]=useState(""),[moreData,setMoreData]=useState<any>(null),[moreBusy,setMoreBusy]=useState(false);
-  const[overview,setOverview]=useState<Overview|null>(null),[fullOverview,setFullOverview]=useState<Overview|null>(null),[traffic,setTraffic]=useState<Traffic|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summary,setSummary]=useState<DailySummary|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
+  const[weekPeriods,setWeekPeriods]=useState<WeekPeriod[]>([]),[weekPeriodsState,setWeekPeriodsState]=useState<"idle"|"loading"|"ready"|"error">("idle");
+  const[overviewResult,setOverviewResult]=useState<{url:string;data:Overview}|null>(null),[fullOverviewResult,setFullOverviewResult]=useState<{period:string;data:Overview}|null>(null),[trafficResult,setTrafficResult]=useState<{url:string;data:Traffic}|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summary,setSummary]=useState<DailySummary|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
   const[homeMode,setHomeMode]=useState<HomeMode>("monthly"),[salesMode,setSalesMode]=useState<SalesMode>("daily"),[reportMode,setReportMode]=useState<ReportMode>("weekly"),[teamFilter,setTeamFilter]=useState("all"),[adminStart,setAdminStart]=useState<"soh"|"bnpl">("soh"),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(""),[dark,setDark]=useState(false),[themePreset,setThemePreset]=useState<ThemePreset>("classic"),[motionPreset,setMotionPreset]=useState<MotionPreset>("smooth"),[motionStyle,setMotionStyle]=useState<MotionStyle>("clean"),[fontPreset,setFontPreset]=useState<FontPreset>("system");
+  const[dailyError,setDailyError]=useState(""),[summaryError,setSummaryError]=useState("");
   const rootRef=useRef<HTMLDivElement>(null),touchStart=useRef<number|null>(null);
 
   const activeDates=useMemo(()=>{
@@ -167,40 +182,55 @@ export default function MobileDashboardApp(){
   const overviewUrl=useMemo(()=>periodMode==="week"&&activeRange?`/api/overview?lite=1&period=${activeDates.from.slice(0,7)}&from=${activeDates.from}&to=${activeDates.to}&label=${encodeURIComponent(selectedWeek)}`:`/api/overview?lite=1&period=${period}`,[period,periodMode,activeRange,activeDates,selectedWeek]);
   const trafficUrl=useMemo(()=>`/api/traffic?from=${activeDates.from}&to=${activeDates.to}`,[activeDates]);
 
+  // A previous month's response must never be rendered under the current filter.
+  const overview=overviewResult?.url===overviewUrl?overviewResult.data:null;
+  const fullOverview=fullOverviewResult?.period===period?fullOverviewResult.data:null;
+  const traffic=trafficResult?.url===trafficUrl?trafficResult.data:null;
+  const overviewRequest=useRef(0),fullOverviewRequest=useRef(0);
   const loadOverview=useCallback(async(force=false)=>{
+    const sequence=++overviewRequest.current,isCurrent=()=>sequence===overviewRequest.current;
     setError("");
-    const hadOverview=!!peekJsonCache<Overview>(overviewUrl);
-    if(!hadOverview)setLoading(true);else setRefreshing(true);
-    const warning=(e:Error)=>setError(e.message==="OFFLINE"?"Offline. Menampilkan data terakhir.":"Gagal memperbarui data. Menampilkan data terakhir.");
-    const overviewPromise=swrJson<Overview>(force?`${overviewUrl}&refresh=1`:overviewUrl,300000,(data)=>setOverview(data),{force,scope:"overview",onRefreshError:warning});
-    // Traffic remains independent and never blocks the main overview.
-    void swrJson<Traffic>(trafficUrl,300000,(value)=>setTraffic(value),{force,scope:"traffic",onRefreshError:warning}).catch(()=>undefined);
+    let hasMatchingData=!!peekJsonCache<Overview>(overviewUrl);
+    if(!hasMatchingData)setLoading(true);else setRefreshing(true);
+    const warning=(e:Error)=>{
+      if(!isCurrent())return;
+      const lead=e.message==="OFFLINE"?"Koneksi offline.":"Periode ini belum berhasil dimuat.";
+      setError(hasMatchingData?lead+" Menampilkan data terakhir untuk periode ini.":lead+" Tekan Refresh untuk mencoba lagi.");
+    };
+    const overviewPromise=swrJson<Overview>(force?`${overviewUrl}&refresh=1`:overviewUrl,300000,(data)=>{if(isCurrent()){hasMatchingData=true;setOverviewResult({url:overviewUrl,data});}},{force,onRefreshError:warning});
+    // The URL identifies the period; matching requests can still be deduplicated.
+    void swrJson<Traffic>(trafficUrl,300000,(data)=>{if(isCurrent())setTrafficResult({url:trafficUrl,data});},{force}).catch(()=>undefined);
     try{
       return await overviewPromise;
-    }finally{setLoading(false);setRefreshing(false)}
+    }catch(e){
+      warning(e instanceof Error?e:new Error("Data gagal dimuat"));throw e;
+    }finally{if(isCurrent()){setLoading(false);setRefreshing(false);}}
   },[overviewUrl,trafficUrl]);
 
   const loadFullOverview=useCallback(async(force=false)=>{
+    const sequence=++fullOverviewRequest.current;
     const url=`/api/overview?period=${period}`;
-    const cached=peekJsonCache<Overview>(url);if(cached)setFullOverview(cached.data);
-    const d=await swrJson<Overview>(url,180000,(data)=>setFullOverview(data),{force,scope:"overview-full",onRefreshError:()=>setError("Gagal memperbarui data. Menampilkan data terakhir.")});
-    return d;
+    return swrJson<Overview>(url,180000,(data)=>{if(sequence===fullOverviewRequest.current)setFullOverviewResult({period,data});},{force});
   },[period]);
-  useEffect(()=>{
-    let cancelled=false;
-    void loadOverview().catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:"Gagal memuat dashboard")}).finally(()=>{if(!cancelled)setLoading(false)});
-    return()=>{cancelled=true};
-  },[loadOverview]);
-  useEffect(()=>{if(tab==="home"&&homeMode!=="monthly"&&!fullOverview)void loadFullOverview()},[tab,homeMode,fullOverview,loadFullOverview]);
+  useEffect(()=>{void loadOverview().catch(()=>undefined)},[loadOverview]);
+  useEffect(()=>{if(tab==="home"&&homeMode!=="monthly"&&!fullOverview)void loadFullOverview().catch(()=>undefined)},[tab,homeMode,fullOverview,loadFullOverview]);
   useEffect(()=>{
     if(!overview)return;
-    clearExpiredLocalCache();
     if(process.env.NODE_ENV!=="production")console.debug("[M238 PERF] home-ready",{stats:getM238PerfStats()});
   },[overview]);
   useEffect(()=>{
+    // Housekeeping is once per mount and does not run during each Home refresh.
+    if(typeof window.requestIdleCallback==="function"){
+      const task=window.requestIdleCallback(()=>clearExpiredLocalCache());
+      return()=>window.cancelIdleCallback(task);
+    }
+    const task=window.setTimeout(()=>clearExpiredLocalCache(),5000);
+    return()=>window.clearTimeout(task);
+  },[]);
+  useEffect(()=>{
     let backgroundAt=0;
-    const onVisibility=()=>{if(document.hidden){backgroundAt=Date.now();return}if(backgroundAt&&Date.now()-backgroundAt>180000)void loadOverview(false)};
-    const onOnline=()=>void loadOverview(true);
+    const onVisibility=()=>{if(document.hidden){backgroundAt=Date.now();return}if(backgroundAt&&Date.now()-backgroundAt>180000)void loadOverview(false).catch(()=>undefined)};
+    const onOnline=()=>void loadOverview(true).catch(()=>undefined);
     document.addEventListener("visibilitychange",onVisibility);
     window.addEventListener("online",onOnline);
     return()=>{document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("online",onOnline)};
@@ -211,10 +241,12 @@ export default function MobileDashboardApp(){
     const allowedThemes:ThemePreset[]=["classic","midnight","aurora","playful","graphite","sunset","forest","mono","webhero","mecha","alliance"];
     const removedTheme=saved==="natalia"||saved==="bumblebee";
     const initial:ThemePreset=allowedThemes.includes(saved as ThemePreset)?saved as ThemePreset:removedTheme?"classic":legacyDark?"midnight":"classic";
-    const motion=(localStorage.getItem("m238-motion-preset")||"smooth") as MotionPreset;
+    const standalone=window.matchMedia("(display-mode: standalone)").matches||(navigator as Navigator&{standalone?:boolean}).standalone===true;
+    const defaultMotion=standalone?"minimal":"smooth";
+    const motion=(localStorage.getItem("m238-motion-preset")||defaultMotion) as MotionPreset;
     const style=(localStorage.getItem("m238-motion-style")||"clean") as MotionStyle;
     const font=(localStorage.getItem("m238-font-preset")||"system") as FontPreset;
-    setThemePreset(initial);setMotionPreset(["instant","minimal","smooth","dynamic","cinematic"].includes(motion)?motion:"smooth");
+    setThemePreset(initial);setMotionPreset(["instant","minimal","smooth","dynamic","cinematic"].includes(motion)?motion:defaultMotion);
     setMotionStyle(["clean","ios-spring","glass-flow","playful-bounce","executive","stagger","blur","elastic","fade-up","zoom-soft","slide-flow","float"].includes(style)?style:"clean");
     setFontPreset(["system","rounded","compact","modern","editorial","tech","soft","bold","mono"].includes(font)?font:"system");
     const isDark=initial==="midnight"||initial==="graphite"||initial==="mono"||initial==="webhero"||initial==="mecha"||initial==="alliance";setDark(isDark);document.documentElement.classList.toggle("dark",isDark);
@@ -222,22 +254,22 @@ export default function MobileDashboardApp(){
   },[]);
 
   const loadDaily=useCallback(async(force=false)=>{
-    const date=today(),url=`/api/daily-fast?date=${date}${force?"&fresh=1":""}`;
-    const value=await cachedJson<Daily>(url,force?0:60000,force,{scope:"daily"});
-    setDaily(value);
+    const date=today(),url=`/api/daily-fast?date=${date}${force?"&refresh=1":""}`;
+    setDailyError("");
+    const warn=()=>setDailyError("Daily Sales belum bisa diperbarui.");
+    try{return await swrJson<Daily>(url,60000,setDaily,{force,scope:"daily",timeoutMs:12000,retries:0,onRefreshError:warn})}
+    catch(e){warn();throw e}
   },[]);
   const loadSummary=useCallback(async(force=false)=>{
     const mode=periodMode==="week"&&activeRange?"range":"monthly",archiveRevision=activeDates.from<"2026-01-01"?"&archiveRev=20251024d":"",url=`/api/daily-summary-fast?from=${activeDates.from}&to=${activeDates.to}&mode=${mode}${archiveRevision}`;
-    const d=await swrJson<DailySummary>(force?`${url}&refresh=1`:url,180000,(data)=>setSummary(data),{force,scope:"summary",timeoutMs:period.startsWith("2025-")?30000:20000,onRefreshError:()=>setError("Gagal memperbarui data. Menampilkan data terakhir.")});
-    return d;
+    const previous=peekJsonCache<DailySummary>(url);setSummary(previous?.data??null);setSummaryError("");
+    const warn=()=>setSummaryError("Ringkasan Sales belum bisa diperbarui.");
+    try{return await swrJson<DailySummary>(force?`${url}&refresh=1`:url,180000,setSummary,{force,scope:"summary",timeoutMs:period.startsWith("2025-")?30000:15000,retries:0,onRefreshError:warn})}
+    catch(e){warn();throw e}
   },[period,periodMode,activeRange,activeDates]);
-  const loadWeekly=useCallback(async(force=false,weekOverride="")=>{
-    let url="/api/weekly-stable";
-    if(weekOverride){
-      const base=await cachedJson<Weekly>("/api/weekly-stable",180000,force),weeks=base.availableWeeks||[],idx=weeks.indexOf(weekOverride),from=idx>0?weeks[idx-1]:"";
-      url=`/api/weekly-stable?to=${encodeURIComponent(weekOverride)}${from?`&from=${encodeURIComponent(from)}`:""}`;
-    }
-    const w=await cachedJson<Weekly>(url,180000,force);setWeekly(w);setSelectedWeek(w.labelB||weekOverride);
+  const loadWeekly=useCallback(async(force=false)=>{
+    const url="/api/weekly-stable";
+    const w=await cachedJson<Weekly>(url,180000,force);setWeekly(w);
     if(w.periodB?.start&&w.periodB?.end){
       const s=await cachedJson<DailySummary>(`/api/daily-summary-fast?from=${w.periodB.start}&to=${w.periodB.end}&mode=range`,180000,force);setWeeklySummary(s);
     }
@@ -271,18 +303,30 @@ export default function MobileDashboardApp(){
     return()=>{cancelled=true;window.clearTimeout(warmModules)};
   },[overview]);
 
-  useEffect(()=>{if(tab==="sales"){if(salesMode==="daily"&&!daily)void loadDaily();if(salesMode==="summary"||salesMode==="lob")void loadSummary()}},[tab,salesMode,daily,loadDaily,loadSummary]);
+  useEffect(()=>{if(tab!=="sales")return;if(salesMode==="daily")void loadDaily().catch(()=>undefined);if(salesMode==="summary"||salesMode==="lob")void loadSummary().catch(()=>undefined)},[tab,salesMode,loadDaily,loadSummary]);
   useEffect(()=>{if(tab!=="report")return;if(reportMode==="weekly")void loadWeekly();if(reportMode==="feedback")void loadFeedback();if(reportMode==="cx")void loadCx()},[tab,reportMode,loadWeekly,loadFeedback,loadCx]);
-  useEffect(()=>{if(sheet==="period"&&draftPeriodMode==="week"&&!draftWeek&&weekly?.labelB)setDraftWeek(weekly.labelB)},[sheet,draftPeriodMode,draftWeek,weekly]);
+  const loadWeekPeriods=useCallback(async(force=false)=>{
+    setWeekPeriodsState("loading");
+    try{
+      const data=await cachedJson<{weeks:WeekPeriod[]}>("/api/week-periods",60_000,force,{scope:"week-periods"});
+      setWeekPeriods(data.weeks);
+      setDraftWeek(previous=>data.weeks.some(w=>w.id===previous)?previous:data.weeks.at(-1)?.id||"");
+      setWeekPeriodsState("ready");
+    }catch{setWeekPeriodsState("error")}
+  },[]);
+  useEffect(()=>{if(sheet==="period"&&draftPeriodMode==="week")void loadWeekPeriods()},[sheet,draftPeriodMode,loadWeekPeriods]);
 
   const refresh=useCallback(async()=>{
     setRefreshing(true);
     try{
-      if(tab==="home")await loadOverview(true);
-      else if(tab==="sales"){if(salesMode==="champion")window.dispatchEvent(new CustomEvent("m238:lob-champion-refresh"));else await (salesMode==="daily"?loadDaily(true):loadSummary(true))}
-      else if(tab==="report")await (reportMode==="weekly"?loadWeekly(true):reportMode==="feedback"?loadFeedback(true):loadCx(true));
+      if(tab==="home"){window.dispatchEvent(new Event("m238:home-reminder-refresh"));await loadOverview(true)}
+      else if(tab==="sales"){if(salesMode==="lob")window.dispatchEvent(new CustomEvent("m238:third-party-refresh"));if(salesMode==="champion")window.dispatchEvent(new CustomEvent("m238:lob-champion-refresh"));else await (salesMode==="daily"?loadDaily(true):loadSummary(true))}
+      else if(tab==="report"){
+        if(reportMode==="weekly-reason")window.dispatchEvent(new Event("m238:weekly-reason-refresh"));
+        else await (reportMode==="weekly"?loadWeekly(true):reportMode==="feedback"?loadFeedback(true):loadCx(true));
+      }
       else if(tab==="team")await loadOverview(true);
-    }finally{setRefreshing(false)}
+    }catch{if(tab!=="sales"&&tab!=="home"&&tab!=="team")setError("Data belum berhasil diperbarui. Coba lagi.");}finally{setRefreshing(false)}
   },[tab,salesMode,reportMode,loadOverview,loadDaily,loadSummary,loadWeekly,loadFeedback,loadCx]);
 
   const refreshSettingsData=useCallback(async()=>{
@@ -335,31 +379,30 @@ export default function MobileDashboardApp(){
   const teamAll=useMemo(()=>(overview?.staff||[]).filter(x=>!/digimap\.co\.id|online/i.test(`${x.name} ${x.position||""}`)).sort((a,b)=>b.amount-a.amount),[overview]);
   const team=useMemo(()=>{
     if(teamFilter==="top")return [...teamAll].slice(0,3);
-    if(teamFilter==="low")return teamAll.filter(s=>{const target=s.targets?.amount||s.target||0,ar=target?s.amount/target*100:(s.achievement||0);return ar<100}).sort((a,b)=>{const ta=a.targets?.amount||a.target||0,tb=b.targets?.amount||b.target||0,aa=ta?a.amount/ta*100:(a.achievement||0),ab=tb?b.amount/tb*100:(b.achievement||0);return aa-ab||(tb-b.amount)-(ta-a.amount)});
+    if(teamFilter==="low")return teamAll.filter(s=>{const target=s.targets?.amount||s.target||0,ar=target?s.amount/target*100:(s.achievement||0);return target>0&&ar<100}).sort((a,b)=>{const ta=a.targets?.amount||a.target||0,tb=b.targets?.amount||b.target||0,aa=ta?a.amount/ta*100:(a.achievement||0),ab=tb?b.amount/tb*100:(b.achievement||0);return aa-ab||(tb-b.amount)-(ta-a.amount)});
     return teamAll;
   },[teamAll,teamFilter]);
 
-  const openPeriodSheet=()=>{setDraftPeriod(period);setDraftPeriodMode(periodMode);setDraftWeek(selectedWeek||weekly?.labelB||"");setSheet("period");if(periodMode==="week"&&!weekly)void loadWeekly()};
-  const changeDraftPeriodMode=(mode:"month"|"week")=>{setDraftPeriodMode(mode);if(mode==="week"&&!weekly)void loadWeekly()};
-  const applyPeriod=async()=>{
+  const openPeriodSheet=()=>{
+    setDraftPeriod(period);setDraftPeriodMode(periodMode);
+    setDraftWeek(weekPeriods.find(w=>w.from===activeRange?.from&&w.label===selectedWeek)?.id||"");
+    setSheet("period");
+  };
+  const applyPeriod=()=>{
     if(draftPeriodMode==="week"){
-      if(!draftWeek)return;
-      setRefreshing(true);
-      try{
-        const w=await loadWeekly(true,draftWeek);
-        if(w?.periodB?.start&&w?.periodB?.end){
-          setPeriodMode("week");setSelectedWeek(w.labelB||draftWeek);setActiveRange({from:w.periodB.start,to:w.periodB.end});setPeriod(w.periodB.start.slice(0,7));
-          setWeeklySummary(null);setFeedback(null);setCx(null);setSheet(null);
-        }
-      }finally{setRefreshing(false)}
+      const w=weekPeriods.find(item=>item.id===draftWeek);
+      if(!w)return;
+      setPeriodMode("week");setSelectedWeek(w.label);setActiveRange({from:w.from,to:w.to});setPeriod(w.from.slice(0,7));
+      setSummary(null);setWeeklySummary(null);setFeedback(null);setCx(null);setSheet(null);
       return;
     }
     setPeriodMode("month");setActiveRange(null);setSelectedWeek("");setPeriod(draftPeriod);setSummary(null);setWeeklySummary(null);setFeedback(null);setCx(null);setSheet(null);
   };
   const shareText=`M238 PIM 2 • ${overview?.label||monthLabel(period)}\nSales ${money.format(overview?.summary.amount||0)}\nAchievement ${pct(achievement)}\nUPT ${(overview?.summary.upt||0).toFixed(1)}`;
-  const doShare=async(kind:string)=>{if(kind==="wa")window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`,"_blank");else if(kind==="copy")await navigator.clipboard.writeText(shareText);else if(rootRef.current&&kind==="png")await exportReportPng(rootRef.current,`M238-${period}`);else if(rootRef.current&&kind==="pdf")await exportReportPdf(rootRef.current,`M238-${period}`);else if(kind==="xlsx"&&overview)await exportReportXlsx([{name:"Overview",rows:[["Periode",overview.label],["Sales",overview.summary.amount],["Target",overview.target.amount],["Achievement",achievement],["UPT",overview.summary.upt],[],["Staff","Sales","Achievement"],...overview.staff.map(s=>[s.name,s.amount,s.achievement??0])]}],`M238-${period}`);setSheet(null)};
+  const doShare=async(kind:string)=>{if(!overview&&(kind==="wa"||kind==="copy"||kind==="xlsx"||tab==="home"||tab==="team"))return;if(kind==="wa")window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`,"_blank");else if(kind==="copy")await navigator.clipboard.writeText(shareText);else if(rootRef.current&&kind==="png")await exportReportPng(rootRef.current,`M238-${period}`);else if(rootRef.current&&kind==="pdf")await exportReportPdf(rootRef.current,`M238-${period}`);else if(kind==="xlsx"&&overview)await exportReportXlsx([{name:"Overview",rows:[["Periode",overview.label],["Sales",overview.summary.amount],["Target",overview.target.amount],["Achievement",achievement],["UPT",overview.summary.upt],[],["Staff","Sales","Achievement"],...overview.staff.map(s=>[s.name,s.amount,s.achievement??0])]}],`M238-${period}`);setSheet(null)};
 
   const handleMore=async(action:string)=>{
+    if(action==="daily-sales"){setSalesMode("daily");setTab("sales");setSheet(null);return}
     if(action==="soh"||action==="bnpl"){setAdminStart(action);setTab("admin");setSheet(null);return}
     if(action==="activity"){setTab("sales");setSalesMode("summary");return}
     setMoreKind(action);setSheet("more");
@@ -372,38 +415,97 @@ export default function MobileDashboardApp(){
     finally{setMoreBusy(false)}
   };
 
-  const shareDailyKind=async(kind:"daily"|"lob"|"vas")=>{
+  const[dailyPhoto,setDailyPhoto]=useState<{files:{file:File;url:string}[];caption:string;title:string;date:string;started:number;context:string}|null>(null),[dailyPhotoBusy,setDailyPhotoBusy]=useState(false),[dailyPhotoError,setDailyPhotoError]=useState("");
+  const photoEpoch=useRef(0),shareInProgress=useRef(false);
+  const photoContext=`${tab}:${salesMode}:${overviewUrl}`;
+  const clearDailyPhoto=useCallback(()=>{
+    photoEpoch.current++;setDailyPhoto(null);setDailyPhotoBusy(false);setDailyPhotoError("");
+  },[]);
+  useEffect(()=>()=>{for(const page of dailyPhoto?.files??[])URL.revokeObjectURL(page.url)},[dailyPhoto]);
+  useEffect(()=>{clearDailyPhoto()},[sheet,photoContext,clearDailyPhoto]);
+  useEffect(()=>{
+    window.addEventListener("m238:data-activity",clearDailyPhoto);
+    return()=>window.removeEventListener("m238:data-activity",clearDailyPhoto);
+  },[clearDailyPhoto]);
+  const photoIsCurrent=!!dailyPhoto&&dailyPhoto.context===photoContext&&dailyPhoto.date===today()&&Date.now()-dailyPhoto.started<DAILY_PHOTO_MS;
+  const expireDailyPhoto=()=>{
+    clearDailyPhoto();setDailyPhotoError("Preview sudah kedaluwarsa. Pilih jenis report untuk buat ulang.");
+  };
+  useEffect(()=>{
+    if(!dailyPhoto)return;
+    const expire=()=>{clearDailyPhoto();setDailyPhotoError("Preview sudah kedaluwarsa. Pilih jenis report untuk buat ulang.")};
+    const timer=window.setTimeout(expire,Math.max(0,DAILY_PHOTO_MS-(Date.now()-dailyPhoto.started)));
+    const onVisible=()=>{if(!document.hidden&&(dailyPhoto.date!==today()||Date.now()-dailyPhoto.started>=DAILY_PHOTO_MS))expire()};
+    document.addEventListener("visibilitychange",onVisible);
+    return()=>{window.clearTimeout(timer);document.removeEventListener("visibilitychange",onVisible)};
+  },[dailyPhoto,clearDailyPhoto]);
+  const sharePreparedDaily=async()=>{
+    if(!dailyPhoto||shareInProgress.current)return;
+    if(!photoIsCurrent||Date.now()-dailyPhoto.started>=DAILY_PHOTO_MS||dailyPhoto.date!==today()){expireDailyPhoto();return}
+    shareInProgress.current=true;setDailyPhotoError("");
+    const epoch=photoEpoch.current;
     try{
-      const d=daily||await cachedJson<Daily>(`/api/daily-fast?date=${today()}`,90000);
-      const stamp=new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Jakarta"}).format(new Date()).replace(":",".");
-      const {makeDailySalesPicture,makeLobPicture,makeVasPicture}=await import("@/components/daily-sales-alerts");
-      let blob:Blob,title="",fileName="",text="";
-      if(kind==="daily"){blob=await makeDailySalesPicture(d as any);title="M238 Daily Sales";fileName=`M238-Daily-Sales-${d.date}-${stamp}.png`;text=`M238 PIM 2\nUpdate sales jam ${stamp} WIB`}
-      else if(kind==="lob"){blob=await makeLobPicture(d as any,stamp);title="M238 LOB Daily";fileName=`M238-LOB-Daily-${d.date}-${stamp}.png`;text=`M238 PIM 2\nLOB Daily • Update sales jam ${stamp} WIB`}
-      else{blob=await makeVasPicture(d as any,stamp);title="M238 VAS Daily";fileName=`M238-VAS-Daily-${d.date}-${stamp}.png`;text=`M238 PIM 2\nVAS Daily • Update sales jam ${stamp} WIB`}
-      const file=new File([blob],fileName,{type:"image/png"});
-      if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]})))await navigator.share({files:[file],title,text});
-      else{const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
-      setSheet(null);
-    }catch(e){setError(e instanceof Error?e.message:"Gagal membuat report share")}
+      const files=dailyPhoto.files.map(page=>page.file);
+      if(navigator.share&&(!navigator.canShare||navigator.canShare({files}))){
+        await navigator.share({files,title:dailyPhoto.title,text:dailyPhoto.caption});
+        if(epoch===photoEpoch.current)setSheet(null);
+        return;
+      }
+      setDailyPhotoError("Share foto belum didukung di browser ini. Pakai Unduh PNG pada masing-masing foto.");
+    }catch(e){if(epoch===photoEpoch.current&&!shareWasCancelled(e))setDailyPhotoError("Bagikan foto belum berhasil. Pakai Unduh PNG, lalu kirim fotonya.")}
+    finally{shareInProgress.current=false}
+  };
+  const shareDailyKind=async(kind:DailyShareKind)=>{
+    if(dailyPhotoBusy)return;
+    const epoch=++photoEpoch.current,date=today(),started=Date.now();
+    setDailyPhotoBusy(true);setDailyPhotoError("");setDailyPhoto(null);
+    try{
+      const reports=await import("@/components/daily-sales-alerts");
+      const time=()=>new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Jakarta"}).format(new Date()).replace(":",".");
+      let blobs:Blob[],title:string,label:string,stamp:string,warning="";
+      if(kind==="acc-detail"||kind==="vas-detail"){
+        const type=kind==="acc-detail"?"acc":"vas",focus=await reports.fetchDailyFocus(date,type);
+        stamp=time();blobs=await reports.makeFocusDetailPictures(focus,type,stamp);
+        title=type==="acc"?"Detail ACC Fokus":"Detail VAS";label=type==="acc"?"Detail-ACC-Fokus":"Detail-VAS";
+      }else if(kind==="daily"){
+        const [base,focus]=await Promise.all([reports.fetchDailyShare(date),reports.fetchDailyFocus(date).catch(()=>null)]);
+        stamp=time();blobs=[await reports.makeDailySalesPicture(base,focus,stamp)];title="Daily Sales";label="Daily-Sales";
+        if(!focus||!focus.rowCount||Math.abs(focus.accValue-base.total.accessories)>=1||Math.abs(focus.vasValue-base.total.vas)>=1)warning="Detail bertanda — belum terverifikasi. Buat ulang foto untuk cek lagi.";
+      }else{
+        const base=await reports.fetchDailyShare(date);
+        stamp=time();title=kind==="lob"?"LOB Daily":"VAS Daily";label=kind==="lob"?"LOB-Daily":"VAS-Daily";
+        blobs=[await (kind==="lob"?reports.makeLobPicture(base,stamp):reports.makeVasPicture(base,stamp))];
+      }
+      if(epoch!==photoEpoch.current)return;
+      if(date!==today()||Date.now()-started>=DAILY_PHOTO_MS){expireDailyPhoto();return}
+      const files=blobs.map((blob,i)=>{
+        const page=blobs.length>1?`-${String(i+1).padStart(2,"0")}`:"";
+        const file=new File([blob],`M238-${label}-${date}-${stamp}-${started}${page}.png`,{type:"image/png"});
+        return {file,url:URL.createObjectURL(file)};
+      });
+      setDailyPhoto({files,title,caption:`M238 PIM 2 · ${title}\n${new Intl.DateTimeFormat("id-ID",{dateStyle:"long",timeZone:"Asia/Jakarta"}).format(new Date(date+"T12:00:00+07:00"))} · Foto dibuat ${stamp} WIB`,date,started,context:photoContext});
+      if(warning)setDailyPhotoError(warning);
+    }catch{if(epoch===photoEpoch.current)setDailyPhotoError("Data terbaru belum berhasil dibaca. Belum ada foto yang siap dibagikan. Coba lagi.")}
+    finally{if(epoch===photoEpoch.current)setDailyPhotoBusy(false)}
   };
 
-  const touchMove=(e:React.TouchEvent)=>{if(touchStart.current==null||window.scrollY>0)return;const delta=e.touches[0].clientY-touchStart.current;if(delta>90&&!refreshing){touchStart.current=null;void refresh()}};
+  const touchMove=(e:React.TouchEvent)=>{if(touchStart.current==null||window.scrollY>0)return;const delta=e.touches[0].clientY-touchStart.current;if(delta>90&&!refreshing){touchStart.current=null;clearDailyPhoto();void refresh()}};
 
   return <div ref={rootRef} className="m238m-app" data-theme={themePreset} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset} onTouchStart={e=>{if(window.scrollY===0)touchStart.current=e.touches[0].clientY}} onTouchMove={touchMove} onTouchEnd={()=>{touchStart.current=null}}>
     <header className="m238m-header">
       <div><span>M238 Dashboard</span><strong>Digimap PIM 2</strong></div>
-      <div className="m238m-header-actions"><button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button><button onClick={()=>void refresh()} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
+      <div className="m238m-header-actions"><button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button><button onClick={()=>{clearDailyPhoto();void refresh()}} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
     </header>
     <main className="m238m-content">
       {tab==="sales"&&salesMode==="champion"?null:<button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(weekly?.labelB||"Week berjalan")}</small><ChevronRight size={15}/></button>}
+      {tab==="home"?<HomeClosingReminder onOpen={()=>{setSalesMode("champion");setTab("sales");window.scrollTo(0,0)}}/>:null}
       {refreshing?<div className="m238m-refreshing"><RefreshCw size={14} className="spin"/> Memperbarui data…</div>:null}
       {error?<Card className="m238m-error">{error}</Card>:null}
-      {loading&&!overview?<Skeleton/>:null}
+      {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
       {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} onOpenPromo={()=>window.dispatchEvent(new CustomEvent("m238:promo-open"))} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
-      {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily} summary={summary} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day")}} onShare={()=>setSheet("share")}/>:null}
-      {tab==="team"?<TeamScreen rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period}/>:null}
-      {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly} weeklySummary={weeklySummary} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange}/>:null}
+      {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily?.date===today()?daily:null} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true)).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day")}} onShare={()=>setSheet("share")}/>:null}
+      {tab==="team"&&overview?<TeamScreen view={teamView} setView={setTeamView} incentiveDates={activeDates} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
+      {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly} weeklySummary={weeklySummary} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek}/>:null}
       {tab==="admin"?<AdminScreen initialTab={adminStart} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
       {tab==="more"?<MoreScreen theme={themePreset} motion={motionPreset} motionStyle={motionStyle} font={fontPreset} onTheme={applyTheme} onMotion={applyMotion} onMotionStyle={applyMotionStyle} onFont={applyFont} onAction={handleMore} onBusyChange={setMoreTaskBusy} onChanged={refreshSettingsData}/>:null}
     </main>
@@ -438,19 +540,35 @@ export default function MobileDashboardApp(){
      {sheet==="staff-report"?<StaffAchievementShare initialDate={today()} initialWeek={periodMode==="week"?activeRange?.from:undefined}/>:null}
     </Sheet>
     <Sheet open={sheet==="period"} onClose={()=>setSheet(null)} title="Pilih Periode">
-      <div className="m238m-period-sheet-top"><Segmented value={draftPeriodMode} onChange={changeDraftPeriodMode} items={[{value:"month",label:"Month"},{value:"week",label:"Week"}]}/><button className="m238m-primary" disabled={draftPeriodMode==="week"&&!draftWeek} onClick={()=>void applyPeriod()}>Terapkan</button></div>
-      {draftPeriodMode==="month"?<div className="m238m-sheet-list">{periodYears.map(year=><div key={year} className="m238m-period-year-group"><div className="m238m-period-year">{year}</div>{monthsByYear[year].map(p=><button key={p} onClick={()=>setDraftPeriod(p)} className={draftPeriod===p?"selected":""}><span>{monthLabel(p)}</span>{draftPeriod===p?<strong>✓</strong>:null}</button>)}</div>)}</div>:<div className="m238m-sheet-list">{(weekly?.availableWeeks||[]).slice().reverse().map(w=><button key={w} onClick={()=>setDraftWeek(w)} className={draftWeek===w?"selected":""}><span>{w}</span>{draftWeek===w?<strong>✓</strong>:null}</button>)}</div>}
+      <div className="m238m-period-sheet-top"><Segmented value={draftPeriodMode} onChange={setDraftPeriodMode} items={[{value:"month",label:"Month"},{value:"week",label:"Week"}]}/><button className="m238m-primary" disabled={draftPeriodMode==="week"&&!weekPeriods.some(w=>w.id===draftWeek)} onClick={()=>void applyPeriod()}>Terapkan</button></div>
+      {draftPeriodMode==="month"?<div className="m238m-sheet-list">{periodYears.map(year=><div key={year} className="m238m-period-year-group"><div className="m238m-period-year">{year}</div>{monthsByYear[year].map(p=><button key={p} onClick={()=>setDraftPeriod(p)} className={draftPeriod===p?"selected":""}><span>{monthLabel(p)}</span>{draftPeriod===p?<strong>✓</strong>:null}</button>)}</div>)}</div>:<div className="m238m-sheet-list">
+        {weekPeriodsState==="loading"&&!weekPeriods.length?<p role="status">Memuat daftar Week…</p>:null}
+        {weekPeriodsState==="error"?<button type="button" onClick={()=>void loadWeekPeriods(true)}><span>Daftar Week gagal dimuat. Coba lagi</span></button>:null}
+        {weekPeriodsState==="ready"&&!weekPeriods.length?<p role="status">Belum ada Week untuk M238 di Data Copas.</p>:null}
+        {weekPeriods.slice().reverse().map(w=><button key={w.id} onClick={()=>setDraftWeek(w.id)} className={draftWeek===w.id?"selected":""}><span>{w.label} · {w.year}</span>{draftWeek===w.id?<strong>✓</strong>:null}</button>)}
+      </div>}
     </Sheet>
 
     <Sheet open={sheet==="share"} onClose={()=>setSheet(null)} title="Share Report">
       <div className="m238m-action-list">
         <button onClick={()=>setSheet("staff-report")}><MessageCircle/>Pencapaian Staff · Harian / Mingguan</button>
-        {tab==="sales"?<><button onClick={()=>void shareDailyKind("daily")}><MessageCircle/>Daily Sales Staff</button><button onClick={()=>void shareDailyKind("lob")}><Share2/>LOB Daily</button><button onClick={()=>void shareDailyKind("vas")}><Share2/>VAS Daily</button></>:null}
-        <button onClick={()=>void doShare("wa")}><MessageCircle/>WhatsApp Summary</button>
-        <button onClick={()=>void doShare("copy")}><Copy/>Copy Summary</button>
-        <button onClick={()=>void doShare("png")}><Share2/>Download Picture</button>
-        <button onClick={()=>void doShare("pdf")}><FileDown/>Download PDF</button>
-        <button onClick={()=>void doShare("xlsx")}><FileSpreadsheet/>Download Excel</button>
+        {tab==="sales"?<>
+        <button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("daily")}><MessageCircle/>Daily Sales Staff + ACC Fokus & VAS</button>
+        <button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("acc-detail")}><Share2/>Detail ACC Fokus (foto terpisah)</button>
+        <button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("vas-detail")}><Share2/>Detail VAS (foto terpisah)</button>
+        {dailyPhotoBusy?<p role="status" className="p-2 text-xs font-semibold">Menyiapkan foto report…</p>:null}
+        {dailyPhoto&&photoIsCurrent?<div className="space-y-2 rounded-2xl border bg-white p-3 dark:bg-slate-950">
+          <p className="text-sm font-bold">Foto {dailyPhoto.title} siap{dailyPhoto.files.length>1?` · ${dailyPhoto.files.length} foto`:""}</p>
+          <button type="button" onClick={()=>void sharePreparedDaily()}><Share2/>Share foto ke WhatsApp</button>
+          {dailyPhoto.files.map(({file,url},i)=><div key={file.name} className="space-y-1"><img src={url} alt={`Preview foto ${dailyPhoto.title}, halaman ${i+1}`} className="w-full rounded-lg border"/><a href={url} download={file.name} onClick={e=>{if(Date.now()-dailyPhoto.started>=DAILY_PHOTO_MS||dailyPhoto.date!==today()){e.preventDefault();expireDailyPhoto()}}} className="inline-flex min-h-10 items-center text-sm font-bold text-blue-700">Unduh PNG{dailyPhoto.files.length>1?` ${i+1}`:""}</a></div>)}
+        </div>:null}
+        {dailyPhotoError?<p role="status" className="p-2 text-xs font-semibold text-amber-700">{dailyPhotoError}</p>:null}
+        <button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("lob")}><Share2/>LOB Daily</button><button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("vas")}><Share2/>VAS Daily</button></>:null}
+        <button disabled={!overview} onClick={()=>void doShare("wa")}><MessageCircle/>WhatsApp Summary</button>
+        <button disabled={!overview} onClick={()=>void doShare("copy")}><Copy/>Copy Summary</button>
+        <button disabled={!overview&&(tab==="home"||tab==="team")} onClick={()=>void doShare("png")}><Share2/>Download Picture</button>
+        <button disabled={!overview&&(tab==="home"||tab==="team")} onClick={()=>void doShare("pdf")}><FileDown/>Download PDF</button>
+        <button disabled={!overview} onClick={()=>void doShare("xlsx")}><FileSpreadsheet/>Download Excel</button>
       </div>
       <button className="m238m-cancel" onClick={()=>setSheet(null)}>Cancel</button>
     </Sheet>
@@ -678,7 +796,7 @@ function DailyCategorySheet({date,kind,open,onClose}:{date:string;kind:"device"|
  </Sheet>
 }
 
-function SalesScreen({mode,setMode,daily,summary,period,periodMode,selectedWeek,activeRange,onStaff,onDay,onShare}:{mode:SalesMode;setMode:(v:SalesMode)=>void;daily:Daily|null;summary:DailySummary|null;period:string;periodMode:"month"|"week";selectedWeek:string;activeRange:{from:string;to:string}|null;onStaff:(s:Staff)=>void;onDay:(r:DailyRow)=>void;onShare:()=>void}){
+function SalesScreen({mode,setMode,daily,summary,loadError,onRetry,period,periodMode,selectedWeek,activeRange,onStaff,onDay,onShare}:{mode:SalesMode;setMode:(v:SalesMode)=>void;daily:Daily|null;summary:DailySummary|null;loadError:string;onRetry:()=>void;period:string;periodMode:"month"|"week";selectedWeek:string;activeRange:{from:string;to:string}|null;onStaff:(s:Staff)=>void;onDay:(r:DailyRow)=>void;onShare:()=>void}){
  const[showTodayDetail,setShowTodayDetail]=useState(false),[dailyCard,setDailyCard]=useState<"overall"|"device"|"accessories"|"vas">("overall"),[metricPick,setMetricPick]=useState<"upt"|"invoice"|"qty"|null>(null),[metricDetail,setMetricDetail]=useState<any>(null),[metricBusy,setMetricBusy]=useState(false),[invoiceDetail,setInvoiceDetail]=useState<any>(null),[categoryPick,setCategoryPick]=useState<"device"|"accessories"|"vas"|null>(null),[dailyLobPick,setDailyLobPick]=useState<{label:string;key:"iphone"|"mac"|"ipad"|"watch"|"airpods"}|null>(null),[dailyVasPick,setDailyVasPick]=useState<{label:string;key:"qoala"|"telkomsel"|"xl"|"indosat"}|null>(null),[dailyDrillStaff,setDailyDrillStaff]=useState<Staff|null>(null),[dailyProductDetail,setDailyProductDetail]=useState<any>(null),[dailyVasDetail,setDailyVasDetail]=useState<any>(null),[dailyProductBusy,setDailyProductBusy]=useState(false),[dailyVasBusy,setDailyVasBusy]=useState(false);
  const ach=daily?.total.target?daily.total.amount/daily.total.target*100:0,device=daily?Math.max(0,daily.total.amount-daily.total.accessories-daily.total.vas):0,deviceTarget=daily?Math.max(0,daily.total.target-daily.total.accTarget-daily.total.vasTarget):0,accAch=daily?.total.accTarget?daily.total.accessories/daily.total.accTarget*100:0,vasAch=daily?.total.vasTarget?daily.total.vas/daily.total.vasTarget*100:0;
  const dailyCardData=dailyCard==="device"?{label:"Device Today",actual:device,target:deviceTarget,achievement:deviceTarget?device/deviceTarget*100:0,detail:"device" as const}:dailyCard==="accessories"?{label:"ACC Today",actual:Number(daily?.total.accessories||0),target:Number(daily?.total.accTarget||0),achievement:accAch,detail:"accessories" as const}:dailyCard==="vas"?{label:"VAS Today",actual:Number(daily?.total.vas||0),target:Number(daily?.total.vasTarget||0),achievement:vasAch,detail:"vas" as const}:{label:"Sales Today",actual:Number(daily?.total.amount||0),target:Number(daily?.total.target||0),achievement:ach,detail:null};
@@ -719,6 +837,7 @@ function SalesScreen({mode,setMode,daily,summary,period,periodMode,selectedWeek,
  const selectedVasProducts=dailyDrillStaff&&dailyVasKey?((selectedVasStaff?.providers?.[dailyVasKey]?.products||[]) as Array<{label:string;article:string;description:string;qty:number;value:number;invoices:string[]}>):[];
  return <div className="m238m-stack m238m-enter">
   <Segmented value={mode} onChange={setMode} items={[{value:"daily",label:"Daily"},{value:"summary",label:"Summary"},{value:"lob",label:"Fokus Product"},{value:"champion",label:"LOB Champion"}]}/>
+  {loadError?<Card className="m238m-empty"><span role="alert">{loadError}{((mode==="daily"&&daily)||((mode==="summary"||mode==="lob")&&summary))?" Menampilkan data terakhir.":""}</span> <button type="button" onClick={onRetry}>Coba lagi</button></Card>:null}
   {mode==="daily"?(daily?<>
     {daily.fastUpdatedAt?<div className="m238m-data-freshness"><span>Data terakhir {new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date(daily.fastUpdatedAt))} WIB</span>{daily.fastSource==="live-refresh"?<b className="live">Live Refresh</b>:Date.now()-new Date(daily.fastUpdatedAt).getTime()>30*60*1000?<b>Perlu Refresh</b>:null}</div>:null}
     <div className="m238m-focus-tabs">{[["overall","Overall"],["device","Device"],["accessories","ACC"],["vas","VAS"]].map(([value,label])=><button key={value} className={dailyCard===value?"active":""} onClick={()=>setDailyCard(value as typeof dailyCard)}>{label}</button>)}</div>
@@ -729,6 +848,7 @@ function SalesScreen({mode,setMode,daily,summary,period,periodMode,selectedWeek,
       <Card className="m238m-sales-status"><span>Gap {dailyCard==="overall"?"Hari Ini":dailyCardData.label.replace(" Today","")}</span><strong>{money.format(dailyCardGap)}</strong><small>{dailyCardGap>0?"Sisa ke target":"Sudah achieve"}</small></Card>
     </div>
 
+    {dailyCard==="accessories"?<MobileDailyAccVendors date={daily.date} updatedAt={daily.fastUpdatedAt} accTotal={daily.total.accessories} staff={daily.staff}/>:<>
     <div className="m238m-section-head"><h2>Breakdown Hari Ini</h2><span>Value</span></div>
     <div className="m238m-sales-breakdown">
       <button className="m238m-click-card" onClick={()=>setCategoryPick("device")}><Card className="m238m-sales-breakdown-card m238m-tappable-card"><span>Device</span><strong>{money.format(device)}</strong><small>Tap untuk detail</small></Card></button>
@@ -736,6 +856,7 @@ function SalesScreen({mode,setMode,daily,summary,period,periodMode,selectedWeek,
       <button className="m238m-click-card" onClick={()=>setCategoryPick("vas")}><Card className="m238m-sales-breakdown-card m238m-tappable-card"><span>VAS</span><strong>{money.format(daily.total.vas)}</strong><small>{pct(vasAch)} • Tap detail</small></Card></button>
     </div>
 
+    </>}
     <CategoryTargets accessories={daily.total.accessories} vas={daily.total.vas} accTarget={daily.total.accTarget} vasTarget={daily.total.vasTarget}/>
     <TargetRecoveryPanel plan={daily.targetRecovery}/>
     {daily.targetRecoveryWarning?<Card className="m238m-warning-card">{daily.targetRecoveryWarning}</Card>:null}
@@ -758,14 +879,14 @@ function SalesScreen({mode,setMode,daily,summary,period,periodMode,selectedWeek,
       <button onClick={()=>setShowTodayDetail(true)}><Activity size={17}/><span>Lihat LOB & VAS</span><ChevronRight size={16}/></button>
       <button onClick={()=>setMode("summary")}><CalendarDays size={17}/><span>Lihat Summary Periode</span><ChevronRight size={16}/></button>
     </div>
-  </>:<Skeleton/>):mode==="summary"?(summary?<>
+  </>:loadError?null:<Skeleton/>):mode==="summary"?(summary?<>
     <Card className="m238m-hero compact m238m-sales-hero"><span>Daily Summary</span><strong>{money.format(summary.summary.totalSales)}</strong><p>{pct(summary.summary.achievementPct)} dari Target • {summary.summary.growthPct==null?"No comparison":`${summary.summary.growthPct>=0?"+":""}${pct(summary.summary.growthPct)} vs periode sebelumnya`}</p><Progress value={summary.summary.achievementPct}/></Card>
     <div className="m238m-grid"><Metric label="Target" value={money.format(summary.summary.target)}/><Metric label="Traffic" value={num.format(summary.summary.traffic)}/><Metric label="Transaction" value={num.format(summary.summary.transaction)}/><Metric label="CVR" value={pct(summary.summary.cvr)}/><Metric label="ATV" value={money.format(summary.summary.atv)}/><Metric label="UPT" value={summary.summary.upt.toFixed(1)}/><Metric label="Qty" value={num.format(summary.summary.qty)}/><Metric label="Invoice" value={num.format(summary.summary.invoice)}/></div>
     <div className="m238m-section-head"><h2>Breakdown</h2></div>
     <div className="m238m-grid"><Metric label="Device" value={money.format(summary.breakdown.device)}/><Metric label="ACC" value={money.format(summary.breakdown.accessories)}/><Metric label="VAS" value={money.format(summary.breakdown.vas)}/></div>
     <div className="m238m-section-head"><h2>Per Hari</h2><span>Urut dari tanggal 1</span></div>
     <div className="m238m-list">{dailyRows.map(r=><button key={r.date} className="m238m-day-row" onClick={()=>onDay(r)}><div className="m238m-day-main"><strong>{salesDateLabel(r.date)}</strong><b>{money.format(r.totalSales)}</b><small>Achievement {pct(r.achievementPct)} • CVR {pct(r.cvr)} • UPT {r.upt.toFixed(1)}</small></div><ChevronRight size={17}/></button>)}</div>
-  </>:<Skeleton/>):mode==="champion"?<LobChampion/>:(summary?<FocusProductView summary={summary} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:<Skeleton/>)}
+  </>:loadError?null:<Skeleton/>):mode==="champion"?<LobChampion/>:(summary?<FocusProductView summary={summary} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:loadError?null:<Skeleton/>)}
 
   <Sheet open={showTodayDetail} onClose={()=>setShowTodayDetail(false)} title="Detail Sales Today">
    {daily?<div className="m238m-stack">
@@ -834,15 +955,17 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
  const vas=(summary.dailyRows||[]).reduce((a,r)=>({qoalaQty:a.qoalaQty+(r.vas?.qoalaQty||0),qoalaValue:a.qoalaValue+(r.vas?.qoalaValue||0),telkomselQty:a.telkomselQty+(r.vas?.telkomselQty||0),telkomselValue:a.telkomselValue+(r.vas?.telkomselValue||0),xlQty:a.xlQty+(r.vas?.xlQty||0),xlValue:a.xlValue+(r.vas?.xlValue||0),indosatQty:a.indosatQty+(r.vas?.indosatQty||0),indosatValue:a.indosatValue+(r.vas?.indosatValue||0)}),{qoalaQty:0,qoalaValue:0,telkomselQty:0,telkomselValue:0,xlQty:0,xlValue:0,indosatQty:0,indosatValue:0});
  const vasTotal=vas.qoalaValue+vas.telkomselValue+vas.xlValue+vas.indosatValue,vasQty=vas.qoalaQty+vas.telkomselQty+vas.xlQty+vas.indosatQty;
  const lobRows=[["iPhone","iPhone",lob.iphone],["MacBook","MacBook",lob.macbook],["iPad","iPad",lob.ipad],["Apple Watch","Apple Watch",lob.appleWatch],["AirPods","AirPods",lob.airpods]] as const;
- const thirdKeys=["Hastag","Dino","IGA","IBacks","Handal","Omega","Torras"];
  const vasRows=[["Qoala","qoala",vas.qoalaValue,vas.qoalaQty],["Telkomsel","telkomsel",vas.telkomselValue,vas.telkomselQty],["XL","xl",vas.xlValue,vas.xlQty],["Indosat","indosat",vas.indosatValue,vas.indosatQty]] as const;
 
  const targetScope=periodMode==="week"?"weekly":"monthly",targetPeriod=periodMode==="week"?(selectedWeek||""):period;
  const qoalaRange=periodMode==="week"?activeRange:{from:`${period}-01`,to:new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7)),0)).toISOString().slice(0,10)};
  const focusUrl=periodMode==="week"&&activeRange?`/api/lob-target-focus?mode=range&from=${activeRange.from}&to=${activeRange.to}`:`/api/lob-target-focus?mode=month&month=${period}`;
- const thirdUrl=periodMode==="week"&&selectedWeek?`/api/product-focus-3pp?mode=week&week=${encodeURIComponent(selectedWeek)}`:`/api/product-focus-3pp?mode=month&month=${period}`;
+ const thirdUrl=periodMode==="week"&&activeRange?`/api/product-focus-3pp?mode=range&from=${activeRange.from}&to=${activeRange.to}`:periodMode==="week"&&selectedWeek?`/api/product-focus-3pp?mode=week&week=${encodeURIComponent(selectedWeek)}`:`/api/product-focus-3pp?mode=month&month=${period}`;
  const staffUrl=periodMode==="week"&&activeRange?`/api/staff-performance-month?period=${activeRange.from.slice(0,7)}&from=${activeRange.from}&to=${activeRange.to}`:`/api/staff-performance-month?period=${period}`;
+ const focusLoadId=useRef(0);
+ const [loadedThirdKey,setLoadedThirdKey]=useState("");
  const load=useCallback(async(force=false)=>{
+  const request=++focusLoadId.current;
   setLoading(true);
   try{
    if(tab==="lob"){
@@ -851,6 +974,7 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
       cachedJson<any>(`/api/manual-target?scope=${targetScope}&period=${encodeURIComponent(targetPeriod)}&group=lob-focus`,180000,force),
       cachedJson<any>(`/api/manual-target?scope=${targetScope}&period=${encodeURIComponent(targetPeriod)}&group=lob-focus-active`,180000,force)
     ]);
+    if(request!==focusLoadId.current)return;
     setFocus(fp);
     setLobTargets(Object.fromEntries(Object.entries(lt.targets||{}).map(([k,v]:any)=>[k,Number(v.target||0)])));
     setLobActive(Object.fromEntries(Object.entries(la.targets||{}).map(([k,v]:any)=>[k,Number(v.target||0)])));
@@ -861,22 +985,31 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
       cachedJson<any>(`/api/manual-target?scope=${targetScope}&period=${encodeURIComponent(targetPeriod)}&group=vas-focus`,180000,force),
       cachedJson<{staff:Staff[]}>(staffUrl,180000,force)
     ]);
+    if(request!==focusLoadId.current)return;
     setFocus(fp);setStaffPerf(sp.staff||[]);
     setVasTargets(Object.fromEntries(Object.entries(vt.targets||{}).map(([k,v]:any)=>[k,Number(v.target||0)])));
     setShares((vt.staff||[]).map((x:any)=>({id:String(x.id),name:String(x.name),share:Number(x.share||0)})));
    }else{
     const [third,tt,vt]=await Promise.all([
-      cachedJson<any>(thirdUrl,180000,force),
+      cachedJson<any>(force?`${thirdUrl}&refresh=1`:thirdUrl,30000,force),
       cachedJson<any>(`/api/manual-target?scope=${targetScope}&period=${encodeURIComponent(targetPeriod)}&group=product-focus-value`,180000,force),
       cachedJson<any>(`/api/manual-target?scope=${targetScope}&period=${encodeURIComponent(targetPeriod)}&group=vas-focus`,180000,force)
     ]);
-    setThirdData(third);
-    setThirdTargets(Object.fromEntries(thirdKeys.map(k=>[k,Number(tt.targets?.[k]?.target??(k==="IGA"?tt.targets?.Iga?.target:0)??0)])));
+    if(request!==focusLoadId.current)return;
+    setThirdData(third);setLoadedThirdKey(thirdUrl);
+    setThirdTargets(thirdPartyTargets(tt.targets));
     setShares((vt.staff||[]).map((x:any)=>({id:String(x.id),name:String(x.name),share:Number(x.share||0)})));
    }
-  }finally{setLoading(false)}
+  }catch{if(request===focusLoadId.current&&tab==="third"){setLoadedThirdKey("");setThirdData(null);setNotice("Data Third Party belum bisa dimuat. Coba refresh.")}}finally{if(request===focusLoadId.current)setLoading(false)}
  },[tab,period,periodMode,selectedWeek,activeRange,focusUrl,thirdUrl,staffUrl,targetScope,targetPeriod]);
- useEffect(()=>{void load()},[load]);
+ useEffect(()=>{void load();return()=>{focusLoadId.current++}},[load]);
+ useEffect(()=>{
+  if(tab!=="third")return;
+  const onActivity=(e:Event)=>{if(isCopasActivity(e))void load(true)};
+  const onRefresh=()=>void load(true);
+  window.addEventListener("m238:data-activity",onActivity);window.addEventListener("m238:third-party-refresh",onRefresh);
+  return()=>{window.removeEventListener("m238:data-activity",onActivity);window.removeEventListener("m238:third-party-refresh",onRefresh)};
+ },[tab,load]);
  useEffect(()=>{setThirdData(null);setSelectedThird(null)},[period,periodMode,selectedWeek,activeRange]);
 
  const products=(focus?.lob?.products||[]) as Array<{name:string;qty:number;value:number}>;
@@ -905,7 +1038,7 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
  };
  const saveThird=async()=>{
   setSaving(true);setNotice("");
-  try{const r=await fetch("/api/manual-target",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({scope:targetScope,period:targetPeriod,group:"product-focus-value",targets:thirdTargets})}),j=await r.json();if(!r.ok)throw new Error(j.error||"Gagal menyimpan target Third Party");setNotice(j.message||"Target Third Party tersimpan.");setEditThird(false);await load(true)}
+  try{const r=await fetch("/api/manual-target",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({scope:targetScope,period:targetPeriod,group:"product-focus-value",targets:Object.fromEntries(thirdKeys.map(name=>[name,thirdTargets[name]||0]))})}),j=await r.json();if(!r.ok)throw new Error(j.error||"Gagal menyimpan target Third Party");setNotice(j.message||"Target Third Party tersimpan.");setEditThird(false);await load(true)}
   catch(e){setNotice(e instanceof Error?e.message:"Gagal menyimpan")}finally{setSaving(false)}
  };
 
@@ -922,8 +1055,10 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
    return{id:sh.id,name:sh.name,share:sh.share,actual,qty,target,ar};
  }).sort((a,b)=>b.actual-a.actual):[];
  const thirdSuppliers=(thirdData?.thirdParty?.suppliers||[]) as Array<{supplier:string;qty:number;value:number;brands:Array<{code:string;name:string;qty:number;value:number;details:Array<{name:string;article:string;qty:number;value:number}>}>;staff:Array<{name:string;qty:number;value:number}>}>;
- const thirdMap=new Map(thirdSuppliers.map(x=>[x.supplier.toLowerCase(),x]));
- const thirdRows=thirdKeys.map(name=>thirdMap.get(name.toLowerCase())||{supplier:name,qty:0,value:0,brands:[],staff:[]});
+ const thirdRows=thirdSuppliers;
+ const photoPeriod=tab==="third"&&!loading&&loadedThirdKey===thirdUrl?thirdPartyPhotoPeriod({mode:periodMode,period,week:selectedWeek,range:activeRange},thirdData):null;
+ const photoTotal={qty:Number(thirdData?.thirdParty?.total?.qty||0),value:Number(thirdData?.thirdParty?.total?.value||0)};
+ const thirdKeys=thirdRows.map(row=>row.supplier);
  const selectedThirdData=selectedThird?thirdRows.find(x=>x.supplier.toLowerCase()===selectedThird.toLowerCase()):undefined;
  const thirdShareTotal=shares.reduce((a,x)=>a+Math.max(0,x.share),0);
  const selectedThirdTarget=selectedThird?Number(thirdTargets[selectedThird]||0):0;
@@ -966,6 +1101,7 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
   {tab==="third"?<>
     <div className="m238m-section-head"><h2>Third Party</h2><button className="m238m-text-action" onClick={()=>setEditThird(!editThird)}>{editThird?"Tutup":"Atur Target"}</button></div>
     <Card className="m238m-vas-total"><span>Total 3PP • {num.format(Number(thirdData?.thirdParty?.total?.qty||0))} qty</span><strong>{money.format(Number(thirdData?.thirdParty?.total?.value||0))}</strong></Card>
+    {photoPeriod&&thirdRows.length?<ThirdPartyPhoto key={thirdUrl} data={{periodLabel:photoPeriod,mode:periodMode,total:photoTotal,rows:thirdRows.map(r=>({name:r.supplier,qty:r.qty,value:r.value})).sort((a,b)=>b.value-a.value||b.qty-a.qty)}}/>:null}
     {editThird?<Card className="m238m-vas-target-editor"><strong>Target Manual Third Party • {periodMode==="week"?selectedWeek:monthLabel(period)}</strong><p>Target menggunakan Value dan otomatis dibagi ke staff mengikuti %T existing. Setelah disimpan editor akan tertutup.</p>{thirdKeys.map(name=><label key={name}><span>{name}</span><input type="number" inputMode="numeric" min={0} step={1000} value={thirdTargets[name]||0} onChange={e=>setThirdTargets(v=>({...v,[name]:Number(e.target.value)}))}/></label>)}<button className="m238m-primary" disabled={saving} onClick={()=>void saveThird()}>{saving?"Menyimpan…":"Simpan Target Third Party"}</button></Card>:null}
     {notice?<small className="m238m-notice">{notice}</small>:null}
     {loading?<Card>Memuat Third Party…</Card>:<div className="m238m-list">{thirdRows.map(row=>{const target=Number(thirdTargets[row.supplier]||0),ar=target?Number(row.value||0)/target*100:0,gap=Math.max(0,target-Number(row.value||0));return <button key={row.supplier} className="m238m-click-card" onClick={()=>setSelectedThird(row.supplier)}><Card className="m238m-third-sales-row"><div><strong>{row.supplier}</strong><span>{num.format(Number(row.qty||0))} qty • Target {money.format(target)}</span></div><div className="m238m-row-chevron"><div><b>{money.format(Number(row.value||0))}</b><small>{target?`AR ${pct(ar)} • Gap ${money.format(gap)}`:"Target belum diisi"}</small></div><ChevronRight size={16}/></div></Card></button>})}</div>}
@@ -986,6 +1122,7 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
   <Sheet open={!!selectedThird} onClose={()=>setSelectedThird(null)} title={selectedThird?`${selectedThird} • Detail 3PP`:"Third Party"}>
    {selectedThird&&selectedThirdData?<div className="m238m-stack">
     <Card className="m238m-detail-sales"><span>{selectedThird} • Actual</span><strong>{money.format(Number(selectedThirdData.value||0))}</strong><small>{num.format(Number(selectedThirdData.qty||0))} qty • Target {money.format(selectedThirdTarget)} • {selectedThirdTarget?`AR ${pct(Number(selectedThirdData.value||0)/selectedThirdTarget*100)}`:"Target belum diisi"}</small></Card>
+    {photoPeriod&&selectedThirdStaff.length?<ThirdPartyPhoto key={thirdUrl+":"+selectedThird} data={{periodLabel:photoPeriod,mode:periodMode,supplier:selectedThird,total:{qty:Number(selectedThirdData.qty||0),value:Number(selectedThirdData.value||0)},rows:selectedThirdStaff.map(r=>({name:r.name,qty:r.qty,value:r.actual}))}}/>:null}
     <div className="m238m-section-head"><h2>Penjualan Staff</h2><span>{selectedThirdStaff.filter(x=>x.actual>0).length} staff sales</span></div>
     <div className="m238m-list">{selectedThirdStaff.map((r,i)=><Card key={r.name} className="m238m-vas-staff-row"><div className="m238m-vas-staff-head"><span>#{i+1}</span><strong>{shortStaffName(r.name)}</strong><b className={r.target&&r.ar>=100?"positive":""}>{r.target?pct(r.ar):"AR —"}</b></div><div className="m238m-vas-staff-meta"><span>Actual <b>{money.format(r.actual)}</b> • {num.format(r.qty)} qty</span><span>Target <b>{money.format(r.target)}</b> • %T {thirdShareTotal?pct(r.share/thirdShareTotal*100):"0%"}</span></div><Progress value={r.ar}/></Card>)}</div>
     <div className="m238m-section-head"><h2>Detail Accessories Terjual</h2><span>{selectedThirdProducts.length} item</span></div>
@@ -1062,28 +1199,47 @@ function StaffRow({staff,onClick,shortName=false}:{staff:Staff;onClick:()=>void;
  const target=staff.targets?.amount||staff.target||0,a=target?staff.amount/target*100:staff.achievement||0,gap=target?Math.max(0,target-staff.amount):staff.gap||0;
  return <button className="m238m-staff-row" onClick={onClick}><div className="m238m-avatar">{initials(staff.name)}</div><div className="m238m-staff-main"><div><strong>{shortName?dailyStaffListName(staff.name):staff.name}</strong><b>{money.format(staff.amount)}</b></div><Progress value={a}/><small>{pct(a)} • Gap {money.format(gap)} • UPT {(staff.upt||0).toFixed(1)}</small></div><ChevronRight size={17}/></button>
 }
-function TeamScreen({rows,allRows,filter,setFilter,onStaff,period}:{rows:Staff[];allRows:Staff[];filter:string;setFilter:(v:string)=>void;onStaff:(s:Staff)=>void;period:string}){
- const[view,setView]=useState<"achievement"|"target">("achievement"),[targetKind,setTargetKind]=useState<"amount"|"device"|"accessories"|"vas">("amount");
+function TeamScreen({view,setView,incentiveDates,rows,allRows,filter,setFilter,onStaff,period,showMonthActual}:{view:TeamView;setView:(view:TeamView)=>void;incentiveDates:{from:string;to:string};rows:Staff[];allRows:Staff[];filter:string;setFilter:(v:string)=>void;onStaff:(s:Staff)=>void;period:string;showMonthActual:boolean}){
+ const[targetKind,setTargetKind]=useState<TeamTargetKind>("amount"),[showActual,setShowActual]=useState(false);
+ const[targetSnap,setTargetSnap]=useState<MonthlyTeamTargets|null>(null),[targetLoading,setTargetLoading]=useState(false),[targetError,setTargetError]=useState(""),[targetRetry,setTargetRetry]=useState(0);
+ const targetUrl=`/api/team-monthly-targets?period=${period}`;
+ useEffect(()=>{
+  if(view!=="target")return;
+  let alive=true;
+  const warn=()=>{if(alive)setTargetError("Target belum bisa diperbarui. Coba lagi.")};
+  setTargetError("");setTargetLoading(true);
+  void swrJson<MonthlyTeamTargets>(targetUrl,60000,data=>{if(alive&&data.period===period)setTargetSnap(data)},{force:targetRetry>0,scope:"team-monthly-target",retries:0,onRefreshError:warn}).catch(warn).finally(()=>{if(alive)setTargetLoading(false)});
+  return()=>{alive=false};
+ },[view,period,targetUrl,targetRetry]);
+ const snap=targetSnap?.period===period?targetSnap:null;
+ const targetLabels=[["amount","Total Sales"],["device","Device"],["accessories","ACC"],["vas","VAS"]] as const;
+ const targetName=targetLabels.find(([key])=>key===targetKind)?.[1]??"Sales";
  const label=filter==="top"?"3 staff penjualan tertinggi":filter==="low"?"Staff dengan AR di bawah 100%":"Semua staff store";
  const scored=rows.map((s,i)=>{const target=s.targets?.amount||s.target||0,ar=target?s.amount/target*100:(s.achievement||0);return{...s,rank:i+1,ar,target}});
  const allScored=allRows.map(s=>{const target=s.targets?.amount||s.target||0,ar=target?s.amount/target*100:(s.achievement||0);return{...s,ar,target}});
  const achieved=allScored.filter(s=>s.ar>=100).length;
- const follow=allScored.filter(s=>s.ar<100).length;
+ const follow=allScored.filter(s=>s.target>0&&s.ar<100).length;
  const avgUpt=allScored.length?allScored.reduce((a,s)=>a+Number(s.upt||0),0)/allScored.length:0;
- const targetRows=allRows.map(s=>{
-  const target=targetKind==="amount"?Number(s.targets?.amount||s.target||0):Number(s.targets?.[targetKind]||0);
-  const actual=targetKind==="amount"?Number(s.amount||0):targetKind==="device"?Number(s.device||Math.max(0,Number(s.amount||0)-Number(s.accessories||0)-Number(s.vas||0))):targetKind==="accessories"?Number(s.accessories||0):Number(s.vas||0);
-  return{...s,target,actual,achievement:target?actual/target*100:0,gap:Math.max(0,target-actual)};
- }).sort((a,b)=>b.target-a.target||a.name.localeCompare(b.name));
- const targetTotal=targetRows.reduce((a,s)=>({target:a.target+s.target,actual:a.actual+s.actual,gap:a.gap+s.gap}),{target:0,actual:0,gap:0}),targetAchievement=targetTotal.target?targetTotal.actual/targetTotal.target*100:0;
+ const actualById=new Map(allRows.map(row=>[row.id,row]));
+ const withActual=showActual&&showMonthActual;
+ const targetRows=(snap?.staff??[]).map(member=>{
+  const row=actualById.get(member.id),target=member.targets[targetKind],value=showMonthActual?row?.[targetKind]??0:null;
+  return {...member,target,actual:value,achievement:target&&value!==null?value/target*100:null,gap:target!==null&&value!==null?Math.max(0,target-value):null};
+ }).sort((a,b)=>(b.target??-1)-(a.target??-1)||a.name.localeCompare(b.name,"id"));
+ const totalTarget=snap?.allocated[targetKind]??null,totalActual=showMonthActual?targetRows.reduce((a,s)=>a+(s.actual??0),0):null;
+ const displayedMoney=(value:number|null|undefined)=>value==null?"—":money.format(value);
  const periodLabel=new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${period}-01T00:00:00+07:00`));
  return <div className="m238m-stack m238m-enter">
-  <Segmented value={view} onChange={setView} items={[{value:"achievement",label:"Pencapaian"},{value:"target",label:"Target Bulanan"}]}/>
-  {view==="target"?<>
+  <Segmented value={view} onChange={setView} items={[{value:"achievement",label:"Pencapaian"},{value:"target",label:"Target Bulanan"},{value:"incentive",label:"Incentive"}]}/>
+  {view==="incentive"?<MobileTeamIncentive {...incentiveDates}/>:view==="target"?<>
    <Card className="m238m-monthly-target-intro"><div><span>Target Bulanan Staff</span><strong>{periodLabel}</strong><small>Mengikuti bulan yang dipilih di bagian atas dashboard.</small></div><Target size={22}/></Card>
-   <div className="m238m-chips m238m-target-kind">{[["amount","Total Sales"],["device","Device"],["accessories","ACC"],["vas","VAS"]].map(([k,l])=><button key={k} className={targetKind===k?"active":""} onClick={()=>setTargetKind(k as typeof targetKind)}>{l}</button>)}</div>
-   <div className="m238m-monthly-target-table-wrap"><table className="m238m-monthly-target-table"><thead><tr><th>Staff</th><th>Target</th><th>Aktual</th><th>Ach</th><th>Gap</th></tr></thead><tbody>{targetRows.map(s=><tr key={s.id}><td><strong>{shortStaffName(s.name)}</strong><small>{s.position||"Staff M238"}</small></td><td>{s.target?money.format(s.target):"—"}</td><td>{money.format(s.actual)}</td><td><b className={s.achievement>=100?"positive":"warning"}>{s.target?pct(s.achievement):"—"}</b></td><td>{s.target?money.format(s.gap):"—"}</td></tr>)}</tbody><tfoot><tr><td>TOTAL</td><td>{money.format(targetTotal.target)}</td><td>{money.format(targetTotal.actual)}</td><td>{targetTotal.target?pct(targetAchievement):"—"}</td><td>{money.format(targetTotal.gap)}</td></tr></tfoot></table></div>
-   <Card className="m238m-team-disclaimer"><strong>Sumber Target</strong><p>Target bulanan dari Config dibagi ke staff sesuai persentase target masing-masing. Staff libur atau training tetap dapat melihat target bulanannya.</p></Card>
+   {targetError?<Card className="m238m-empty"><span role="alert">{targetError}</span> <button onClick={()=>setTargetRetry(x=>x+1)}>Coba lagi</button></Card>:null}
+   {snap?<div className="m238m-target-overview" aria-label="Target bulanan toko">{targetLabels.slice(1).map(([key,label])=><button key={key} type="button" className={targetKind===key?"active":""} aria-pressed={targetKind===key} onClick={()=>setTargetKind(key)}><span>{label}</span><strong>{displayedMoney(snap.store[key])}</strong></button>)}</div>:null}
+   <div className="m238m-chips m238m-target-kind">{targetLabels.map(([key,label])=><button type="button" key={key} className={targetKind===key?"active":""} aria-pressed={targetKind===key} onClick={()=>setTargetKind(key)}>{label}</button>)}</div>
+   {snap&&showMonthActual?<button type="button" className="m238m-target-actual-toggle" aria-expanded={withActual} onClick={()=>setShowActual(v=>!v)}>{withActual?"Sembunyikan aktual":"Lihat aktual, Ach, dan Gap"}</button>:null}
+   {targetLoading&&!snap?<p role="status" className="m238m-empty">Memuat target bulanan…</p>:null}
+   {snap?<div className="m238m-monthly-target-table-wrap"><table className={`m238m-monthly-target-table${withActual?"":" target-only"}`}><thead><tr><th>Staff</th><th>Target {targetName}</th>{withActual?<><th>Aktual</th><th>Ach</th><th>Gap</th></>:null}</tr></thead><tbody>{targetRows.map(s=><tr key={s.id}><td><strong>{shortStaffName(s.name)}</strong><small>{s.position}</small>{targetKind==="amount"?<small className="m238m-staff-target-split">Device {displayedMoney(s.targets.device)} · ACC {displayedMoney(s.targets.accessories)} · VAS {displayedMoney(s.targets.vas)}</small>:null}</td><td>{s.targetExempt?"Tanpa target":displayedMoney(s.target)}</td>{withActual?<><td>{displayedMoney(s.actual)}</td><td><b className={s.achievement!==null&&s.achievement>=100?"positive":"warning"}>{s.achievement===null?"—":pct(s.achievement)}</b></td><td>{displayedMoney(s.gap)}</td></>:null}</tr>)}</tbody><tfoot><tr><td>Total alokasi staff</td><td>{displayedMoney(totalTarget)}</td>{withActual?<><td>{displayedMoney(totalActual)}</td><td>{totalTarget&&totalActual!==null?pct(totalActual/totalTarget*100):"—"}</td><td>{totalTarget!==null&&totalActual!==null?displayedMoney(Math.max(0,totalTarget-totalActual)):"—"}</td></>:null}</tr></tfoot></table>{!targetRows.length?<p className="m238m-empty">Daftar staff M238 belum tercatat.</p>:null}</div>:null}
+   <Card className="m238m-team-disclaimer"><strong>Sumber Target</strong><p>Target bulanan diambil dari Config dan dialokasikan sesuai %T staff. Staff tetap ditampilkan meski belum ada penjualan, libur, atau training. Tanda — berarti target belum diisi.</p></Card>
   </>:<>
   <div className="m238m-team-summary">
     <Card><span>Achieve</span><strong>{num.format(achieved)}</strong><small>staff ≥ 100%</small></Card>
@@ -1093,12 +1249,12 @@ function TeamScreen({rows,allRows,filter,setFilter,onStaff,period}:{rows:Staff[]
   <div className="m238m-chips">{[["all","Semua"],["top","Top"],["low","Perlu Follow-up"]].map(([k,l])=><button key={k} className={filter===k?"active":""} onClick={()=>setFilter(k)}>{l}</button>)}</div>
   <div className="m238m-section-head"><h2>Team Performance</h2><span>{label}</span></div>
   <div className="m238m-team-cards">{scored.map(s=><button key={s.id} className="m238m-team-card-button" onClick={()=>onStaff(s)}>
-    <Card className={"m238m-team-performance-card "+(s.ar>=100?"achieve":"follow")}>
+    <Card className={"m238m-team-performance-card "+(s.target<=0?"":s.ar>=100?"achieve":"follow")}>
       <div className="m238m-team-performance-head">
         <div className="m238m-team-rank">#{s.rank}</div>
         <div className="m238m-avatar">{initials(s.name)}</div>
         <div className="m238m-team-name"><strong>{shortStaffName(s.name)}</strong><span>{s.position||"Staff M238"}</span></div>
-        <div className={"m238m-status-pill "+(s.ar>=100?"positive":"warning")}>{s.ar>=100?"Achieve":"Follow-up"}</div>
+        <div className={"m238m-status-pill "+(s.target<=0?"":s.ar>=100?"positive":"warning")}>{s.target<=0?"Tanpa target":s.ar>=100?"Achieve":"Follow-up"}</div>
       </div>
       <div className="m238m-team-sales"><span>Sales</span><strong>{money.format(s.amount)}</strong><b>{pct(s.ar)}</b></div>
       <Progress value={s.ar}/>

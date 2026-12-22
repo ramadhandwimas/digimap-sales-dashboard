@@ -261,7 +261,7 @@ test("mobile Promo Board explains incomplete and unread SOH without hiding conte
   const panel=fs.readFileSync(new URL("../components/mobile-promo-panel.tsx",import.meta.url),"utf8");
   assert.match(board,/Stok Belum Lengkap/);
   assert.match(board,/SOH belum terbaca/);
-  assert.match(board,/dari \{item\.totalVariants\} varian terbaca/);
+  assert.match(board,/dari \{typeStock\.totalVariants\} varian terbaca/);
   assert.match(panel,/padding-bottom:calc\(120px \+ env\(safe-area-inset-bottom\)\)/);
 });
 
@@ -276,22 +276,24 @@ test("missing required header fails closed",()=>{
   assert.throws(()=>parser.parsePromoWorkbook(workbook([{sap:"NOHEADER",normal:1,promo:1}],{header:false}),"bad.xlsx"),/Header/);
 });
 
-function routeWith({authenticated=true,snapshots=[],save=async()=>({id:"saved",uploadedAt:"now"})}={}){
+function routeWith({authenticated=true,spv=false,snapshots=[],save=async()=>({id:"saved",uploadedAt:"now"})}={}){
   return load("app/api/promo-board/route.ts",{
     "next/server":{NextResponse:{json:(body,options={})=>({body,status:options.status??200,headers:options.headers})}},
-    "@/lib/auth-session":{SESSION_COOKIE:"session",verifySessionToken:()=>authenticated?{nik:"test"}:null},
+    "@/lib/auth-session":{SESSION_COOKIE:"session",verifySessionToken:()=>authenticated?{nik:"test",isSpv:spv}:null},
     "@/lib/promo-board-parser":parser,
     "@/lib/promo-board-insights":insights,
-    "@/lib/promo-board-store":{readPromoSnapshots:async()=>snapshots,savePromoSnapshot:save},
+    "@/lib/promo-partial-upload":load("lib/promo-partial-upload.ts"),
+    "next/cache":{unstable_cache:fn=>fn,revalidateTag:()=>{}},
+    "@/lib/promo-board-store":{readPromoSnapshots:async()=>snapshots,readActivePromoCatalog:async()=>snapshots[0]??null,savePromoSnapshot:save},
   });
 }
 
-function promoRequest({mode="preview",file,origin="https://m238.test",contentLength}={}){
+function promoRequest({mode="preview",file,origin="https://m238.test",contentLength,host="https://m238.test",baseId}={}){
   const headers=new Headers({origin});
   if(contentLength!=null)headers.set("content-length",String(contentLength));
   return{
-    cookies:{get:()=>({value:"session"})},headers,nextUrl:{origin:"https://m238.test"},
-    formData:async()=>{const form=new FormData();if(file)form.set("file",file);form.set("mode",mode);return form;},
+    cookies:{get:()=>({value:"session"})},headers,nextUrl:new URL(host),
+    formData:async()=>{const form=new FormData();if(file)form.set("file",file);form.set("mode",mode);if(baseId){form.set("partial","valid-only");form.set("baseId",baseId)}return form;},
   };
 }
 
@@ -338,10 +340,25 @@ test("activation with a blocking conflict is rejected without writing",async()=>
   assert.equal(response.status,409);assert.equal(response.body.preview.blockingErrors,1);assert.equal(saves,0);
 }));
 
+test("Device SPV applies valid updates while retaining old price and dates for a rejected SKU",async()=>withCredentials(async()=>{
+  const active={...parse([{sap:"KEEP1",normal:300,promo:280}]),id:"base"},host="https://m238.ramadhandwimas13.workers.dev";
+  let saved;
+  const request=(mode,baseId)=>promoRequest({mode,baseId,host,origin:host,file:excelFile([{sap:"KEEP1",normal:600,promo:550,remarks:"Promo 26 November 2026 - 13 Januari 2026"},{sap:"VALID1",normal:300,promo:299}])});
+  const route=routeWith({spv:true,snapshots:[active],save:async(_auth,catalog)=>{saved=catalog;return{id:"saved",uploadedAt:"now"}}});
+  assert.equal((await route.POST(request("preview"))).body.partial.kept,1);
+  assert.equal((await route.POST(request("activate","stale"))).status,409);
+  assert.equal(saved,undefined);
+  assert.equal((await routeWith({snapshots:[active]}).POST(request("activate","base"))).status,403);
+  assert.equal((await route.POST(request("activate","base"))).status,200);
+  assert.deepEqual(saved.products[0],active.products[0]);
+  assert.equal(saved.products[1].promotionPrice,299);
+}));
+
 test("product rows written without metadata never become a visible active snapshot",async()=>{
   const calls=[];
   const store=load("lib/promo-board-store.ts",{
     "@/lib/promo-snapshot-ranges":load("lib/promo-snapshot-ranges.ts"),
+    "@/lib/promo-board-fast-snapshot":load("lib/promo-board-fast-snapshot.ts"),
     "@/lib/google-sheets":{ensureSheets:async()=>{},getSheetRangesFresh:async()=>[[],[]],appendSheetValues:async(_id,range)=>{calls.push(range);if(range.includes("Promo Price Lists"))throw new Error("metadata failed")}},
     "@/lib/promo-board-parser":parser,
     "@/lib/accessory-pricelist-store":{MASTER_ID:"master"},

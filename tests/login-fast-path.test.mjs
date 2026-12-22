@@ -120,7 +120,7 @@ test("login page does not add artificial success delays", () => {
   const source = fs.readFileSync(new URL("../app/login/page.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(source, /elapsed\s*<\s*1450/);
   assert.match(source, /fetch\("\/api\/auth\/login"/);
-  assert.match(source, /window\.setTimeout\(\(\) => window\.location\.replace\("\/"\), 120\)/);
+  assert.match(source, /window\.setTimeout\(goToDashboard,120\)/);
 });
 
 test("Google service account token exchange uses the supported grant once", () => {

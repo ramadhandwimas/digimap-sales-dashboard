@@ -6,6 +6,7 @@ import {
   createSessionToken,
   SESSION_COOKIE,
   sessionCookieOptions,
+  verifySessionToken,
 } from "@/lib/auth-session";
 
 const SHEET_ID = "160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
@@ -39,8 +40,7 @@ const readLoginConfig = unstable_cache(
     );
   },
   ["m238-login-config-v1"],
-  // Keep this aligned with the 15-minute idle lock so repeat logins do not
-  // wait for Google Sheets again, while roster changes still refresh quickly.
+  // This cache controls roster freshness, not the login duration.
   { revalidate: 15 * 60 },
 );
 
@@ -54,14 +54,25 @@ function loadLoginConfig() {
   return loginConfigInflight;
 }
 
-export async function GET() {
+export async function GET(request?:NextRequest) {
+  const headers={"cache-control":"private, no-store"};
+  if(request?.cookies.get(SESSION_COOKIE)?.value&&verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value))
+    return NextResponse.json({ok:true,signedIn:true},{headers});
   try {
     await loadLoginConfig();
-    return NextResponse.json({ ok: true });
-  } catch {
+    return NextResponse.json({ ok: true },{headers});
+  } catch (error) {
+    // Internal diagnostic only: never log account identifiers, key material, or Google response bodies.
+    const message = error instanceof Error ? error.message : "";
+    const status = message.match(/\b(400|401|403|404|408|429|500|502|503|504)\b/)?.[1];
+    const phase = !process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || !process.env.GOOGLE_PRIVATE_KEY
+      ? "missing-binding"
+      : /cache/i.test(message) ? "runtime-cache" : /access token|oauth|jwt/i.test(message) ? "google-token"
+      : /read|membaca|sheets/i.test(message) ? "google-read" : "runtime";
+    console.warn("M238_LOGIN_CONFIG_UNAVAILABLE", { phase, status: status ?? null });
     return NextResponse.json(
       { error: "Koneksi data login belum tersedia." },
-      { status: 503 },
+      { status: 503, headers },
     );
   }
 }
@@ -193,7 +204,7 @@ export async function POST(request: NextRequest) {
       );
     } catch {}
   });
-  const response = NextResponse.json({ ok: true, name });
+  const response = NextResponse.json({ ok: true, name },{headers:{"cache-control":"private, no-store"}});
   response.cookies.set(
     SESSION_COOKIE,
     createSessionToken(

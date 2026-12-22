@@ -1,6 +1,6 @@
 import {prepareReceipt} from "./petty-cash-pdf";
 export const MAX_RECEIPT_PAGES=24;
-export type PreparedReceipt={name:string;blob:Blob};
+export type PreparedReceipt={name:string;blob:Blob;text?:string};
 export function receiptKind(file:Pick<File,"type"|"name">){
  if(file.type==="application/pdf"||/\.pdf$/i.test(file.name))return "pdf";
  if(/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type)||(!file.type&&/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)))return "image";
@@ -24,10 +24,12 @@ export async function preparePdfReceipts(file:File,remaining:number,progress?:(t
    const page=await pdf.getPage(number),original=page.getViewport({scale:1}),scale=Math.min(3,2200/Math.max(original.width,original.height)),viewport=page.getViewport({scale});
    const canvas=document.createElement("canvas");canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
    try{
+    const textPage=await page.getTextContent().catch(()=>null);
+    const text=textPage?.items.map(item=>"str" in item?item.str+(item.hasEOL?"\n":" "):"").join("").slice(0,16000);
     const context=canvas.getContext("2d");if(!context)throw Error("Perangkat belum dapat memproses halaman PDF.");
     await page.render({canvas,canvasContext:context,viewport,background:"#ffffff",intent:"print"}).promise;
     const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("Halaman PDF gagal dikonversi.")),"image/jpeg",.9));
-    result.push({name:`${file.name} - halaman ${number}`,blob});
+    result.push({name:`${file.name} - halaman ${number}`,blob,text});
    }finally{canvas.width=1;canvas.height=1;page.cleanup()}
   }
   return result;

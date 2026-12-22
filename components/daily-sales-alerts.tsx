@@ -1,5 +1,6 @@
 "use client";
 import {useEffect} from "react";
+import {FOCUS_ACC,FOCUS_VAS,type DailyFocusReport,type FocusDetailKind,type FocusDetailRow} from "@/lib/daily-focus-report";
 
 type LiveRow={name:string;liveStatus?:string;statusTone?:string;shiftStart?:string;shiftEnd?:string;shiftProgress?:number;paceTarget?:number};
 type VasMetric={qty:number;value:number};
@@ -14,15 +15,116 @@ const today=()=>new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",
 const shareTime=()=>new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Jakarta"}).format(new Date()).replace(":",".");
 function rr(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,r:number){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
 function clip(ctx:CanvasRenderingContext2D,text:string,max:number){if(ctx.measureText(text).width<=max)return text;let s=text;while(s.length>2&&ctx.measureText(s+"…").width>max)s=s.slice(0,-1);return s+"…"}
-async function fetchDaily():Promise<DailyPayload>{const d=today(),r=await fetch(`/api/daily-fast?date=${d}&t=${Date.now()}`,{cache:"no-store"}),j=await r.json();if(!r.ok||j?.error)throw new Error(j?.error||"Gagal membaca Daily Sales");return j}
-export async function makeDailySalesPicture(data:DailyPayload){
- const rows=data.staff||[],t=data.total,W=1800,p=58,g=20,cw=(W-p*2-g*3)/4,rh=72,hy=516,hh=64,H=Math.max(1050,hy+hh+rh*(rows.length+1)+100),c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");if(!x)throw new Error("Canvas tidak tersedia");
- x.fillStyle="#f8fafc";x.fillRect(0,0,W,H);x.fillStyle="#fff";rr(x,28,28,W-56,H-56,28);x.fill();x.fillStyle="#2563eb";x.font="800 22px Arial";x.fillText("M238 • DAILY SALES",p,78);x.fillStyle="#0f172a";x.font="800 42px Arial";x.fillText("Digimap PIM 2",p,130);x.fillStyle="#64748b";x.font="600 24px Arial";x.fillText(new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date()),p,170);x.textAlign="right";x.fillStyle="#94a3b8";x.font="500 18px Arial";x.fillText("Generated from M238 Dashboard",W-p,82);x.textAlign="left";
+async function readShareJson(url:string){
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),15000);
+ try{
+  const r=await fetch(url,{cache:"no-store",signal:controller.signal});
+  if(!r.ok)throw new Error("Data terbaru belum berhasil dibaca. Coba lagi.");
+  return await r.json().catch(()=>null);
+ }finally{clearTimeout(timer)}
+}
+export async function fetchDailyShare(date:string):Promise<DailyPayload>{
+ const j=await readShareJson(`/api/daily-fast?date=${encodeURIComponent(date)}&share=1`);
+ if(!j||j.error||j.date!==date||!Array.isArray(j.staff)||typeof j.total?.amount!=="number"||!Number.isFinite(j.total.amount)||j.fastSource==="fixed-error-no-roster")throw new Error("Data terbaru Daily Sales belum bisa diverifikasi. Coba lagi.");
+ return j;
+}
+async function fetchDaily(){return fetchDailyShare(today())}
+export async function fetchDailyFocus(date:string,detail?:FocusDetailKind):Promise<DailyFocusReport>{
+ const j=await readShareJson(`/api/daily-focus-report?date=${encodeURIComponent(date)}${detail?`&detail=${detail}`:""}`);
+ if(!j||j.error||j.date!==date||!Array.isArray(j.acc)||!Array.isArray(j.vas)||(detail&&(j.detail?.kind!==detail||!Array.isArray(j.detail?.rows))))throw new Error("Detail ACC Fokus dan VAS belum berhasil dibaca.");
+ return j;
+}
+function drawFocusPanel(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,title:string,names:readonly string[],data:DailyFocusReport["acc"]|undefined,tone:string,empty:string){
+ ctx.fillStyle="#fff";ctx.strokeStyle="#dbe4ef";ctx.lineWidth=2;rr(ctx,x,y,w,355,20);ctx.fill();ctx.stroke();
+ ctx.fillStyle=tone;ctx.font="800 31px Arial";ctx.fillText(title,x+22,y+48);
+ ctx.fillStyle="#f1f5f9";ctx.fillRect(x+1,y+65,w-2,48);
+ const qtyX=x+Math.floor(w*.62),valueX=x+w-23;
+ ctx.font="800 21px Arial";ctx.fillStyle="#334155";ctx.fillText(title==="ACC Fokus"?"Vendor":"Provider",x+22,y+97);ctx.textAlign="right";ctx.fillText("Qty",qtyX,y+97);ctx.fillText("Value",valueX,y+97);ctx.textAlign="left";
+ const total={qty:0,value:0};
+ names.forEach((name,i)=>{
+  const top=y+113+i*47,value=data?.find(r=>r.label===name);
+  if(i%2){ctx.fillStyle="#f8fafc";ctx.fillRect(x+1,top,w-2,47)}
+  ctx.fillStyle="#0f172a";ctx.font="700 26px Arial";ctx.fillText(name,x+22,top+32);
+  ctx.textAlign="right";ctx.fillText(value?num(value.qty):"—",qtyX,top+32);ctx.fillText(value?money(value.value):"—",valueX,top+32);ctx.textAlign="left";
+  if(value){total.qty+=value.qty;total.value+=value.value}
+ });
+ ctx.fillStyle="#eef2f7";ctx.fillRect(x+1,y+301,w-2,50);
+ ctx.fillStyle="#0f172a";ctx.font="800 25px Arial";ctx.fillText(data?"Subtotal":empty,x+22,y+333);
+ if(data){ctx.textAlign="right";ctx.fillText(num(total.qty),qtyX,y+333);ctx.fillText(money(total.value),valueX,y+333);ctx.textAlign="left"}
+}
+export async function makeDailySalesPicture(data:DailyPayload,focusOverride?:DailyFocusReport|null,stamp=shareTime()){
+ const focus=focusOverride===undefined?await fetchDailyFocus(data.date).catch(()=>null):focusOverride;
+ const rows=data.staff||[],t=data.total,W=1800,p=58,g=20,cw=(W-p*2-g*3)/4,rh=72,hy=516,hh=64,detailY=hy+hh+rh*(rows.length+1)+49,H=detailY+465,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");if(!x)throw new Error("Canvas tidak tersedia");
+ x.fillStyle="#f8fafc";x.fillRect(0,0,W,H);x.fillStyle="#fff";rr(x,28,28,W-56,H-56,28);x.fill();x.fillStyle="#2563eb";x.font="800 22px Arial";x.fillText("M238 • DAILY SALES",p,78);x.fillStyle="#0f172a";x.font="800 42px Arial";x.fillText("Digimap PIM 2",p,130);x.fillStyle="#64748b";x.font="600 24px Arial";x.fillText(new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(data.date+"T12:00:00+07:00")),p,170);x.textAlign="right";x.fillStyle="#94a3b8";x.font="500 18px Arial";x.fillText(`Foto dibuat ${stamp} WIB`,W-p,82);x.textAlign="left";
  const cards=[{a:"Target vs Achievement",b:`${money(t.amount)} / ${money(t.target)}`,c:pct(ach(t.amount,t.target)),d:"#2563eb"},{a:"VAS vs Achievement",b:`${money(t.vas)} / ${money(t.vasTarget)}`,c:pct(ach(t.vas,t.vasTarget)),d:"#059669"},{a:"ACC vs Achievement",b:`${money(t.accessories)} / ${money(t.accTarget)}`,c:pct(ach(t.accessories,t.accTarget)),d:"#7c3aed"},{a:"UPT",b:(t.upt||0).toFixed(1),c:`${num(t.qty)} unit / ${num(t.invoices)} transaksi`,d:"#d97706"}];
  cards.forEach((z,i)=>{const xx=p+i*(cw+g),y=215;x.fillStyle="#fff";x.strokeStyle="#e2e8f0";x.lineWidth=2;rr(x,xx,y,cw,160,20);x.fill();x.stroke();x.fillStyle=z.d;rr(x,xx+20,y+20,44,44,12);x.fill();x.fillStyle="#475569";x.font="700 20px Arial";x.fillText(z.a,xx+78,y+49);x.fillStyle="#0f172a";x.font="800 26px Arial";x.fillText(clip(x,z.b,cw-40),xx+20,y+102);x.fillStyle="#64748b";x.font="700 20px Arial";x.fillText(z.c,xx+20,y+137)});
  x.fillStyle="#0f172a";x.font="800 30px Arial";x.fillText("Daily Sales Staff",p,454);x.fillStyle="#64748b";x.font="500 19px Arial";x.fillText("Staff sesuai schedule + staff libur/training yang ada penjualan",p,487);
  const cols=[{l:"Nama",w:360,a:"left"},{l:"Status",w:150,a:"left"},{l:"Target",w:205,a:"right"},{l:"ACC",w:170,a:"right"},{l:"VAS",w:170,a:"right"},{l:"Achievement",w:220,a:"right"},{l:"%",w:100,a:"right"},{l:"UPT",w:95,a:"right"},{l:"ATV",w:220,a:"right"}] as const;let xx=p;x.fillStyle="#f8fafc";x.fillRect(p,hy,W-p*2,hh);x.strokeStyle="#e2e8f0";x.strokeRect(p,hy,W-p*2,hh);x.font="800 18px Arial";x.fillStyle="#334155";for(const col of cols){x.textAlign=col.a==="right"?"right":"left";x.fillText(col.l,col.a==="right"?xx+col.w-14:xx+14,hy+39);xx+=col.w}x.textAlign="left";
- const row=(r:DailyStaff|undefined,i:number,total=false)=>{const y=hy+hh+i*rh;x.fillStyle=total?"#f1f5f9":i%2?"#fbfdff":"#fff";x.fillRect(p,y,W-p*2,rh);x.strokeStyle="#e2e8f0";x.beginPath();x.moveTo(p,y+rh);x.lineTo(W-p,y+rh);x.stroke();const v=total?["TOTAL","—",money(t.target),money(t.accessories),money(t.vas),money(t.amount),pct(ach(t.amount,t.target)),(t.upt||0).toFixed(1),money(t.invoices?t.amount/t.invoices:0)]:[r!.name,r!.status,money(r!.targets.amount),money(r!.accessories),money(r!.vas),money(r!.amount),pct(ach(r!.amount,r!.targets.amount)),r!.upt.toFixed(1),money(r!.atv)];let rx=p;cols.forEach((col,j)=>{x.textAlign=col.a==="right"?"right":"left";x.fillStyle="#0f172a";x.font=`${total?"800":"700"} ${j===0?19:18}px Arial`;const tx=col.a==="right"?rx+col.w-14:rx+14;x.fillText(clip(x,v[j],col.w-28),tx,y+(total?43:30));if(!total&&j===0){x.fillStyle="#94a3b8";x.font="500 15px Arial";x.fillText(clip(x,r!.position||"Sales Advisor",col.w-28),tx,y+54)}rx+=col.w});x.textAlign="left"};rows.forEach((r,i)=>row(r,i));row(undefined,rows.length,true);x.fillStyle="#94a3b8";x.font="500 17px Arial";x.fillText("Daily sales report • M238 PIM 2",p,H-45);return new Promise<Blob>((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error("Gagal membuat PNG")),"image/png",1))
+ const row=(r:DailyStaff|undefined,i:number,total=false)=>{const y=hy+hh+i*rh;x.fillStyle=total?"#f1f5f9":i%2?"#fbfdff":"#fff";x.fillRect(p,y,W-p*2,rh);x.strokeStyle="#e2e8f0";x.beginPath();x.moveTo(p,y+rh);x.lineTo(W-p,y+rh);x.stroke();const v=total?["TOTAL","—",money(t.target),money(t.accessories),money(t.vas),money(t.amount),pct(ach(t.amount,t.target)),(t.upt||0).toFixed(1),money(t.invoices?t.amount/t.invoices:0)]:[r!.name,r!.status,money(r!.targets.amount),money(r!.accessories),money(r!.vas),money(r!.amount),pct(ach(r!.amount,r!.targets.amount)),r!.upt.toFixed(1),money(r!.atv)];let rx=p;cols.forEach((col,j)=>{x.textAlign=col.a==="right"?"right":"left";x.fillStyle="#0f172a";x.font=`${total?"800":"700"} ${j===0?19:18}px Arial`;const tx=col.a==="right"?rx+col.w-14:rx+14;x.fillText(clip(x,v[j],col.w-28),tx,y+(total?43:30));if(!total&&j===0){x.fillStyle="#94a3b8";x.font="500 15px Arial";x.fillText(clip(x,r!.position||"Sales Advisor",col.w-28),tx,y+54)}rx+=col.w});x.textAlign="left"};rows.forEach((r,i)=>row(r,i));row(undefined,rows.length,true);
+ const same=focus?.date===data.date&&focus.rowCount>0,accOK=same&&Math.abs(focus.accValue-t.accessories)<1,vasOK=same&&Math.abs(focus.vasValue-t.vas)<1;
+ const missing=!focus?"Detail belum terbaca":!focus.rowCount?"Belum ada transaksi terbaca":"Data belum sinkron";
+ const panelW=(W-2*p-g)/2;
+ drawFocusPanel(x,p,detailY,panelW,"ACC Fokus",FOCUS_ACC,accOK?focus.acc:undefined,"#6d28d9",missing);
+ drawFocusPanel(x,p+panelW+g,detailY,panelW,"VAS",FOCUS_VAS,vasOK?focus.vas:undefined,"#047857",missing);
+ x.fillStyle="#64748b";x.font="600 21px Arial";
+ x.fillText(accOK&&vasOK?"Subtotal hanya mencakup vendor/provider di atas. Retur mengurangi Qty dan Value.":"Tanda — berarti detail belum terverifikasi; bukan penjualan nol.",p,detailY+399);
+ x.fillStyle="#94a3b8";x.font="500 18px Arial";x.fillText("Daily sales report • M238 PIM 2",p,H-31);return new Promise<Blob>((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error("Gagal membuat PNG")),"image/png",1))
+}
+
+export function focusDetailPages(rows:FocusDetailRow[],pageSize=16){
+ const pages:FocusDetailRow[][]=[];
+ for(let i=0;i<rows.length;i+=pageSize)pages.push(rows.slice(i,i+pageSize));
+ return pages.length?pages:[[]];
+}
+function productLines(ctx:CanvasRenderingContext2D,value:string,width:number){
+ const words=value.split(/\s+/);let first="",second="";
+ for(const word of words){if(!second&&ctx.measureText(first?first+" "+word:word).width<=width)first+=(first?" ":"")+word;else second+=(second?" ":"")+word;}
+ if(!first)return [clip(ctx,value,width),""];
+ return [first,clip(ctx,second,width)];
+}
+export async function makeFocusDetailPictures(report:DailyFocusReport,kind:FocusDetailKind,stamp:string){
+ if(report.detail?.kind!==kind)throw new Error("Detail produk belum tersedia.");
+ const pages=focusDetailPages(report.detail.rows),title=kind==="acc"?"Detail ACC Fokus":"Detail VAS";
+ const tone=kind==="acc"?"#6d28d9":"#047857";
+ const out:Blob[]=[];
+ for(let i=0;i<pages.length;i++){
+  const page=pages[i],w=1200,pad=38,line=108,top=222,h=Math.max(460,top+page.length*line+125);
+  const c=document.createElement("canvas");c.width=w;c.height=h;
+  const x=c.getContext("2d");if(!x)throw new Error("Canvas tidak tersedia");
+  x.fillStyle="#f1f5f9";x.fillRect(0,0,w,h);x.fillStyle="#fff";rr(x,16,16,w-32,h-32,26);x.fill();
+  x.fillStyle=tone;x.font="800 22px Arial";x.fillText("M238 • DIGIMAP PIM 2",pad,63);
+  x.fillStyle="#0f172a";x.font="800 48px Arial";x.fillText(title,pad,116);
+  x.font="600 23px Arial";x.fillStyle="#475569";x.fillText(new Intl.DateTimeFormat("id-ID",{dateStyle:"long",timeZone:"Asia/Jakarta"}).format(new Date(report.date+"T12:00:00+07:00"))+` · Foto dibuat ${stamp} WIB`,pad,154);
+  x.textAlign="right";x.fillText(`Foto ${i+1}/${pages.length}`,w-pad,154);x.textAlign="left";
+  x.fillStyle="#eef2f7";x.fillRect(pad,176,w-2*pad,46);
+  const qtyX=840,valueX=w-pad-14;
+  x.fillStyle="#334155";x.font="800 22px Arial";x.fillText("Produk / Staff / "+(kind==="acc"?"Vendor":"Provider"),pad+14,207);
+  x.textAlign="right";x.fillText("Qty",qtyX,207);x.fillText("Value",valueX,207);x.textAlign="left";
+  let qtySum=0,valueSum=0;
+  for(const [row,item] of page.entries()){
+   const y=top+row*line;
+   if(row%2){x.fillStyle="#f8fafc";x.fillRect(pad,y,w-2*pad,line)}
+   x.fillStyle="#0f172a";x.font="800 29px Arial";
+   const [first,second]=productLines(x,item.product,710);
+   x.fillText(first,pad+14,y+33);if(second)x.fillText(second,pad+14,y+64);
+   x.fillStyle=tone;x.font="600 22px Arial";x.fillText(clip(x,`${item.staff} · ${item.group}`,710),pad+14,y+(second?91:73));
+   x.textAlign="right";x.fillStyle="#0f172a";x.font="800 26px Arial";x.fillText(num(item.qty),qtyX,y+54);x.fillText(money(item.value),valueX,y+54);x.textAlign="left";
+   qtySum+=item.qty;valueSum+=item.value;
+  }
+  const end=top+page.length*line;
+  if(page.length){
+   x.fillStyle="#eaf0f7";x.fillRect(pad,end,w-2*pad,53);x.fillStyle="#0f172a";x.font="800 26px Arial";
+   x.fillText(pages.length>1?"Subtotal foto ini":"Subtotal detail",pad+14,end+36);
+   x.textAlign="right";x.fillText(num(qtySum),qtyX,end+36);x.fillText(money(valueSum),valueX,end+36);x.textAlign="left";
+  }else{
+   x.fillStyle="#475569";x.font="700 25px Arial";
+   x.fillText(report.rowCount?"Belum ada transaksi untuk kategori fokus ini.":"Belum ada transaksi yang terbaca untuk tanggal ini.",pad+14,end+73);
+  }
+  x.fillStyle="#64748b";x.font="600 20px Arial";x.fillText("Retur mengurangi Qty dan Value. Foto ini terpisah dari ringkasan Daily Sales.",pad,h-45);
+  out.push(await canvasBlob(c));
+ }
+ return out;
 }
 
 function baseReportCanvas(title:string,sub:string,rows:number){
@@ -50,7 +152,7 @@ function drawGridRow(ctx:CanvasRenderingContext2D,p:number,y:number,w:number,h:n
 }
 async function canvasBlob(canvas:HTMLCanvasElement){return new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("Gagal membuat PNG")),"image/png",1))}
 export async function makeLobPicture(data:DailyPayload,stamp:string){
- const rows=data.staff||[],base=baseReportCanvas("LOB Apple Daily",`M238 PIM 2 • Update sales jam ${stamp} WIB • iPhone, MacBook, iPad, dan Watch = device Apple • AirPods = accessories Apple`,rows.length);
+ const rows=data.staff||[],base=baseReportCanvas("LOB Apple Daily",`M238 PIM 2 • Foto dibuat ${stamp} WIB • iPhone, MacBook, iPad, dan Watch = device Apple • AirPods = accessories Apple`,rows.length);
  const cols=[{label:"NAMA",width:520,align:"left" as const},{label:"IPHONE (DEVICE)",width:300,align:"right" as const},{label:"MACBOOK (DEVICE)",width:300,align:"right" as const},{label:"IPAD (DEVICE)",width:260,align:"right" as const},{label:"APPLE WATCH (DEVICE)",width:330,align:"right" as const},{label:"AIRPODS (ACCESSORIES)",width:282,align:"right" as const}];
  drawTableHeader(base.ctx,base.p,base.theadY,base.W-base.p*2,base.theadH,cols);
  const totals={iphone:0,mac:0,ipad:0,watch:0,airpods:0};
@@ -59,7 +161,7 @@ export async function makeLobPicture(data:DailyPayload,stamp:string){
  return canvasBlob(base.canvas)
 }
 export async function makeVasPicture(data:DailyPayload,stamp:string){
- const rows=data.staff||[],base=baseReportCanvas("VAS Daily",`M238 PIM 2 • Update sales jam ${stamp} WIB • Sumber RAW SalesPerson AB–AR`,rows.length);
+ const rows=data.staff||[],base=baseReportCanvas("VAS Daily",`M238 PIM 2 • Foto dibuat ${stamp} WIB • Sumber RAW SalesPerson AB–AR`,rows.length);
  const cols=[{label:"NAMA",width:560,align:"left" as const},{label:"QOALA QTY / VALUE",width:390,align:"right" as const},{label:"TELKOMSEL QTY / VALUE",width:390,align:"right" as const},{label:"XL QTY / VALUE",width:340,align:"right" as const},{label:"INDOSAT QTY / VALUE",width:310,align:"right" as const}];
  drawTableHeader(base.ctx,base.p,base.theadY,base.W-base.p*2,base.theadH,cols);
  const keys=["qoala","telkomsel","xl","indosat"] as const,totals={qoala:{qty:0,value:0},telkomsel:{qty:0,value:0},xl:{qty:0,value:0},indosat:{qty:0,value:0}};
@@ -89,7 +191,7 @@ export default function DailySalesAlerts(){
   const findTable=()=>{const section=Array.from(document.querySelectorAll("section")).find(x=>x.textContent?.includes("Daily Sales Staff"));return section?.querySelector("table")||null};
   const apply=()=>{const table=findTable();if(!table||!data?.staff)return;const head=Array.from(table.querySelectorAll("thead th")).map(x=>(x.textContent||"").trim().toLowerCase()),idx=head.findIndex(x=>x==="status");if(idx<0)return;const byName=new Map(data.staff.map(x=>[norm(x.name),x]));for(const tr of Array.from(table.querySelectorAll("tbody tr"))){const cells=Array.from(tr.querySelectorAll("td"));if(!cells.length||cells[0]?.textContent?.trim()==="TOTAL")continue;const meta=byName.get(norm(cells[0]?.querySelector("b")?.textContent||cells[0]?.textContent||""));if(meta&&cells[idx])cells[idx].textContent=meta.liveStatus||"—"}};
   const refresh=async()=>{if(!findTable())return;const now=Date.now();if(data&&now-lastFetch<55000){apply();return}lastFetch=now;try{const r=await fetch(`/api/daily-fast?date=${today()}&t=${now}`,{cache:"no-store"}),j=await r.json();if(!stopped&&r.ok){data=j;apply()}}catch{}};
-  const inject=()=>{const h=Array.from(document.querySelectorAll("h1")).find(x=>(x.textContent||"").trim()==="Daily Sales") as HTMLElement|undefined;if(!h)return;const root=h.closest("div.space-y-5") as HTMLElement|null;if(!root||root.querySelector("[data-daily-share]"))return;const box=document.createElement("div");box.dataset.dailyShare="1";box.className="export-hide rounded-2xl border bg-white p-4 shadow-sm dark:bg-slate-950";box.innerHTML='<div class="flex flex-wrap items-center justify-between gap-3"><div><p class="font-black">Share Report</p><p class="mt-1 text-xs text-slate-500">Pilih report yang ingin dibagikan ke WhatsApp</p></div><div class="relative flex flex-wrap gap-2"><button data-pic class="rounded-xl border px-4 py-2 text-sm font-black">Buat 3 Foto</button><button data-share class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-black text-white">Share WhatsApp ▾</button><div data-share-menu class="absolute right-0 top-full z-50 mt-2 hidden min-w-[220px] overflow-hidden rounded-2xl border bg-white p-1.5 shadow-xl dark:bg-slate-950"><button data-share-kind="daily" class="flex w-full items-center rounded-xl px-3 py-3 text-left text-sm font-black hover:bg-slate-50 dark:hover:bg-slate-900">Daily Sales Staff</button><button data-share-kind="lob" class="flex w-full items-center rounded-xl px-3 py-3 text-left text-sm font-black hover:bg-slate-50 dark:hover:bg-slate-900">LOB Daily</button><button data-share-kind="vas" class="flex w-full items-center rounded-xl px-3 py-3 text-left text-sm font-black hover:bg-slate-50 dark:hover:bg-slate-900">VAS Daily</button></div></div></div><p data-note class="mt-2 text-xs font-semibold text-slate-500"></p>';const header=h.parentElement?.parentElement;if(header?.nextSibling)root.insertBefore(box,header.nextSibling);else root.prepend(box);const note=box.querySelector("[data-note]") as HTMLElement;const build=async()=>{const d=await fetchDaily();return{data:d,...await makeShareFiles(d)}};(box.querySelector("[data-pic]") as HTMLButtonElement).onclick=async()=>{try{note.textContent="Membuat 3 foto report…";const{files}=await build();downloadFiles(files);note.textContent="3 foto berhasil dibuat: Daily Sales Staff, LOB Apple, dan VAS Daily."}catch(e){note.textContent=e instanceof Error?e.message:"Gagal membuat picture"}};const shareMenu=box.querySelector("[data-share-menu]") as HTMLElement,shareButton=box.querySelector("[data-share]") as HTMLButtonElement;shareButton.onclick=()=>shareMenu.classList.toggle("hidden");const shareOne=async(kind:"daily"|"lob"|"vas")=>{try{shareMenu.classList.add("hidden");note.textContent="Menyiapkan foto untuk dibagikan…";const d=await fetchDaily(),stamp=shareTime();let blob:Blob,fileName="",title="",text="";if(kind==="daily"){blob=await makeDailySalesPicture(d);fileName=`M238-Daily-Sales-${d.date}-${stamp}.png`;title="M238 Daily Sales";text=`M238 PIM 2\nUpdate sales jam ${stamp} WIB`}else if(kind==="lob"){blob=await makeLobPicture(d,stamp);fileName=`M238-LOB-Daily-${d.date}-${stamp}.png`;title="M238 LOB Daily";text=`M238 PIM 2\nLOB Daily • Update sales jam ${stamp} WIB`}else{blob=await makeVasPicture(d,stamp);fileName=`M238-VAS-Daily-${d.date}-${stamp}.png`;title="M238 VAS Daily";text=`M238 PIM 2\nVAS Daily • Update sales jam ${stamp} WIB`}const file=new File([blob],fileName,{type:"image/png"});if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){await navigator.share({files:[file],title,text});note.textContent=`${title} siap dibagikan • update ${stamp} WIB`}else{downloadFiles([file]);note.textContent="Browser belum mendukung share file. PNG sudah dibuat untuk dikirim manual ke WhatsApp."}}catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))note.textContent=e instanceof Error?e.message:"Gagal share"}};box.querySelectorAll<HTMLButtonElement>("[data-share-kind]").forEach(btn=>btn.onclick=()=>void shareOne(btn.dataset.shareKind as "daily"|"lob"|"vas"));document.addEventListener("click",e=>{const target=e.target as Node;if(!box.contains(target))shareMenu.classList.add("hidden")},{once:false});
+  const inject=()=>{const h=Array.from(document.querySelectorAll("h1")).find(x=>(x.textContent||"").trim()==="Daily Sales") as HTMLElement|undefined;if(!h)return;const root=h.closest("div.space-y-5") as HTMLElement|null;if(!root||root.querySelector("[data-daily-share]"))return;const box=document.createElement("div");box.dataset.dailyShare="1";box.className="export-hide rounded-2xl border bg-white p-4 shadow-sm dark:bg-slate-950";box.innerHTML='<div class="flex flex-wrap items-center justify-between gap-3"><div><p class="font-black">Share Report</p><p class="mt-1 text-xs text-slate-500">Pilih report yang ingin dibagikan ke WhatsApp</p></div><div class="relative flex flex-wrap gap-2"><button data-pic class="rounded-xl border px-4 py-2 text-sm font-black">Buat 3 Foto</button><button data-share class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-black text-white">Share WhatsApp ▾</button><div data-share-menu class="absolute right-0 top-full z-50 mt-2 hidden min-w-[220px] overflow-hidden rounded-2xl border bg-white p-1.5 shadow-xl dark:bg-slate-950"><button data-share-kind="daily" class="flex w-full items-center rounded-xl px-3 py-3 text-left text-sm font-black hover:bg-slate-50 dark:hover:bg-slate-900">Daily Sales Staff</button><button data-share-kind="lob" class="flex w-full items-center rounded-xl px-3 py-3 text-left text-sm font-black hover:bg-slate-50 dark:hover:bg-slate-900">LOB Daily</button><button data-share-kind="vas" class="flex w-full items-center rounded-xl px-3 py-3 text-left text-sm font-black hover:bg-slate-50 dark:hover:bg-slate-900">VAS Daily</button></div></div></div><p data-note class="mt-2 text-xs font-semibold text-slate-500"></p>';const header=h.parentElement?.parentElement;if(header?.nextSibling)root.insertBefore(box,header.nextSibling);else root.prepend(box);const note=box.querySelector("[data-note]") as HTMLElement;const build=async()=>{const d=await fetchDaily();return{data:d,...await makeShareFiles(d)}};(box.querySelector("[data-pic]") as HTMLButtonElement).onclick=async()=>{try{note.textContent="Membuat 3 foto report…";const{files}=await build();downloadFiles(files);note.textContent="3 foto berhasil dibuat: Daily Sales Staff, LOB Apple, dan VAS Daily."}catch(e){note.textContent=e instanceof Error?e.message:"Gagal membuat picture"}};const shareMenu=box.querySelector("[data-share-menu]") as HTMLElement,shareButton=box.querySelector("[data-share]") as HTMLButtonElement;shareButton.onclick=()=>shareMenu.classList.toggle("hidden");const shareOne=async(kind:"daily"|"lob"|"vas")=>{try{shareMenu.classList.add("hidden");note.textContent="Menyiapkan foto untuk dibagikan…";const d=await fetchDaily(),stamp=shareTime();let blob:Blob,fileName="",title="",text="";if(kind==="daily"){blob=await makeDailySalesPicture(d);fileName=`M238-Daily-Sales-${d.date}-${stamp}.png`;title="M238 Daily Sales";text=`M238 PIM 2\nFoto dibuat ${stamp} WIB`}else if(kind==="lob"){blob=await makeLobPicture(d,stamp);fileName=`M238-LOB-Daily-${d.date}-${stamp}.png`;title="M238 LOB Daily";text=`M238 PIM 2\nLOB Daily • Foto dibuat ${stamp} WIB`}else{blob=await makeVasPicture(d,stamp);fileName=`M238-VAS-Daily-${d.date}-${stamp}.png`;title="M238 VAS Daily";text=`M238 PIM 2\nVAS Daily • Foto dibuat ${stamp} WIB`}const file=new File([blob],fileName,{type:"image/png"});if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){await navigator.share({files:[file],title,text});note.textContent=`${title} siap dibagikan • update ${stamp} WIB`}else{downloadFiles([file]);note.textContent="Browser belum mendukung share file. PNG sudah dibuat untuk dikirim manual ke WhatsApp."}}catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))note.textContent=e instanceof Error?e.message:"Gagal share"}};box.querySelectorAll<HTMLButtonElement>("[data-share-kind]").forEach(btn=>btn.onclick=()=>void shareOne(btn.dataset.shareKind as "daily"|"lob"|"vas"));document.addEventListener("click",e=>{const target=e.target as Node;if(!box.contains(target))shareMenu.classList.add("hidden")},{once:false});
   };
   inject();void refresh();const timer=setInterval(()=>{inject();void refresh()},2000);return()=>{stopped=true;clearInterval(timer)};
  },[]);

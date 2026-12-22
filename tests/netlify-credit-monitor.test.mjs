@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
+const load=path=>{const src=fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const m={exports:{}};new Function('module','exports',js)(m,m.exports);return m.exports};
+const {parseSnapshot,validateSnapshot,getCreditStatus}=load('lib/netlify-credit-monitor.ts');
+const now=new Date('2026-12-22T09:00:00Z');
+const sample=used=>({used,resetDate:'2027-01-16',checkedAt:now.toISOString()});
+test('unknown or invalid stored values are not presented as zero',()=>{assert.equal(parseSnapshot(null),null);assert.equal(parseSnapshot('{bad'),null);for(const value of [-1,301,NaN,Infinity,'10'])assert.equal(validateSnapshot(sample(value)),false);assert.equal(validateSnapshot({...sample(25),resetDate:'2027-02-30'}),false);assert.equal(getCreditStatus(null,now).state,'unknown')});
+test('credit thresholds use actual saved usage, not estimated billing',()=>{for(const [used,state] of [[0,'ok'],[224.99,'ok'],[225,'warning'],[269.99,'warning'],[270,'critical'],[299.99,'critical'],[300,'limit']])assert.equal(getCreditStatus(sample(used),now).state,state);assert.equal(parseSnapshot(JSON.stringify(sample(0))).used,0)});
+test('expired cycle at Jakarta midnight never shows old credit balance',()=>{const v=sample(280);assert.equal(getCreditStatus(v,new Date('2027-01-15T16:59:59Z')).state,'critical');assert.equal(getCreditStatus(v,new Date('2027-01-15T17:00:00Z')).state,'expired');assert.match(getCreditStatus(v,new Date('2026-12-24T00:00:00Z')).label,/>24 jam/)});
+test('both Settings views mount the panel and SPV check runs before loading local data',()=>{const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');assert.match(read('components/mobile-dashboard-more.tsx'),/screen==="netlify-limit"[\s\S]*?<NetlifyCreditPanel\/>/);assert.match(read('components/m238-settings-enhancer.tsx'),/title="Limit Netlify"[\s\S]*?<NetlifyCreditPanel\/>/);const panel=read('components/netlify-credit-panel.tsx');assert.ok(panel.indexOf('if(!r.ok)')<panel.indexOf('localStorage.getItem(key)'));assert.match(panel,/bukan sinkronisasi live/);assert.match(panel,/cache:"no-store"/);assert.doesNotMatch(panel,/setInterval|api\.netlify\.com|NEXT_PUBLIC_.*TOKEN/)});

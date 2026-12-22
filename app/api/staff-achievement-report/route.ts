@@ -4,6 +4,7 @@ import {getSheetRanges} from "@/lib/google-sheets";
 import {getCachedSalesSource} from "@/lib/m238-sales-source-cache";
 import {buildStaffAchievementReport,type AchievementReport,type StaffAchievementMode} from "@/lib/staff-achievement-report";
 import {allocatedReportTargets} from "@/lib/staff-report-targets";
+import {withDatedTargetRange} from "@/lib/daily-target-plan";
 import {buildTargetRecovery} from "@/lib/target-recovery";
 const SOURCE="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
 const cache=new Map<string,{at:number;data:AchievementReport}>();
@@ -17,10 +18,10 @@ export async function GET(req:NextRequest){
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;if(!email||!key)return NextResponse.json({error:"Koneksi data belum tersedia."},{status:503});
  try{
   const dates=Array.from({length:count},(_,i)=>new Date(Date.parse(from)+i*86400000).toISOString().slice(0,10));
-  const [[config],[weekly,snapshots],source]=await Promise.all([getSheetRanges(SOURCE,["Config!A1:AG120"],email,key),getSheetRanges("1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk",["'Schedule weekly'!A1:J3000","'Dashboard Schedule Snapshot'!A2:G5000"],email,key),getCachedSalesSource(email,key)]);
+  const [[config,dated=[]],[weekly,snapshots],source]=await Promise.all([getSheetRanges(SOURCE,withDatedTargetRange(["Config!A1:AG120"],to),email,key),getSheetRanges("1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk",["'Schedule weekly'!A1:J3000","'Dashboard Schedule Snapshot'!A2:G5000"],email,key),getCachedSalesSource(email,key)]);
   const recovery=to.slice(0,7)===today.slice(0,7)?buildTargetRecovery(config,source.dataCopas,today):undefined;
   const adjustedDay=mode==="day"&&to===today&&recovery?.status==="READY"?recovery.days.find(day=>day.date===to):undefined;
-  const {roster,days,warnings}=allocatedReportTargets(config,weekly,snapshots,dates,adjustedDay?new Map([[to,adjustedDay.target]]):undefined);
+  const {roster,days,warnings}=allocatedReportTargets(config,weekly,snapshots,dates,adjustedDay?new Map([[to,adjustedDay.target]]):undefined,dated);
   const useLive=mode==="day"&&to===today&&source.activeDates.includes(to)&&source.rawSales?.some(row=>row.date===to&&row.store==="M238");
   const sales=(useLive?source.rawSales:source.dataCopas).filter(row=>row.date>=from&&row.date<=to);
   if(!useLive){const compiledDates=new Set(sales.map(row=>row.date));for(const date of dates)if(source.activeDates.includes(date)&&!compiledDates.has(date))warnings.push(`${date}: Data live belum tersedia di Data Copas; belum disertakan dalam penjualan report.`)}
@@ -29,7 +30,7 @@ export async function GET(req:NextRequest){
    data.recovery=recovery!;
    const next=data.recovery.days[0];
    if(data.recovery.status==="READY"&&next){
-    const base=allocatedReportTargets(config,weekly,snapshots,[next.date]),revised=allocatedReportTargets(config,weekly,snapshots,[next.date],new Map([[next.date,next.target]]));
+    const base=allocatedReportTargets(config,weekly,snapshots,[next.date],undefined,dated),revised=allocatedReportTargets(config,weekly,snapshots,[next.date],new Map([[next.date,next.target]]),dated);
     const revisedById=new Map(revised.days[0].staff.map(p=>[p.id,p]));
     data.recoveryStaff=base.days[0].staff.map(p=>({id:p.id,name:p.name,base:{amount:p.targets!.amount||0,device:p.targets!.device||0,accessories:p.targets!.accessories||0,vas:p.targets!.vas||0},target:{amount:revisedById.get(p.id)?.targets?.amount||0,device:revisedById.get(p.id)?.targets?.device||0,accessories:revisedById.get(p.id)?.targets?.accessories||0,vas:revisedById.get(p.id)?.targets?.vas||0}}));
     data.warnings.push(...revised.warnings);

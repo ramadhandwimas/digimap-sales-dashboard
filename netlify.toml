@@ -1,5 +1,5 @@
 [build]
-  command = "npm run build:vercel"
+  command = "node scripts/check-netlify-release.mjs && npm run build:vercel"
   publish = ".next"
 
 [build.environment]

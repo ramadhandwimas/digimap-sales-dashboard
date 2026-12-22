@@ -48,7 +48,7 @@ test('More groups tools and preserves the originating category through nested ch
  try{
   assert.equal(button(view,'Cek Masalah Data'),undefined);
   assert.equal(button(view,'Riwayat Aktivitas'),undefined);
-  assert.ok(button(view,'Data Penjualan'));assert.ok(button(view,'Stok Toko'));assert.ok(button(view,'Team & Aktivitas'));
+  assert.ok(button(view,'Kasir'));assert.equal(button(view,'Data Penjualan'),undefined);assert.ok(button(view,'Stok Toko'));assert.ok(button(view,'Team & Aktivitas'));
   await act(async()=>button(view,'Settings').props.onClick());
   await act(async()=>button(view,'Cek Masalah Data').props.onClick());
   assert.equal(text(view.root.findByType('h1')),'Cek Masalah Data');
@@ -123,6 +123,7 @@ test('pricelist menus pass separate Device and Accessories/VAS scopes to the che
 test('Data Penjualan exposes invoice exchange/cancel checking and blocks back navigation while it is running',async()=>{
  let view;await act(async()=>{view=create(React.createElement(More,{theme:'classic',motion:'smooth',motionStyle:'clean',font:'system',onTheme:()=>{},onMotion:()=>{},onMotionStyle:()=>{},onFont:()=>{},onAction:()=>{}}))});
  try{
+  await act(async()=>button(view,'Kasir').props.onClick());
   await act(async()=>button(view,'Data Penjualan').props.onClick());
   await act(async()=>button(view,'Cek Invoice Exchange/Cancel').props.onClick());
   assert.equal(view.root.findAllByType('h1')[0].children.join(''),'Cek Invoice Exchange/Cancel');
@@ -143,8 +144,9 @@ test('category tools return to their category, retain busy locks and preserve ex
    ['Stok Toko',[['Upload SOH','soh-upload']]],
    ['Settings',[['Clear SPW','spw-clear'],['Clear SOH','soh-clear']]],
   ]){
+   if(category==='Data Penjualan')await act(async()=>button(view,'Kasir').props.onClick());
    await act(async()=>button(view,category).props.onClick());
-   if(category==='Settings')assert.deepEqual(view.root.findAllByType('h2').map(text),['Data Master','Pemeriksaan & Riwayat','Preferensi','Admin']);
+   if(category==='Settings')assert.deepEqual(view.root.findAllByType('h2').map(text),['Data Master','Cetak Label','Pemeriksaan & Riwayat','Preferensi','Admin']);
    for(const [label,tool] of tools){
     await act(async()=>button(view,label).props.onClick());
     assert.equal(text(view.root.findByType('h1')),label);const page=view.root.findByType('tool-page');
@@ -153,12 +155,15 @@ test('category tools return to their category, retain busy locks and preserve ex
     await act(async()=>back.props.onClick());assert.equal(text(view.root.findByType('h1')),label);
     await act(async()=>page.props.onBusyChange(false));await act(async()=>view.root.findByProps({'aria-label':`Kembali ke ${category}`}).props.onClick());
    }
+   if(category==='Data Penjualan')await act(async()=>view.root.findByProps({'aria-label':'Kembali ke Kasir'}).props.onClick());
    await act(async()=>view.root.findByProps({'aria-label':'Kembali ke More'}).props.onClick());
   }
   for(const [category,labels] of [['Data Penjualan',['BNPL']],['Stok Toko',['SOH']],['Team & Aktivitas',['Feedback','CX & New Member','Incentive']]]){
+   if(category==='Data Penjualan')await act(async()=>button(view,'Kasir').props.onClick());
    await act(async()=>button(view,category).props.onClick());
    for(const label of labels)await act(async()=>button(view,label).props.onClick());
    assert.equal(text(view.root.findByType('h1')),category);
+   if(category==='Data Penjualan')await act(async()=>view.root.findByProps({'aria-label':'Kembali ke Kasir'}).props.onClick());
    await act(async()=>view.root.findByProps({'aria-label':'Kembali ke More'}).props.onClick());
   }
   assert.deepEqual(actions,['bnpl','soh','add-feedback','add-cx','incentive']);assert.equal(busy.filter(Boolean).length,6);

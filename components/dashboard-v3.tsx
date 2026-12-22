@@ -509,12 +509,6 @@ fileRef = useRef<HTMLInputElement>(null),
         icon: LayoutDashboard,
         items: [
           { key: "dashboard", label: "Overview", icon: LayoutDashboard },
-          { key: "daily", label: "Daily Sales", icon: TrendingUp },
-          {
-            key: "daily-summary",
-            label: "Daily Summary",
-            icon: ClipboardList,
-          },
           { key: "staff", label: "Staff Performance", icon: Users },
           { key: "incentive", label: "Est. Incentive", icon: WalletCards },
           { key: "soh", label: "SOH", icon: PackageSearch },
@@ -535,6 +529,25 @@ fileRef = useRef<HTMLInputElement>(null),
         ],
       },
       {
+        key: "kasir",
+        label: "Kasir",
+        icon: CreditCard,
+        items: [
+          { key: "daily", label: "Daily Sales", icon: TrendingUp },
+          { key: "daily-summary", label: "Daily Summary", icon: ClipboardList },
+          { key: "cashier-spw", label: "Upload SPW", icon: Upload },
+          { key: "cashier-cutoff", label: "Cut Off Data", icon: ClipboardCheck },
+          { key: "cashier-exchange", label: "No Exchange Invoice", icon: FileSpreadsheet },
+          { key: "cashier-compile", label: "Compile Data M996", icon: FileSpreadsheet },
+          { key: "promo-board", label: "Price List & Promo", icon: Tag, href: "/promo-board" },
+          { key: "cashier-device", label: "Upload Pricelist Device", icon: Upload },
+          { key: "cashier-accessory", label: "Upload Pricelist Aksesoris", icon: Upload },
+          { key: "cashier-vas", label: "Upload Pricelist VAS", icon: Upload },
+          { key: "price-ticket", label: "Price Ticket", icon: FileSpreadsheet, href: "/price-ticket" },
+          { key: "cashier-labels", label: "Tom & Jerry", icon: Tag, href: "/tom-jerry" },
+        ],
+      },
+      {
         key: "administration",
         label: "Administrasi",
         icon: ClipboardCheck,
@@ -550,12 +563,6 @@ fileRef = useRef<HTMLInputElement>(null),
             label: "Promo Board",
             icon: Tag,
             href: "/promo-board",
-          },
-          {
-            key: "price-ticket",
-            label: "Price Ticket",
-            icon: FileSpreadsheet,
-            href: "/price-ticket",
           },
           {
             key: "checklist-spv",
@@ -684,10 +691,10 @@ fileRef = useRef<HTMLInputElement>(null),
         <div className="flex h-full flex-col">
           <div className="p-5">
             <div className="m238-sidebar-brand flex items-center gap-3 border-b border-white/15 pb-5">
-              <div className="grid size-11 place-items-center rounded-xl bg-white/15 font-black">
+              <div className="grid size-11 place-items-center rounded-xl bg-white/15 font-black lg:!hidden">
                 M238
               </div>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 lg:!hidden">
                 <p className="font-extrabold">Digimap PIM 2</p>
                 <p className="mt-0.5 text-[11px] font-semibold tracking-[.02em] text-white/70">
                   Sales Dashboard
@@ -695,6 +702,10 @@ fileRef = useRef<HTMLInputElement>(null),
                 <span aria-hidden="true" className="m238-sidebar-blocks">
                   <i /><i /><i />
                 </span>
+              </div>
+              <div className="hidden min-w-0 flex-1 items-center lg:flex">
+                <img src="/brand/digimap-by-map-ink.svg" alt="Digimap by MAP" width={132} height={41} className="h-auto w-[132px] max-w-full dark:hidden" draggable={false} />
+                <img src="/brand/digimap-by-map-white.svg" alt="Digimap by MAP" width={132} height={41} className="hidden h-auto w-[132px] max-w-full dark:block" draggable={false} />
               </div>
             </div>
           </div>
@@ -767,7 +778,7 @@ fileRef = useRef<HTMLInputElement>(null),
                                     "noopener,noreferrer",
                                   );
                                 else window.location.href = item.href;
-                              } else setTab(item.key);
+                              } else if (!(item.key as string).startsWith("cashier-")) setTab(item.key);
                             }}
                             aria-current={tab === item.key ? "page" : undefined}
                             className={`m238-menu-item flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-bold lg:pl-7 ${tab === item.key ? "is-active" : "text-white/80 hover:bg-white/10"}`}
@@ -2383,6 +2394,10 @@ function SettingsPage({
           Atur refresh, font, tampilan, dan bantuan dashboard.
         </p>
       </div>
+      <a href="/tom-jerry" className="flex items-center gap-3 rounded-2xl border bg-white p-4 text-inherit shadow-sm dark:bg-slate-950">
+        <FileSpreadsheet size={21} aria-hidden="true"/>
+        <div><b className="block">Tom &amp; Jerry</b><span className="text-sm text-slate-500">Label No.110 untuk produk dan invoice PO</span></div>
+      </a>
       <section className="grid gap-5 xl:grid-cols-3">
         <div className="rounded-2xl border bg-white p-5 shadow-sm dark:bg-slate-950">
           <h3 className="font-extrabold">Auto Refresh</h3>

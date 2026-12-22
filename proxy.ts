@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth-session";
 
-const publicPaths = new Set(["/login", "/api/auth/login"]);
+const publicPaths = new Set(["/login", "/api/auth/login", "/manifest.webmanifest"]);
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -16,8 +16,6 @@ export function proxy(request: NextRequest) {
     request.cookies.get(SESSION_COOKIE)?.value,
   );
   if (session) {
-    if (pathname === "/login")
-      return NextResponse.redirect(new URL("/", request.url));
     if (pathname === "/api/weekly") {
       const url = request.nextUrl.clone();
       url.pathname = "/api/weekly-stable";
@@ -47,7 +45,7 @@ export function proxy(request: NextRequest) {
       { status: 401 },
     );
   const login = new URL("/login", request.url);
-  if (pathname !== "/") login.searchParams.set("next", pathname);
+  if (pathname !== "/" || request.nextUrl.search) login.searchParams.set("next", pathname + request.nextUrl.search);
   return NextResponse.redirect(login);
 }
 

@@ -8,6 +8,7 @@ export type TicketMatch={
   ram?:string;
   size?:string;
   chip?:string;
+  standardGlass?:boolean;
 };
 
 export type TicketPriceSlot={
@@ -26,16 +27,21 @@ export type PriceTicketTemplate={
   pdfFile:string;
   previewFile:string;
   installmentMode?:"round"|"floor";
+  wordPriceFields?:"monthly";
+  startingPriceColors?:readonly string[];
   slots:TicketPriceSlot[];
 };
 
 const slot=(id:string,label:string,oldFullPrice:number,match:TicketMatch,oldMonthlyPrice?:number):TicketPriceSlot=>({id,label,oldFullPrice,match,...(oldMonthlyPrice?{oldMonthlyPrice}:{})});
 
+// These two approved masters explicitly say “Mulai dari” in each price column.
+const IPHONE_18_PRO_TICKET_COLORS=["Black","Silver","Burgundy","Glacier"] as const;
+
 export const PRICE_TICKETS:PriceTicketTemplate[]=[
-  {id:"iphone-18-pro-max",title:"iPhone 18 Pro Max",subtitle:"256 GB sampai 2 TB",masterFile:"iphone-18-pro-max.docx",pdfFile:"iphone-18-pro-max.pdf",previewFile:"iphone-18-pro-max.png",slots:[
+  {id:"iphone-18-pro-max",title:"iPhone 18 Pro Max",subtitle:"256 GB sampai 2 TB",masterFile:"iphone-18-pro-max.docx",pdfFile:"iphone-18-pro-max.pdf",previewFile:"iphone-18-pro-max.png",startingPriceColors:IPHONE_18_PRO_TICKET_COLORS,slots:[
     slot("256","256 GB",29_499_000,{model:"iPhone 18 Pro Max",capacity:"256GB"}),slot("512","512 GB",34_499_000,{model:"iPhone 18 Pro Max",capacity:"512GB"}),slot("1tb","1 TB",43_999_000,{model:"iPhone 18 Pro Max",capacity:"1TB"}),slot("2tb","2 TB",57_999_000,{model:"iPhone 18 Pro Max",capacity:"2TB"}),
   ]},
-  {id:"iphone-18-pro",title:"iPhone 18 Pro",subtitle:"256 GB sampai 2 TB",masterFile:"iphone-18-pro.docx",pdfFile:"iphone-18-pro.pdf",previewFile:"iphone-18-pro.png",installmentMode:"floor",slots:[
+  {id:"iphone-18-pro",title:"iPhone 18 Pro",subtitle:"256 GB sampai 2 TB",masterFile:"iphone-18-pro.docx",pdfFile:"iphone-18-pro.pdf",previewFile:"iphone-18-pro.png",startingPriceColors:IPHONE_18_PRO_TICKET_COLORS,installmentMode:"floor",slots:[
     slot("256","256 GB",27_499_000,{model:"iPhone 18 Pro",capacity:"256GB"},1_145_791),slot("512","512 GB",32_499_000,{model:"iPhone 18 Pro",capacity:"512GB"},1_354_125),slot("1tb","1 TB",41_999_000,{model:"iPhone 18 Pro",capacity:"1TB"},1_749_958),slot("2tb","2 TB",55_999_000,{model:"iPhone 18 Pro",capacity:"2TB"},2_333_291),
   ]},
   {id:"iphone-duo",title:"iPhone Duo",subtitle:"256 GB sampai 2 TB",masterFile:"iphone-duo.docx",pdfFile:"iphone-duo.pdf",previewFile:"iphone-duo.png",slots:[
@@ -48,7 +54,7 @@ export const PRICE_TICKETS:PriceTicketTemplate[]=[
     slot("256","256 GB",20_499_000,{model:"iPhone 17",capacity:"256GB"},854_125),slot("512","512 GB",24_499_000,{model:"iPhone 17",capacity:"512GB"},1_020_792),
   ]},
   {id:"iphone-17e",title:"iPhone 17e",subtitle:"256 GB dan 512 GB",masterFile:"iphone-17e.docx",pdfFile:"iphone-17e.pdf",previewFile:"iphone-17e.png",slots:[
-    slot("256","256 GB",15_999_000,{model:"iPhone 17e",capacity:"256GB"}),slot("512","512 GB",20_499_000,{model:"iPhone 17e",capacity:"512GB"}),
+    slot("256","256 GB",15_999_000,{model:"iPhone 17e",capacity:"256GB"},666_250),slot("512","512 GB",20_499_000,{model:"iPhone 17e",capacity:"512GB"}),
   ]},
   {id:"iphone-15",title:"iPhone 15",subtitle:"128 GB dan 256 GB",masterFile:"iphone-15.docx",pdfFile:"iphone-15.pdf",previewFile:"iphone-15.png",slots:[
     slot("128","128 GB",14_999_000,{model:"iPhone 15",capacity:"128GB"}),slot("256","256 GB",15_499_000,{model:"iPhone 15",capacity:"256GB"}),
@@ -77,14 +83,14 @@ export const PRICE_TICKETS:PriceTicketTemplate[]=[
   {id:"mac-mini-studio-display",title:"Mac mini M6 dan Studio Display",subtitle:"Mac mini, aksesori opsional, dan Studio Display",masterFile:"mac-mini-studio-display.docx",pdfFile:"mac-mini-studio-display.pdf",previewFile:"mac-mini-studio-display.png",installmentMode:"floor",slots:[
     slot("m6-16-256","Mac mini M6 / 16 GB / 256 GB",17_499_000,{model:"Mac mini M6",ram:"16GB",capacity:"256GB"},729_125),slot("m6-16-512","Mac mini M6 / 16 GB / 512 GB",21_499_000,{model:"Mac mini M6",ram:"16GB",capacity:"512GB"},895_791),slot("m6-24-512","Mac mini M6 / 24 GB / 512 GB",24_999_000,{model:"Mac mini M6",ram:"24GB",capacity:"512GB"},1_041_625),slot("m5pro-24-512","Mac mini M5 Pro / 24 GB / 512 GB",32_999_000,{model:"Mac mini M5 Pro",ram:"24GB",capacity:"512GB"},1_374_958),slot("studio-display","Apple Studio Display",29_499_000,{model:"Studio Display"},1_229_125),
   ]},
-  {id:"ipad-13",title:"iPad Air M4 & iPad Pro M5 13 inci",subtitle:"Wi-Fi dan Cellular",masterFile:"ipad-13.docx",pdfFile:"ipad-13.pdf",previewFile:"ipad-13.png",slots:[
+  {id:"ipad-13",title:"iPad Air M4 & iPad Pro M5 13 inci",subtitle:"Wi-Fi dan Cellular · layar standar",masterFile:"ipad-13.docx",pdfFile:"ipad-13.pdf",previewFile:"ipad-13.png",slots:[
     ...[["128","128GB",18_999_000,22_199_000],["256","256GB",21_199_000,24_199_000],["512","512GB",24_999_000,28_199_000],["1tb","1TB",31_499_000,34_699_000]].flatMap(([id,capacity,wifi,cell])=>[
       slot(`air-${id}-wifi`,`iPad Air M4 13 ${String(capacity)} Wi-Fi`,Number(wifi),{model:"iPad Air 13 M4",capacity:String(capacity),connectivity:"Wi‑Fi"}),
       slot(`air-${id}-cell`,`iPad Air M4 13 ${String(capacity)} Cellular`,Number(cell),{model:"iPad Air 13 M4",capacity:String(capacity),connectivity:"Wi‑Fi + Cellular"}),
     ]),
-    ...[["256","256GB",31_999_000,35_999_000],["512","512GB",39_499_000,43_999_000],["1tb","1TB",47_999_000,53_999_000],["2tb","2TB",58_499_000,0]].flatMap(([id,capacity,wifi,cell])=>[
-      slot(`pro-${id}-wifi`,`iPad Pro M5 13 ${String(capacity)} Wi-Fi`,Number(wifi),{model:"iPad Pro 13 M5",capacity:String(capacity),connectivity:"Wi‑Fi"}),
-      ...(Number(cell)>0?[slot(`pro-${id}-cell`,`iPad Pro M5 13 ${String(capacity)} Cellular`,Number(cell),{model:"iPad Pro 13 M5",capacity:String(capacity),connectivity:"Wi‑Fi + Cellular"})]:[]),
+    ...[["256","256GB",31_999_000,35_999_000],["512","512GB",35_999_000,39_499_000],["1tb","1TB",43_999_000,47_999_000],["2tb","2TB",53_999_000,58_499_000]].flatMap(([id,capacity,wifi,cell])=>[
+      slot(`pro-${id}-wifi`,`iPad Pro M5 13 ${String(capacity)} Wi-Fi`,Number(wifi),{model:"iPad Pro 13 M5",capacity:String(capacity),standardGlass:true,connectivity:"Wi‑Fi"}),
+      ...(Number(cell)>0?[slot(`pro-${id}-cell`,`iPad Pro M5 13 ${String(capacity)} Cellular`,Number(cell),{model:"iPad Pro 13 M5",capacity:String(capacity),standardGlass:true,connectivity:"Wi‑Fi + Cellular"})]:[]),
     ]),
   ]},
   {id:"ipad-11",title:"iPad Air M4 11 inci & iPad Gen 11",subtitle:"Wi-Fi dan Cellular",masterFile:"ipad-11.docx",pdfFile:"ipad-11.pdf",previewFile:"ipad-11.png",slots:[
@@ -97,10 +103,10 @@ export const PRICE_TICKETS:PriceTicketTemplate[]=[
       slot(`air-${id}-cell`,`iPad Air M4 11 ${String(capacity)} Cellular`,Number(cell),{model:"iPad Air 11 M4",capacity:String(capacity),connectivity:"Wi‑Fi + Cellular"}),
     ]),
   ]},
-  {id:"apple-watch-se3-series12",title:"Apple Watch Series 12 & SE 3",subtitle:"Master tanpa Ultra 4",masterFile:"apple-watch-se3-series12.docx",pdfFile:"apple-watch-se3-series12.pdf",previewFile:"apple-watch-se3-series12.png",slots:[
+  {id:"apple-watch-se3-series12",title:"Apple Watch Series 12 & SE 3",subtitle:"Master tanpa Ultra 4",masterFile:"apple-watch-se3-series12.docx",pdfFile:"apple-watch-se3-series12.pdf",previewFile:"apple-watch-se3-series12.png",wordPriceFields:"monthly",slots:[
     slot("series-42","Series 12 42 mm",7_199_000,{model:"Apple Watch Series 12",size:"42mm"}),slot("series-46","Series 12 46 mm",8_199_000,{model:"Apple Watch Series 12",size:"46mm"}),slot("se-40","SE 3 40 mm",4_699_000,{model:"Apple Watch SE 3",size:"40mm"}),slot("se-44","SE 3 44 mm",5_299_000,{model:"Apple Watch SE 3",size:"44mm"}),
   ]},
-  {id:"apple-watch",title:"Apple Watch Ultra 4, Series 12 & SE 3",subtitle:"Semua ukuran pada master asli",masterFile:"apple-watch.docx",pdfFile:"apple-watch.pdf",previewFile:"apple-watch.png",slots:[
+  {id:"apple-watch",title:"Apple Watch Ultra 4, Series 12 & SE 3",subtitle:"Semua ukuran pada master asli",masterFile:"apple-watch.docx",pdfFile:"apple-watch.pdf",previewFile:"apple-watch.png",wordPriceFields:"monthly",slots:[
     slot("ultra-49","Ultra 4 49 mm",16_499_000,{model:"Apple Watch Ultra 4",size:"49mm"}),slot("series-42","Series 12 42 mm",7_199_000,{model:"Apple Watch Series 12",size:"42mm"}),slot("series-46","Series 12 46 mm",8_199_000,{model:"Apple Watch Series 12",size:"46mm"}),slot("se-40","SE 3 40 mm",4_699_000,{model:"Apple Watch SE 3",size:"40mm"}),slot("se-44","SE 3 44 mm",5_299_000,{model:"Apple Watch SE 3",size:"44mm"}),
   ]},
 ];
@@ -109,8 +115,7 @@ export type TicketSlotResult=TicketPriceSlot&{status:"CURRENT"|"CHANGED"|"MISSIN
 export type TicketSyncResult=PriceTicketTemplate&{status:"CURRENT"|"CHANGED"|"BLOCKED";slots:TicketSlotResult[];changedCount:number;warningCount:number};
 
 const same=(actual:string,expected:string)=>actual.toLowerCase()===expected.toLowerCase();
-function matches(product:PromoProduct,match:TicketMatch){
-  const meta=parsePromoSku(product);
+function matches(meta:ReturnType<typeof parsePromoSku>,match:TicketMatch){
   if(!same(meta.model,match.model))return false;
   if(match.capacity&&!same(meta.capacity,match.capacity))return false;
   if(match.connectivity&&!same(meta.connectivity,match.connectivity))return false;
@@ -120,14 +125,45 @@ function matches(product:PromoProduct,match:TicketMatch){
   return true;
 }
 
-export function resolvePriceTickets(products:PromoProduct[]):TicketSyncResult[]{
-  return PRICE_TICKETS.map(ticket=>{
+// The ticket shows a standalone sell price, not the case/insurance bundle price.
+export function ticketSellPrice(product:PromoProduct){
+  const {normalPrice,promotionPrice,promoStatus}=product;
+  return promotionPrice>0&&(!normalPrice||promotionPrice<normalPrice)&&
+    (promoStatus==="ACTIVE"||promoStatus==="ENDING_SOON"||promoStatus==="FURTHER_NOTICE")
+    ?promotionPrice:normalPrice;
+}
+
+export function resolvePriceTickets(products:PromoProduct[],templates=PRICE_TICKETS):TicketSyncResult[]{
+  const byModel=new Map<string,{meta:ReturnType<typeof parsePromoSku>;product:PromoProduct}[]>();
+  for(const product of products){
+    const meta=parsePromoSku(product),key=meta.model.toLowerCase(),list=byModel.get(key);
+    if(list)list.push({meta,product});else byModel.set(key,[{meta,product}]);
+  }
+  return templates.map(ticket=>{
     const slots=ticket.slots.map<TicketSlotResult>(source=>{
-      const found=products.filter(product=>matches(product,source.match)&&product.normalPrice>0);
-      const prices=[...new Set(found.map(product=>product.normalPrice))];
-      if(!found.length)return{...source,status:"MISSING",currentFullPrice:null,articles:[]};
-      if(prices.length!==1)return{...source,status:"CONFLICT",currentFullPrice:null,articles:found.map(product=>product.sapArticle)};
-      return{...source,status:prices[0]===source.oldFullPrice?"CURRENT":"CHANGED",currentFullPrice:prices[0],articles:found.map(product=>product.sapArticle)};
+      const found=(byModel.get(source.match.model.toLowerCase())||[]).filter(entry=>matches(entry.meta,source.match)&&(!source.match.standardGlass||!/\bnano(?:[-\s]+(?:texture|glass))?\b/i.test(entry.product.sapDescription)));
+      const articles=found.map(({product})=>product.sapArticle);
+      const missing=()=>({...source,status:"MISSING" as const,currentFullPrice:null,articles:[]});
+      const conflict=()=>({...source,status:"CONFLICT" as const,currentFullPrice:null,articles});
+      const entries=found.map(({meta,product})=>({color:meta.color,price:ticketSellPrice(product),article:product.sapArticle}));
+      if(!entries.length||entries.some(({price})=>!(price>0)||!Number.isFinite(price)))return missing();
+      const prices=[...new Set(entries.map(({price})=>price))];
+      if(ticket.startingPriceColors){
+        // Never use the lowest price to hide ambiguous SKUs or an incomplete color group.
+        if(entries.some(({color})=>!ticket.startingPriceColors!.includes(color)))return conflict();
+        const seenArticles=new Map<string,string>();
+        for(const {color,article} of entries){
+          if(seenArticles.has(article)&&seenArticles.get(article)!==color)return conflict();
+          seenArticles.set(article,color);
+        }
+        for(const color of ticket.startingPriceColors){
+          const colorPrices=new Set(entries.filter(entry=>entry.color===color).map(({price})=>price));
+          if(!colorPrices.size)return missing();
+          if(colorPrices.size>1)return conflict();
+        }
+      }else if(prices.length!==1)return conflict();
+      const currentFullPrice=Math.min(...prices);
+      return{...source,status:currentFullPrice===source.oldFullPrice?"CURRENT":"CHANGED",currentFullPrice,articles};
     });
     const warningCount=slots.filter(item=>item.status==="MISSING"||item.status==="CONFLICT").length;
     const changedCount=slots.filter(item=>item.status==="CHANGED").length;

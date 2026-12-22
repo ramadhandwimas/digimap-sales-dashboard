@@ -14,14 +14,15 @@ test("SPV menu can render from the signed session without a Google Sheet access 
   assert.match(workspace,/if\(initialAllowed\).*return/s);
 });
 
-test("Pricelist loads prices before the heavier SOH request and caches the active catalog",async()=>{
-  const [board,route,panel]=await Promise.all([
-    read("components/promo-board-v9.tsx"),read("app/api/promo-board/route.ts"),read("components/mobile-promo-panel.tsx"),
+test("Pricelist loads prices before the heavier SOH request and does not retain an in-flight catalog request",async()=>{
+  const [board,route,panel,sheets]=await Promise.all([
+    read("components/promo-board-v9.tsx"),read("app/api/promo-board/route.ts"),read("components/mobile-promo-panel.tsx"),read("lib/google-sheets.ts"),
   ]);
   const price=board.indexOf("await promoJson<PromoResponse>(DEVICE_URL)");
   const stock=board.indexOf("promoJson<SohResponse>(STOCK_URL)");
   assert.ok(price>=0&&stock>price,"SOH should start after the active pricelist resolves");
-  assert.match(route,/unstable_cache/);
-  assert.match(route,/revalidate:120/);
+  assert.doesNotMatch(route,/unstable_cache/);
+  assert.match(route,/active:await readActivePromoCatalog\(auth\)/);
+  assert.match(sheets,/readCache\.set\(key,\{at:Date\.now\(\),values\}\)/);
   assert.match(panel,/requestIdleCallback/);
 });

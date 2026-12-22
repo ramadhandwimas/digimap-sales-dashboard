@@ -24,7 +24,7 @@ test("mobile initial and daily loading use lightweight paths",()=>{
  assert.doesNotMatch(mobile,/Promise\.all\(\[overviewPromise,trafficPromise/);
  assert.match(mobile,/\/api\/daily-fast\?date=/);
  assert.doesNotMatch(mobile,/legacyUrl=`\/api\/data\?period=/);
- assert.match(mobile,/if\(periodMode==="week"&&!weekly\)void loadWeekly\(\)/);
+ assert.match(mobile,/\/api\/week-periods/);
  assert.match(mobile,/setPeriod\(draftPeriod\);setSummary\(null\)/);
  assert.match(dailySummary,/if\(years\.has\("2026"\)\)sourceRanges\.push/);
  assert.match(dailySummary,/if\(years\.has\("2025"\)\)sourceRanges\.push/);

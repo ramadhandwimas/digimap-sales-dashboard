@@ -97,11 +97,12 @@ test("changed prices update the original Word before PDF conversion, never redra
  const docx=fs.readFileSync(new URL("../lib/price-ticket-docx.ts",import.meta.url),"utf8");
  const ui=fs.readFileSync(new URL("../components/price-ticket-workspace.tsx",import.meta.url),"utf8");
  assert.doesNotMatch(pdf,/StandardFonts|drawText|drawRectangle|drawLine/);
- assert.match(pdf,/renderPriceTicketDocx/);
- assert.match(pdf,/convertDocxToPdf/);
+ assert.match(pdf,/findReadyPdf/);
+ assert.doesNotMatch(pdf,/convertDocxToPdf/);
  assert.match(docx,/word\/document\.xml/);
  assert.match(docx,/replaceAcrossTextRuns/);
- assert.match(docx,/panjang berbeda dari master Word/);
+ assert.match(docx,/if\(!seen\.has\(before\)\)/);
+ assert.match(ui,/signature\.join/);
  assert.match(ui,/Word Format Asli/);
  assert.match(ui,/Edit harga manual/);
  assert.match(ui,/Terapkan ke preview/);
@@ -116,5 +117,169 @@ test("all print PDFs preserve one A4 page at actual physical size",async()=>{
   const {width,height}=pages[0].getSize();
   assert.ok(Math.abs(width-595.304)<0.02,`${ticket.pdfFile} width ${width}`);
   assert.ok(Math.abs(height-841.89)<0.02,`${ticket.pdfFile} height ${height}`);
+ }
+});
+
+test("iPhone 17 Word updates shorter and longer installments without modifying template parts",async()=>{
+ const {default:JSZip}=await import("jszip");
+ const {createRequire}=await import("node:module");
+ const req=createRequire(import.meta.url);
+ const file=new URL("../lib/price-ticket-docx.ts",import.meta.url);
+ const compiled=ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ const ticket=PRICE_TICKETS.find(t=>t.id==="iphone-17");
+ const original=fs.readFileSync(new URL(`../public/price-tickets/master/${ticket.masterFile}`,import.meta.url));
+ const module={exports:{}};
+ new Function("require","module","exports",compiled)(name=>{
+  if(name==="@/lib/price-ticket-platform")return{readOriginalTicket:async()=>original};
+  if(name==="@/lib/price-ticket")return load();
+  if(name==="@/lib/price-ticket-ipad-word-fields.json")return JSON.parse(fs.readFileSync(new URL("../lib/price-ticket-ipad-word-fields.json",import.meta.url),"utf8"));
+  return req(name);
+ },module,module.exports);
+ const {renderPriceTicketDocx}=module.exports;
+ const run=async prices=>{
+  const slots=ticket.slots.map((slot,index)=>({...slot,status:"CHANGED",currentFullPrice:prices[index]}));
+  const output=await renderPriceTicketDocx(ticket,{slots,status:"CHANGED",changedCount:slots.length});
+  const first=await JSZip.loadAsync(original,{checkCRC32:true}),second=await JSZip.loadAsync(output,{checkCRC32:true});
+  const parts=zip=>Object.keys(zip.files).filter(n=>!zip.files[n].dir).sort();
+  assert.deepEqual(parts(first),parts(second));
+  for(const name of parts(first))if(name!=="word/document.xml")assert.deepEqual(await first.file(name).async("nodebuffer"),await second.file(name).async("nodebuffer"));
+  const oldXml=await first.file("word/document.xml").async("string"),xml=await second.file("word/document.xml").async("string");
+  const noRunText=x=>x.replace(/(<w:t(?:\s[^>]*)?>)[\s\S]*?(<\/w:t>)/g,"$1$2");
+  assert.equal(noRunText(xml),noRunText(oldXml));
+  return xml;
+ };
+ const shorter=await run([18_000_000,23_400_000]);
+ assert.equal((shorter.match(/975\.000/g)||[]).length,2);
+ const longer=await run([25_200_000,25_680_000]);
+ assert.equal((longer.match(/1\.050\.000/g)||[]).length,4);
+});
+
+test("active sale prices are used by configuration; upcoming, expired, and mixed-color prices are not guessed",()=>{
+ const t=PRICE_TICKETS.find(ticket=>ticket.id==="iphone-17"),[a,b]=t.slots;
+ const row=(slot,sapArticle,promoStatus,promotionPrice)=>({sapArticle,meta:slot.match,normalPrice:slot.oldFullPrice,promotionPrice,promoStatus});
+ const sample=(status,otherPrice=18_900_000)=>resolvePriceTickets([
+   row(a,"BLACK",status,18_900_000),row(a,"WHITE",status,otherPrice),row(b,"BLUE","EXPIRED",19_900_000),
+ ],[t])[0];
+ for(const status of ["ACTIVE","ENDING_SOON","FURTHER_NOTICE"])assert.equal(sample(status).slots[0].currentFullPrice,18_900_000);
+ for(const status of ["UPCOMING","EXPIRED","UNKNOWN"])assert.equal(sample(status).slots[0].currentFullPrice,a.oldFullPrice);
+ assert.equal(sample("ACTIVE").slots[1].currentFullPrice,b.oldFullPrice);
+ assert.equal(sample("ACTIVE",19_000_000).slots[0].status,"CONFLICT");
+});
+
+
+test("changed Price Ticket cards render the same live PDF as Preview, never the stale master picture",()=>{
+ const ui=fs.readFileSync(new URL("../components/price-ticket-workspace.tsx",import.meta.url),"utf8");
+ const canvas=fs.readFileSync(new URL("../components/price-ticket-pdf-preview.tsx",import.meta.url),"utf8");
+ assert.match(ui,/showOriginal=priceReady&&!ticket.uploaded&&ticket.status==="CURRENT"&&!manual/);
+ assert.match(ui,/<PriceTicketCardArt ticket=\{ticket\} src=\{pdf\(ticket\)\}/);
+ assert.match(ui,/showLive&&visible\?<PriceTicketPdfPreview[^>]*thumbnailFallback=\{summary\}/);
+ assert.match(ui,/new IntersectionObserver/);
+ assert.match(canvas,/painted===src/);
+ assert.match(canvas,/hidden=\{!ready\}/);
+});
+
+test("mapped template fields have the approved PDF digest and cover every configured price",()=>{
+ const maps=JSON.parse(fs.readFileSync(new URL("../lib/price-ticket-pdf-fields.json",import.meta.url),"utf8"));
+ assert.equal(Object.keys(maps).length,17);
+ for(const [id,{digest,fields}] of Object.entries(maps)){
+  const t=PRICE_TICKETS.find(x=>x.id===id);
+  const bytes=fs.readFileSync(new URL(`../public/price-tickets/pdf/${t.pdfFile}`,import.meta.url));
+  assert.equal(crypto.createHash("sha256").update(bytes).digest("hex"),digest,id);
+  assert.equal(new Set(fields.map(f=>f[0])).size,fields.length,id);
+  for(const slot of t.slots){
+   if(!id.startsWith("ipad"))assert.ok(fields.some(f=>f[1]===slot.id&&f[2]),`${id} ${slot.id} monthly`);
+   if(!id.startsWith("apple-watch"))assert.ok(fields.some(f=>f[1]===slot.id&&!f[2]),`${id} ${slot.id} full`);
+  }
+ }
+});
+
+test("Word output recognizes the iPhone 17e master installment and Watch masters without full prices",async()=>{
+ const {default:JSZip}=await import("jszip");
+ const {createRequire}=await import("node:module");
+ const req=createRequire(import.meta.url);
+ const compiled=ts.transpileModule(fs.readFileSync(new URL("../lib/price-ticket-docx.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ const module={exports:{}};
+ new Function("require","module","exports",compiled)(name=>{
+  if(name==="@/lib/price-ticket-platform")return{readOriginalTicket:async(_,file)=>fs.readFileSync(new URL(`../public/price-tickets/master/${file}`,import.meta.url))};
+  if(name==="@/lib/price-ticket")return load();
+  if(name==="@/lib/price-ticket-ipad-word-fields.json")return JSON.parse(fs.readFileSync(new URL("../lib/price-ticket-ipad-word-fields.json",import.meta.url),"utf8"));
+  return req(name);
+ },module,module.exports);
+ for(const id of ["iphone-17e","apple-watch","apple-watch-se3-series12"]){
+  const ticket=PRICE_TICKETS.find(t=>t.id===id);
+  const resolved={status:"CHANGED",changedCount:ticket.slots.length,slots:ticket.slots.map(slot=>({...slot,currentFullPrice:slot.oldFullPrice+300_000,status:"CHANGED"}))};
+  const archive=await JSZip.loadAsync(await module.exports.renderPriceTicketDocx(ticket,resolved),{checkCRC32:true});
+  const xml=await archive.file("word/document.xml").async("string");
+  const text=[...xml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m=>m[1]).join("");
+  if(id==="iphone-17e"){assert.doesNotMatch(text,/666[.]250/);assert.match(text,/679[.]125/);}
+  else for(const slot of resolved.slots)assert.ok(text.includes(load().idr(load().ticketMonthly(ticket,slot.currentFullPrice))),slot.id);
+ }
+});
+
+test("iPad Word patches each Wifi and Cellular position instead of guessing by amount or requiring installments",async()=>{
+ const {default:JSZip}=await import("jszip");
+ const {createRequire}=await import("node:module");
+ const req=createRequire(import.meta.url);
+ const fieldMaps=JSON.parse(fs.readFileSync(new URL("../lib/price-ticket-ipad-word-fields.json",import.meta.url),"utf8"));
+ const code=ts.transpileModule(fs.readFileSync(new URL("../lib/price-ticket-docx.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ const mod={exports:{}};
+ const master=async(_,file)=>fs.readFileSync(new URL(`../public/price-tickets/master/${file}`,import.meta.url));
+ new Function("require","module","exports",code)(name=>name==="@/lib/price-ticket-platform"?{readOriginalTicket:master}:name==="@/lib/price-ticket"?load():name==="@/lib/price-ticket-ipad-word-fields.json"?fieldMaps:req(name),mod,mod.exports);
+ for(const id of ["ipad-11","ipad-13"]){
+  const t=PRICE_TICKETS.find(t=>t.id===id),slots=t.slots.map((slot,i)=>({...slot,currentFullPrice:slot.oldFullPrice+(i+1)*10_000,status:"CHANGED"}));
+  const original=await JSZip.loadAsync(await master("master",t.masterFile));
+  const word=await JSZip.loadAsync(await mod.exports.renderPriceTicketDocx(t,{status:"CHANGED",changedCount:slots.length,slots}),{checkCRC32:true});
+  const xml=await word.file("word/document.xml").async("string"),old=await original.file("word/document.xml").async("string");
+  const segments=xml.split(/(<\/?w:p(?=[\s/>])[^>]*>)/g);
+  const removeText=x=>x.replace(/(<w:t(?:\s[^>]*)?>)[\s\S]*?(<\/w:t>)/g,"$1$2");
+  assert.equal(removeText(xml),removeText(old),id);
+  assert.equal(fieldMaps[id].fields.length,t.slots.length,id);
+  assert.deepEqual(Object.keys(original.files).filter(f=>!original.files[f].dir).sort(),Object.keys(word.files).filter(f=>!word.files[f].dir).sort());
+  for(const [slotId,_,...idxs] of fieldMaps[id].fields){
+   const slot=slots.find(s=>s.id===slotId); assert.ok(slot);
+   const formatted=load().idr(slot.currentFullPrice);
+   for(const idx of idxs){
+    const text=[...segments[idx].matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m=>m[1]).join("");
+    assert.ok(text.includes(formatted),`${id}/${slotId}: ${formatted}`);
+   }
+  }
+ }
+});
+test("standard iPad Pro ticket excludes the differently priced Nano-Glass variant",()=>{
+ const t=PRICE_TICKETS.find(t=>t.id==="ipad-13"),s=t.slots.find(s=>s.id==="pro-1tb-wifi");
+ const products=[{sapArticle:"STD",sapDescription:"iPad Pro 13 M5 1TB Space Black",normalPrice:43_500_000,meta:s.match},{sapArticle:"NANO",sapDescription:"iPad Pro 13 M5 1TB Space Black Nano-Glass",normalPrice:45_500_000,meta:s.match}];
+ assert.equal(resolvePriceTickets(products,[t])[0].slots.find(x=>x.id===s.id).currentFullPrice,43_500_000);
+});
+
+
+test("outer cards clip the updated full page like the original template image, without changing modal or print",()=>{
+ const ui=fs.readFileSync(new URL("../components/price-ticket-workspace.tsx",import.meta.url),"utf8");
+ const css=fs.readFileSync(new URL("../app/price-ticket/price-ticket.module.css",import.meta.url),"utf8");
+ const card=ui.slice(ui.indexOf("function PriceTicketCardArt"),ui.indexOf("export default function PriceTicketWorkspace"));
+ assert.match(card,/data-original-frame=\{!ticket\.uploaded/);
+ assert.match(card,/<PriceTicketPdfPreview[^>]*fullPage thumbnailFallback/);
+ assert.match(css,/\.ticketFrame img\{[^}]*width:100%[^}]*height:auto[^}]*translateY\(-4%\)/);
+ assert.match(css,/\.cardTicketFrame\[data-original-frame\] canvas:not\(\[hidden\]\)\{width:100%;height:auto;max-height:none;transform:translateY\(-4%\)/);
+ assert.match(ui,/title=\{selected.title\} fullPage=\{selected.uploaded\}/);
+});
+
+test("only explicit iPhone 18 Pro starting-price masters accept priced colors that differ",()=>{
+ const templates=PRICE_TICKETS.filter(t=>/^iphone-18-pro(?:-max)?$/.test(t.id));
+ assert.equal(templates.length,2);
+ for(const ticket of templates){
+  const products=ticket.slots.flatMap((slot,i)=>["Black","Silver","Burgundy","Glacier"].map((color,j)=>({
+   sapArticle:`QA-${i}-${j}`,normalPrice:slot.oldFullPrice+(j<2?0:1_000_000),
+   promotionPrice:slot.oldFullPrice-(i===0?500_000:0),promoStatus:j<2?"ACTIVE":"UPCOMING",
+   meta:{...slot.match,color},
+  })));
+  const resolve=(rows)=>resolvePriceTickets(rows,[ticket])[0];
+  const ready=resolve(products);
+  assert.equal(ready.status,"CHANGED");
+  assert.equal(ready.warningCount,0);
+  assert.deepEqual(ready.slots.map(s=>s.currentFullPrice),ticket.slots.map((s,i)=>s.oldFullPrice-(i===0?500_000:0)));
+  assert.equal(resolve(products.slice(1)).slots[0].status,"MISSING");
+  assert.equal(resolve([...products,{...products[0],sapArticle:"QA-CONFLICT",promotionPrice:1_000_000}]).slots[0].status,"CONFLICT");
+  assert.equal(resolve([...products,{...products[0],meta:{...products[0].meta,color:"Glacier"}}]).slots[0].status,"CONFLICT");
+  assert.equal(resolve([{...products[0],meta:{...products[0].meta,color:"Unknown Color"}},...products.slice(1)]).slots[0].status,"CONFLICT");
  }
 });

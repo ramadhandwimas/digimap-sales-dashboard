@@ -16,7 +16,10 @@ export async function GET(req:NextRequest){
  if(!email||!key)return NextResponse.json({error:"Google Sheets belum dikonfigurasi"},{status:503});
  const week=s(req.nextUrl.searchParams.get("week"));
  try{
-  const rows=await setup(email,key);
+  // Opening the report on mobile must not create the snapshot tab or its headers.
+  const rows=req.nextUrl.searchParams.get("readOnly")==="1"
+   ? (await getSheetRanges(MASTER_ID,[`'${TAB}'!A2:D1000`],email,key))[0]??[]
+   : await setup(email,key);
   if(!week)return NextResponse.json({weeks:rows.map(r=>s(r[0])).filter(Boolean)});
   const row=rows.find(r=>s(r[0])===week);
   if(!row)return NextResponse.json({found:false,week});

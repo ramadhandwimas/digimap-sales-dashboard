@@ -2,9 +2,8 @@ import JSZip from "jszip";
 import {finalizeOfficePresentation} from "./presentation-office-compat";
 import * as XLSX from "xlsx";
 import {DOMParser,XMLSerializer,type Document,type Element} from "@xmldom/xmldom";
-import {readFileSync} from "node:fs";
-import path from "node:path";
-import {presentationTypeRows,weeklyPresentationModel,type WeeklyPresentationData} from "./weekly-presentation";
+import {presentationTypeRows,weeklyPresentationModel,type WeeklyPresentationData} from "./weekly-presentation-model";
+import {m238IssueSummary} from "./presentation-issues";
 import type {ReferencePeriod,ReferenceTotals} from "./presentation-reference-source";
 
 const A="http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -98,14 +97,14 @@ async function fillChart(zip:JSZip,data:WeeklyPresentationData){
  descendants(chart,C,"ser").forEach((series,index)=>{const tx=children(series,C,"tx")[0],cat=children(series,C,"cat")[0],val=children(series,C,"val")[0];if(!tx||!cat||!val)throw Error("Struktur grafik M238 berubah.");updates.push({formula:setChartCache(tx,[index===0?data.labelA:data.labelB]),values:[index===0?data.labelA:data.labelB]},{formula:setChartCache(cat,weekdayNames),values:weekdayNames},{formula:setChartCache(val,seriesValues[index]),values:seriesValues[index]})});
  for(const name of ["max","majorUnit","minorUnit"])for(const element of descendants(chart,C,name))element.parentNode!.removeChild(element);
  zip.file("ppt/charts/chart1.xml",serialize(chart));
- const embedded="ppt/embeddings/Microsoft_Excel_Worksheet.xlsx",workbook=XLSX.read(await zip.file(embedded)!.async("nodebuffer"),{type:"buffer"});
+ const embedded="ppt/embeddings/Microsoft_Excel_Worksheet.xlsx",workbook=XLSX.read(await zip.file(embedded)!.async("uint8array"),{type:"array"});
  for(const name of workbook.SheetNames)for(const key of Object.keys(workbook.Sheets[name]))if(!key.startsWith("!"))delete workbook.Sheets[name][key];
  for(const update of updates){const split=update.formula.lastIndexOf("!");if(split<0)continue;const name=update.formula.slice(0,split).replace(/^'|'$/g,""),range=XLSX.utils.decode_range(update.formula.slice(split+1).replace(/\$/g,"")),sheet=workbook.Sheets[name];if(!sheet)throw Error("Worksheet grafik tidak ditemukan.");update.values.forEach((value,index)=>{sheet[XLSX.utils.encode_cell({c:range.s.c,r:range.s.r+index})]={t:typeof value==="number"?"n":"s",v:value}})}
- zip.file(embedded,XLSX.write(workbook,{type:"buffer",bookType:"xlsx",compression:true}));
+ zip.file(embedded,XLSX.write(workbook,{type:"array",bookType:"xlsx",compression:true}));
 }
 
-export async function m238ReviewPresentationBytes(data:WeeklyPresentationData){
- const zip=await JSZip.loadAsync(readFileSync(path.join(process.cwd(),"assets/m238-review-template.pptx"))),docs=new Map<number,Document>();
+export async function m238ReviewPresentationBytes(data:WeeklyPresentationData,template:ArrayBuffer|Uint8Array){
+ const zip=await JSZip.loadAsync(template),docs=new Map<number,Document>();
  for(let index=1;index<=11;index++)docs.set(index,parse(await zip.file(`ppt/slides/slide${index}.xml`)!.async("string")));
  const tables=(index:number)=>descendants(docs.get(index)!,A,"tbl"),model=weeklyPresentationModel(data),reference=data.reference;
  if(!reference)throw Error("Data bulanan presentasi belum lengkap.");
@@ -134,8 +133,7 @@ export async function m238ReviewPresentationBytes(data:WeeklyPresentationData){
  const staffRows=reference.staff.map(person=>row([person.name,person.job||"—",number(person.lob.watch||0),number(person.lob.ipad||0),number(person.lob.iphone||0),number(person.lob.mac||0),number(person.accessories),number(person.device),number(person.vas),number(person.total)]));
  staffRows.push(row(["Grand Total","",...["watch","ipad","iphone","mac"].map(key=>number(reference.current.totals.lob[key]||0)),number(reference.current.totals.accessories),number(reference.current.totals.device),number(reference.current.totals.vas),number(reference.current.totals.total)],true,true));
  fillTable(tables(7)[0],["Sales Name","JOB","AW","IPAD","IPHONE","MAC","ACCESSORIES","DEVICES","VAS","Grand Total"],staffRows);
- const issueThemes=[[/stok|stock|kosong|habis/i,"Stok"],[/acc|aksesoris|accessor|vas|qoala|provider/i,"Accessories & VAS"],[/member|\bcx\b/i,"CX & New Member"],[/manpower|staff|schedule|jadwal/i,"Manpower"]] as const;
- const issues=issueThemes.map(([pattern,label])=>({label,count:(data.report?.feedback||[]).filter(item=>pattern.test(item)).length})).filter(item=>item.count).map(item=>`${item.label}: ${item.count} catatan feedback pada periode ini.`);
+ const issues=data.issueSummary??m238IssueSummary(data.report?.feedback||[]);
  fillBody(docs.get(8)!,"Issue",data.notes?.issues.trim()?lines(data.notes.issues):issues);
  const actionRows=data.notes?.actionPlan.trim()?lines(data.notes.actionPlan).map((line,index)=>{const parts=line.split("|").map(part=>part.trim());return row([String(index+1),parts[0]||"—",parts[1]||"—",parts.slice(2).join(" | ")||"—"])}):Object.entries(data.analysis||{}).map(([lob,analysis],index)=>row([String(index+1),`${lob} (Usulan)`,analysis.actionPlan||"—","Belum diisi"]));
  fillTable(tables(9)[0],["No","Plan","Do","Action"],actionRows.length?actionRows:[row(["1","Belum diisi","—","—"])]);

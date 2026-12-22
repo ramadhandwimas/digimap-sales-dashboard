@@ -1,9 +1,16 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {ChevronRight,Copy,FileDown,FileSpreadsheet,RefreshCw,Share2,X} from "lucide-react";
+import dynamic from "next/dynamic";
+import WeeklyTargetReport from "./m238-weekly-target-report";
 import {exportReportPdf,exportReportPng,exportReportXlsx} from "@/lib/dashboard-export";
 
-type ReportMode="weekly"|"feedback"|"cx";
+export type ReportMode="weekly"|"weekly-reason"|"feedback"|"cx";
+
+const WeeklyReasonPage=dynamic(()=>import("@/components/weekly-reason-live-page"),{
+ ssr:false,
+ loading:()=> <p role="status" className="m238m-card">Memuat Weekly Reason…</p>,
+});
 type Staff=any;
 type Weekly=any;
 type DailySummary=any;
@@ -29,7 +36,7 @@ function salesDateLabel(date:string){const d=new Date(`${date}T00:00:00+07:00`),
 function Card({children,className=""}:{children:ReactNode;className?:string}){return <section className={`m238m-card ${className}`}>{children}</section>}
 function Progress({value}:{value:number}){return <div className="m238m-progress"><i style={{width:`${Math.max(0,Math.min(100,value))}%`}}/></div>}
 function Metric({label,value,sub}:{label:string;value:string;sub?:string}){return <Card className="m238m-metric"><span>{label}</span><strong>{value}</strong>{sub?<small>{sub}</small>:null}</Card>}
-function Segmented<T extends string>({value,onChange,items}:{value:T;onChange:(v:T)=>void;items:{value:T;label:string}[]}){return <div className="m238m-segment">{items.map(x=><button key={x.value} onClick={()=>onChange(x.value)} className={value===x.value?"active":""}>{x.label}</button>)}</div>}
+function Segmented<T extends string>({value,onChange,items}:{value:T;onChange:(v:T)=>void;items:{value:T;label:string}[]}){return <div className="m238m-segment m238m-report-segment" role="group" aria-label="Menu Report">{items.map(x=><button key={x.value} type="button" aria-pressed={value===x.value} onClick={()=>onChange(x.value)} className={value===x.value?"active":""}>{x.label}</button>)}</div>}
 function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>void;title:string;children:ReactNode}){
  useEffect(()=>{
   if(!open)return;
@@ -48,10 +55,11 @@ function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>void;titl
 }
 function Skeleton(){return <div className="m238m-stack m238m-fade"><div className="m238m-skeleton hero"/><div className="m238m-grid">{Array.from({length:4},(_,i)=><div key={i} className="m238m-skeleton tile"/>)}</div></div>}
 
-export default function ReportScreen({mode,setMode,weekly,weeklySummary,feedback,cx,staff,period,periodMode,activeRange}:{mode:ReportMode;setMode:(v:ReportMode)=>void;weekly:Weekly|null;weeklySummary:DailySummary|null;feedback:Feedback|null;cx:Cx|null;staff:Staff[];period:string;periodMode:"month"|"week";activeRange:{from:string;to:string}|null}){
- return <div className="m238m-stack m238m-enter"><Segmented value={mode} onChange={setMode} items={[{value:"weekly",label:"Weekly"},{value:"feedback",label:"Feedback"},{value:"cx",label:"CX"}]}/>{mode==="weekly"?(weekly?<WeeklyView weekly={weekly} summary={weeklySummary}/>:<Skeleton/>):mode==="feedback"?(feedback?<FeedbackView data={feedback} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>):(cx?<CxView data={cx} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>)}</div>
+export default function ReportScreen({mode,setMode,weekly,weeklySummary,feedback,cx,staff,period,periodMode,activeRange,selectedWeek}:{mode:ReportMode;setMode:(v:ReportMode)=>void;weekly:Weekly|null;weeklySummary:DailySummary|null;feedback:Feedback|null;cx:Cx|null;staff:Staff[];period:string;periodMode:"month"|"week";activeRange:{from:string;to:string}|null;selectedWeek?:string}){
+ return <div className="m238m-stack m238m-enter"><Segmented value={mode} onChange={setMode} items={[{value:"weekly",label:"Weekly"},{value:"weekly-reason",label:"Weekly Reason"},{value:"feedback",label:"Feedback"},{value:"cx",label:"CX"}]}/>{mode==="weekly"?<WeeklyView weeklyData={weekly} summary={weeklySummary} target={<WeeklyTargetReport key={period+":"+(activeRange?.from||"")} period={period} anchor={activeRange?.from||weekly?.periodB?.start} anchorLabel={selectedWeek||weekly?.labelB} selected={activeRange?.from}/>}/>:mode==="weekly-reason"?<WeeklyReasonPage mobile/>:mode==="feedback"?(feedback?<FeedbackView data={feedback} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>):(cx?<CxView data={cx} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>)}</div>
 }
-function WeeklyView({weekly,summary}:{weekly:Weekly;summary:DailySummary|null}){
+function WeeklyView({weeklyData,summary,target}:{weeklyData:Weekly|null;summary:DailySummary|null;target:ReactNode}){
+ const weekly=weeklyData??{labelA:"",labelB:"",a:{scheme:{},vas:{},lob:{}},b:{scheme:{},vas:{},lob:{}}};
  const[showDetail,setShowDetail]=useState(false),[showExport,setShowExport]=useState(false),[exportBusy,setExportBusy]=useState(false),[detailTab,setDetailTab]=useState<"summary"|"lob"|"vas"|"reason">("summary"),[selectedLob,setSelectedLob]=useState<{name:string;key:string}|null>(null),[copyMsg,setCopyMsg]=useState("");
  const reportRef=useRef<HTMLDivElement>(null);
  const[exportError,setExportError]=useState("");
@@ -108,9 +116,10 @@ function WeeklyView({weekly,summary}:{weekly:Weekly;summary:DailySummary|null}){
   try{await navigator.clipboard.writeText(lines.join("\n"));setCopyMsg("Compare berhasil disalin.");setTimeout(()=>setCopyMsg(""),1800)}catch{setCopyMsg("Gagal menyalin.")}
  };
  return <>{exportError?<p role="alert" className="m238m-notice">{exportError}</p>:null}<div ref={reportRef} className="m238m-stack">
-  <button className="m238m-click-card" onClick={()=>{setDetailTab("summary");setShowDetail(true)}}><Card className="m238m-hero compact m238m-weekly-hero"><div className="m238m-weekly-hero-title"><span>Weekly Sales • {weekly.labelB}</span><ChevronRight size={18}/></div><strong>{money.format(cur.amount)}</strong><p>{growth>=0?"+":""}{pct(growth)} vs {weekly.labelA} • Qty {num.format(cur.qty)}</p>{summary?.dailyRows?.length?<TouchLineChart rows={summary.dailyRows}/>:null}<small className="m238m-tap-hint">Tap untuk detail compare {weekly.labelA} vs {weekly.labelB}</small></Card></button>
+  {weeklyData?<button className="m238m-click-card" onClick={()=>{setDetailTab("summary");setShowDetail(true)}}><Card className="m238m-hero compact m238m-weekly-hero"><div className="m238m-weekly-hero-title"><span>Weekly Sales • {weekly.labelB}</span><ChevronRight size={18}/></div><strong>{money.format(cur.amount)}</strong><p>{growth>=0?"+":""}{pct(growth)} vs {weekly.labelA} • Qty {num.format(cur.qty)}</p>{summary?.dailyRows?.length?<TouchLineChart rows={summary.dailyRows}/>:null}<small className="m238m-tap-hint">Tap untuk detail compare {weekly.labelA} vs {weekly.labelB}</small></Card></button>:null}
 
-  {summary?<><div className="m238m-section-head"><h2>Key Metrics</h2><span>{weekly.labelB}</span></div><div className="m238m-weekly-kpi-grid"><Metric label="Traffic" value={num.format(summary.summary.traffic)}/><Metric label="CVR" value={pct(summary.summary.cvr)}/><Metric label="UPT" value={summary.summary.upt.toFixed(1)}/><Metric label="Transaction" value={num.format(summary.summary.transaction)}/></div></>:null}
+  <div data-html2canvas-ignore="true">{target}</div>
+  {!weeklyData?<Skeleton/>:<>{summary?<><div className="m238m-section-head"><h2>Key Metrics</h2><span>{weekly.labelB}</span></div><div className="m238m-weekly-kpi-grid"><Metric label="Traffic" value={num.format(summary.summary.traffic)}/><Metric label="CVR" value={pct(summary.summary.cvr)}/><Metric label="UPT" value={summary.summary.upt.toFixed(1)}/><Metric label="Transaction" value={num.format(summary.summary.transaction)}/></div></>:null}
 
   <div className="m238m-section-head"><h2>LOB Performance</h2><button className="m238m-link-button" onClick={()=>{setDetailTab("lob");setShowDetail(true)}}>Lihat Detail</button></div>
   <div className="m238m-weekly-lob-list">{lobSummary.map(r=><button key={r.key} className="m238m-click-card" onClick={()=>{setSelectedLob({name:r.name,key:r.key});setDetailTab("lob");setShowDetail(true)}}><Card className="m238m-weekly-lob-row"><div><strong>{r.name}</strong><span>{num.format(r.a.qty)} → {num.format(r.b.qty)} unit</span></div><div><b className={r.growth>=0?"positive":"negative"}>{r.growth>=0?"+":""}{pct(r.growth)}</b><small>{money.format(r.b.amount)}</small></div></Card></button>)}</div>
@@ -124,6 +133,7 @@ function WeeklyView({weekly,summary}:{weekly:Weekly;summary:DailySummary|null}){
     <button onClick={()=>{setDetailTab("reason");setShowDetail(true)}}><FileDown size={17}/><span>Open Full Report</span></button>
     <button onClick={()=>setShowExport(true)}><Share2 size={17}/><span>Share / Export</span></button>
   </div>
+  </>}
   </div>
 
   <Sheet open={showExport} onClose={()=>setShowExport(false)} title="Share / Export Weekly">

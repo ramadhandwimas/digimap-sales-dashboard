@@ -24,7 +24,7 @@ const scheduleIndex=transpileFunction(
  'const pad=(v)=>String(v).padStart(2,"0");',
 );
 const buildWeekEntries=transpileFunction(
- new URL("../app/api/weekly/route.ts",import.meta.url),
+ new URL("../lib/weekly-report-source.ts",import.meta.url),
  "function buildWeekEntries",
  "buildWeekEntries",
  'const s=(v)=>String(v??"").trim(); const isValidSale=(row)=>Boolean(row?.date&&row?.store==="M238");',
