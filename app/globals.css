@@ -815,3 +815,99 @@ html.dark body.m238-apple-ui .recharts-default-tooltip {
 .m238m-team-name strong,.m238m-team-tile strong,.m238m-attention-card.staff strong{font-size:clamp(.72rem,2.8vw,.92rem)}
 .m238m-staff-breakdown-row strong,.m238m-product-detail-row strong,.m238m-vas-staff-head strong,.m238m-staff-main strong{font-size:clamp(.7rem,2.7vw,.9rem)}
 @media (max-width:420px){.m238m-team-name strong,.m238m-team-tile strong,.m238m-attention-card.staff strong,.m238m-staff-breakdown-row strong,.m238m-product-detail-row strong,.m238m-vas-staff-head strong,.m238m-staff-main strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}
+
+/* Installed web apps have no browser Back toolbar. Reserve the iOS status
+   bar before every dashboard navigation control, without moving desktop or
+   normal Safari layouts. Older WebKit may briefly report an empty inset. */
+:root { --m238-webapp-safe-top: env(safe-area-inset-top, 0px); }
+html[data-m238-ios-webapp="true"] { --m238-webapp-safe-top: max(48px, env(safe-area-inset-top, 0px)); }
+.m238-webapp-route-nav { display:none; }
+
+@media (max-width:1023px) {
+  html[data-m238-webapp="true"] body .m238-main > header {
+    padding-top:var(--m238-webapp-safe-top) !important;
+  }
+  html[data-m238-webapp="true"] body .m238-menu-open {
+    top:calc(11px + var(--m238-webapp-safe-top)) !important;
+    left:max(12px, env(safe-area-inset-left, 0px)) !important;
+    min-width:44px;
+    min-height:44px;
+  }
+  html[data-m238-webapp="true"] body .m238-sidebar > div {
+    box-sizing:border-box;
+    padding-top:var(--m238-webapp-safe-top);
+    padding-bottom:env(safe-area-inset-bottom, 0px);
+  }
+  html[data-m238-webapp="true"] body .m238-sidebar nav {
+    min-height:0;
+    overflow-y:auto;
+    overscroll-behavior-y:contain;
+  }
+
+  /* Existing new-mobile and Pricelist navigation keeps its original design. */
+  html[data-m238-webapp="true"] .m238m-app:not(.lc-page) .m238m-header {
+    padding-top:calc(10px + var(--m238-webapp-safe-top)) !important;
+  }
+  html[data-m238-webapp="true"] .m238m-app:not(.lc-page) .m238m-period {
+    top:calc(58px + var(--m238-webapp-safe-top)) !important;
+  }
+  html[data-m238-webapp="true"] .m238m-app:not(.lc-page) .m238m-home-tabs {
+    top:calc(114px + var(--m238-webapp-safe-top)) !important;
+  }
+  html[data-m238-webapp="true"] .pb-toolbar {
+    padding-top:calc(8px + var(--m238-webapp-safe-top)) !important;
+  }
+  html[data-m238-webapp="true"] main > header[class*="price-ticket-module"][class*="header"] {
+    padding-top:calc(14px + var(--m238-webapp-safe-top)) !important;
+  }
+
+  html[data-m238-webapp="true"] [class*="price-ticket-module"][class*="modalCard"] {
+    max-height:calc(100dvh - var(--m238-webapp-safe-top) - 8px) !important;
+  }
+  html[data-m238-webapp="true"] [class*="price-ticket-module"][class*="modalCard"] > footer {
+    padding-bottom:calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+  @supports (overflow:clip) {
+    html[data-m238-webapp="true"] .m238m-app:not(.lc-page) { overflow-x:clip; }
+  }
+
+  /* A sticky return link for every other dedicated page. This also covers
+     forms such as Daily Summary and Data Upload without their own Back. */
+  html[data-m238-webapp="true"] .m238-webapp-route-nav {
+    position:sticky;
+    top:0;
+    z-index:60;
+    display:flex;
+    align-items:center;
+    padding:calc(8px + var(--m238-webapp-safe-top)) max(14px, env(safe-area-inset-right, 0px)) 8px max(14px, env(safe-area-inset-left, 0px));
+    box-sizing:border-box;
+    border-bottom:1px solid #dbe4f2;
+    background:#f5f7fb;
+    color:#334155;
+  }
+  html[data-m238-webapp="true"] .m238-webapp-route-nav > a {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:7px;
+    min-height:44px;
+    padding:0 14px;
+    color:inherit;
+    background:#fff;
+    border:1px solid #dbe4f2;
+    border-radius:12px;
+    font-weight:750;
+    text-decoration:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  html.dark[data-m238-webapp="true"] .m238-webapp-route-nav {
+    background:#111827;
+    color:#f1f5f9;
+    border-color:#334155;
+  }
+  html.dark[data-m238-webapp="true"] .m238-webapp-route-nav > a {
+    background:#1e293b;
+    border-color:#334155;
+  }
+}
+@media print { .m238-webapp-route-nav { display:none !important; } }
