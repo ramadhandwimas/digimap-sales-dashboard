@@ -5,7 +5,8 @@
   "git": {
     "deploymentEnabled": {
       "qa/cloudflare-m238-weekly-reason-mobile": false,
-      "qa/cloudflare-m238-netlify-limit": false
+      "qa/cloudflare-m238-netlify-limit": false,
+      "qa/netlify-m238-full-migration": false
     }
   }
 }

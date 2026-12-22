@@ -34,7 +34,7 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{id:stri
   if(resolved.status!=="CHANGED")return json({error:"Belum ada perubahan harga yang siap diterbitkan. Muat ulang Pricelist."},409);
   const version=await readyPdfName(entry.ticket,resolved);
   if(pdf.name!==`${version}.pdf`)return json({error:"Nama file tidak cocok dengan versi harga aktif. Unduh ulang Word terbaru dan ekspor ke PDF tanpa mengganti nama dasarnya."},409);
-  await db.prepare("INSERT INTO price_ticket_ready_pdfs(id,version,pdf,updated_at) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version,pdf=excluded.pdf,updated_at=excluded.updated_at").bind(id,version,bytes,new Date().toISOString()).run();
+  await db.saveReady(id,version,bytes);
   return json({ok:true});
  }catch(error){
   if(error instanceof TicketCatalogError)return json({error:error.message},error.status);

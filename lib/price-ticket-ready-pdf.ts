@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
-import {readOriginalTicket,priceTicketDatabase} from "@/lib/price-ticket-platform";
+import {readOriginalTicket} from "@/lib/price-ticket-platform";
+import {netlifyTicketCatalog} from "@/lib/price-ticket-netlify";
 import {monthly,ticketMonthly,type PriceTicketTemplate,type TicketSlotResult,type TicketSyncResult} from "@/lib/price-ticket";
 
 export async function readyPdfName(ticket:PriceTicketTemplate,result:TicketSyncResult){
@@ -10,8 +11,5 @@ export async function readyPdfName(ticket:PriceTicketTemplate,result:TicketSyncR
 }
 
 export async function findReadyPdf(ticketId:string,name:string){
- const db=priceTicketDatabase();
- if(!db)return null;
- const row=await db.prepare("SELECT pdf FROM price_ticket_ready_pdfs WHERE id=? AND version=?").bind(ticketId,name).first<{pdf:number[]|ArrayBuffer}>();
- return row?.pdf?new Uint8Array(row.pdf):null;
+ return netlifyTicketCatalog().readyPdf(ticketId,name);
 }
