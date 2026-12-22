@@ -48,3 +48,10 @@
 .cardTicketFrame[data-original-frame]{position:relative}
 .cardTicketFrame[data-original-frame]>div[data-price-ticket-rendered]{position:absolute;inset:0;display:block}
 .cardTicketFrame[data-original-frame] canvas:not([hidden]){width:100%;height:auto;max-height:none;transform:translateY(-4%)}
+
+/* Installed iOS web apps extend beneath the translucent system status bar.
+   Keep navigation inside the safe area at rest and while the list scrolls. */
+@media (max-width:720px){
+ .shell{padding-top:0}
+ .header{position:sticky;top:0;z-index:30;margin:0 -12px;padding:calc(14px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));background:#f5f7fb}
+}
