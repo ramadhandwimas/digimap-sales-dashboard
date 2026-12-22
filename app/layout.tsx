@@ -8,6 +8,7 @@ import MobileTabScrollReset from "@/components/mobile-tab-scroll-reset";
 import MobileInvoiceTapFix from "@/components/mobile-invoice-tap-fix";
 import DashboardAccessTracker from "@/components/dashboard-access-tracker";
 import DashboardPresenceTracker from "@/components/dashboard-presence-tracker";
+import WebAppRouteNavigation from "@/components/webapp-route-navigation";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -42,6 +43,11 @@ export default function RootLayout({
 }>) {
   const themeInit = `
     try {
+      var standalone = navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+      if (standalone) document.documentElement.dataset.m238Webapp = "true";
+      if (navigator.standalone === true) document.documentElement.dataset.m238IosWebapp = "true";
+    } catch (_) {}
+    try {
       var saved = localStorage.getItem("m238-theme");
       var dark = saved === "dark";
       document.documentElement.classList.toggle("dark", dark);
@@ -57,7 +63,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
-      <body className="m238-apple-ui antialiased"><MobileTabScrollReset/><MobileInvoiceTapFix/><DashboardAccessTracker/><DashboardPresenceTracker/>{children}</body>
+      <body className="m238-apple-ui antialiased"><MobileTabScrollReset/><MobileInvoiceTapFix/><DashboardAccessTracker/><DashboardPresenceTracker/><WebAppRouteNavigation/>{children}</body>
     </html>
   );
 }
