@@ -283,3 +283,14 @@ test("only explicit iPhone 18 Pro starting-price masters accept priced colors th
   assert.equal(resolve([{...products[0],meta:{...products[0].meta,color:"Unknown Color"}},...products.slice(1)]).slots[0].status,"CONFLICT");
  }
 });
+
+test("mobile Price Ticket navigation respects the iOS status-bar safe area while scrolling",()=>{
+ const css=fs.readFileSync(new URL("../app/price-ticket/price-ticket.module.css",import.meta.url),"utf8");
+ const ui=fs.readFileSync(new URL("../components/price-ticket-workspace.tsx",import.meta.url),"utf8");
+ const mobile=css.slice(css.lastIndexOf("@media (max-width:720px)"));
+ assert.match(mobile,/\.shell\{padding-top:0\}/);
+ assert.match(mobile,/\.header\{position:sticky;top:0;z-index:30;/);
+ assert.match(mobile,/padding:calc\(14px \+ env\(safe-area-inset-top, 0px\)\)/);
+ assert.match(mobile,/background:#f5f7fb/);
+ assert.match(ui,/<header className=\{styles\.header\}><a href="\/" className=\{styles\.back\}>/);
+});
