@@ -34,8 +34,8 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
  useEffect(()=>{window.scrollTo({top:0,behavior:"instant"});headingRef.current?.focus({preventScroll:true})},[screen]);
  const navigate=(next:Screen)=>{if(!busy){setTrail(previous=>[...previous,screen]);setScreen(next)}};
  const goBack=(fallback:Screen)=>{if(!busy){setScreen(trail.at(-1)||fallback);setTrail(previous=>previous.slice(0,-1))}};
- const titles:Record<Screen,string>={"netlify-limit":"Limit Netlify","kasir":"Kasir","tom-jerry":"Tom & Jerry","sales-tools":"Data Penjualan","stock-tools":"Stok Toko","team-tools":"Team & Aktivitas","login-history":"Riwayat Login",menu:"More",settings:"Settings","data-health":"Cek Masalah Data","activity-history":"Riwayat Aktivitas","m996-compile":"Compile Data M996","stock-request":"Stock Request MD",pricelist:"Pricelist Aksesoris","vas-pricelist":"Pricelist VAS","device-pricelist":"Pricelist Device","copas-repair":"Perbaiki Data Copas",appearance:"Tampilan","copas-invoices":"Cek Invoice Exchange/Cancel",exchange:"No Exchange Invoice","spw-upload":"Upload SPW",cutoff:"Cut Off Data","spw-clear":"Clear SPW","soh-upload":"Upload SOH","soh-clear":"Clear SOH"};
- const subheading:Record<Screen,string>={"netlify-limit":"Pemakaian kredit dan sisa kuota Free","kasir":"Penjualan, upload harga, dan cetak","tom-jerry":"Cetak label produk No.110","sales-tools":"Upload, cutoff dan pengelolaan transaksi","stock-tools":"Stok tersedia, upload dan permintaan barang","team-tools":"Feedback, incentive dan akses staff","login-history":"Jumlah login staff per tanggal",menu:"Menu tambahan M238",settings:"Pengaturan tampilan, sistem, limit dan riwayat","data-health":"Cari penyebab data kosong, N/A atau belum update","activity-history":"Upload dan perubahan data terbaru","m996-compile":"Detail penjualan khusus M996, tanpa M238","stock-request":"SOH, penjualan dan kebutuhan stok",pricelist:"Data Master / Accessories & VAS","vas-pricelist":"Data Master / Provider & Protection","device-pricelist":"Data Master / Apple Device","copas-repair":"Data Master / Perbaikan klasifikasi",appearance:"Tema, font dan animasi","copas-invoices":"Cek transaksi dan rapikan baris kosong",exchange:"Simpan nomor exchange, termasuk transaksi pending","spw-upload":"Penjualan M238 dan M996",cutoff:"Periksa dan simpan transaksi ke Data Copas","spw-clear":"Bersihkan data penjualan aktif","soh-upload":"Perbarui data stok toko","soh-clear":"Bersihkan data SOH aktif"};
+ const titles:Record<Screen,string>={"netlify-limit":"Limit Netlify","kasir":"Kasir","tom-jerry":"Tom & Jerry","sales-tools":"Data Penjualan","stock-tools":"Stok Toko","team-tools":"Team & Aktivitas","login-history":"Riwayat Login",menu:"More",settings:"Settings","data-health":"Cek Masalah Data","activity-history":"Riwayat Aktivitas","m996-compile":"Compile Data M996","stock-request":"Stock Request MD",pricelist:"Pricelist Aksesoris","vas-pricelist":"Perbarui Master VAS","device-pricelist":"Perbarui Master Device","copas-repair":"Perbaiki Data Copas",appearance:"Tampilan","copas-invoices":"Cek Invoice Exchange/Cancel",exchange:"No Exchange Invoice","spw-upload":"Upload SPW",cutoff:"Cut Off Data","spw-clear":"Clear SPW","soh-upload":"Upload SOH","soh-clear":"Clear SOH"};
+ const subheading:Record<Screen,string>={"netlify-limit":"Pemakaian kredit dan sisa kuota Free","kasir":"Penjualan, data master, harga dan cetak","tom-jerry":"Cetak label produk No.110","sales-tools":"Upload, cutoff dan pengelolaan transaksi","stock-tools":"Stok tersedia, upload dan permintaan barang","team-tools":"Feedback, incentive dan akses staff","login-history":"Jumlah login staff per tanggal",menu:"Menu tambahan M238",settings:"Pengaturan tampilan, sistem, limit dan riwayat","data-health":"Cari penyebab data kosong, N/A atau belum update","activity-history":"Upload dan perubahan data terbaru","m996-compile":"Detail penjualan khusus M996, tanpa M238","stock-request":"SOH, penjualan dan kebutuhan stok",pricelist:"Data Master / Accessories & VAS","vas-pricelist":"Master Provider & Protection, bukan harga jual","device-pricelist":"Master Apple Device, bukan harga jual","copas-repair":"Data Master / Perbaikan klasifikasi",appearance:"Tema, font dan animasi","copas-invoices":"Cek transaksi dan rapikan baris kosong",exchange:"Simpan nomor exchange, termasuk transaksi pending","spw-upload":"Penjualan M238 dan M996",cutoff:"Periksa dan simpan transaksi ke Data Copas","spw-clear":"Bersihkan data penjualan aktif","soh-upload":"Perbarui data stok toko","soh-clear":"Bersihkan data SOH aktif"};
  const pageHeader=(fallback:Screen)=>{const back=trail.at(-1)||fallback;return <header className="m238-settings-heading"><button type="button" disabled={busy} onClick={()=>goBack(fallback)} aria-label={`Kembali ke ${titles[back]}`}><ChevronLeft size={20}/></button><div><h1 ref={headingRef} tabIndex={-1}>{titles[screen]}</h1><p>{subheading[screen]}</p></div></header>};
  const openAction=(action:string)=>{
   if(busy)return;
@@ -65,7 +65,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
 
 
  const categories=[
-  {label:"Kasir",sub:"Data penjualan, upload pricelist dan Price Ticket",icon:ReceiptText,action:"kasir"},
+  {label:"Kasir",sub:"Data penjualan, data master, harga dan cetak",icon:ReceiptText,action:"kasir"},
   {label:"Stok Toko",sub:"SOH dan permintaan stok MD",icon:Box,action:"stock-tools"},
   {label:"Team & Aktivitas",sub:"Feedback, member, incentive dan login",icon:Users,action:"team-tools"},
   {label:"Settings",sub:"Tampilan, limit hosting dan pemeriksaan sistem",icon:Settings,action:"settings"},
@@ -99,11 +99,13 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
    ["daily-sales","Daily Sales","Lihat penjualan harian",ReceiptText],
    ["sales-tools","Data Penjualan","Upload SPW, cut off, exchange, koreksi dan BNPL",CalendarCheck],
   ]],
-  ["Pricelist",[
-   ["price-promo","Price List & Promo","Lihat harga dan promo aktif",Smartphone],
-   ["device-pricelist","Upload Pricelist Device","Perbarui pricelist Apple Device",Upload],
-   ["pricelist","Upload Pricelist Aksesoris","Gunakan format Accessories",FileSpreadsheet],
-   ["vas-pricelist","Upload Pricelist VAS","Provider & Protection, terpisah dari aksesoris",FileSpreadsheet],
+  ["Harga & Promo",[
+   ["price-promo","Price List & Promo","Lihat dan kelola harga serta promo aktif",Smartphone],
+  ]],
+  ["Data Master — bukan harga jual",[
+   ["device-pricelist","Perbarui Master Device","Tambah artikel dan koreksi klasifikasi device",Upload],
+   ["pricelist","Perbarui Master Aksesoris","Tambah artikel dan koreksi kategori/brand",FileSpreadsheet],
+   ["vas-pricelist","Perbarui Master VAS","Tambah artikel Provider & Protection",FileSpreadsheet],
   ]],
   ["Cetak",[
    ["price-ticket","Price Ticket","Preview, Word, dan cetak",ReceiptText],
