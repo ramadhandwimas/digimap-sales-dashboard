@@ -76,7 +76,6 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
    ["cutoff","Cut Off Data","Periksa sebelum disimpan ke Data Copas",CalendarCheck],
    ["exchange","No Exchange Invoice","Nomor exchange atau transaksi pending",ReceiptText],
    ["copas-invoices","Cek Invoice Exchange/Cancel","Periksa transaksi dan rapikan baris",FileSpreadsheet],
-   ["copas-repair","Perbaiki Data Copas","Cek dan perbaiki N/A dari Master",WandSparkles],
    ["m996-compile","Compile Data M996","Ringkasan penjualan khusus M996",Building2],
    ["bnpl","BNPL","BNPL & Trade-In",CreditCard],
    ["spw-clear","Clear SPW","Admin · memerlukan konfirmasi",Trash2],
@@ -97,7 +96,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
  const cashierGroups=[
   ["Penjualan",[
    ["daily-sales","Daily Sales","Lihat penjualan harian",ReceiptText],
-   ["sales-tools","Data Penjualan","Upload SPW, cut off, exchange, koreksi dan BNPL",CalendarCheck],
+   ["sales-tools","Data Penjualan","Upload SPW, cut off, exchange, compile M996 dan BNPL",CalendarCheck],
   ]],
   ["Harga & Promo",[
    ["price-promo","Price List & Promo","Lihat dan kelola harga serta promo aktif",Smartphone],
@@ -106,6 +105,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
    ["device-pricelist","Perbarui Master Device","Tambah artikel dan koreksi klasifikasi device",Upload],
    ["pricelist","Perbarui Master Aksesoris","Tambah artikel dan koreksi kategori/brand",FileSpreadsheet],
    ["vas-pricelist","Perbarui Master VAS","Tambah artikel Provider & Protection",FileSpreadsheet],
+   ["copas-repair","Perbaiki Data Copas","Cek dan perbaiki N/A dari Master",WandSparkles],
   ]],
   ["Cetak",[
    ["price-ticket","Price Ticket","Preview, Word, dan cetak",ReceiptText],
@@ -123,7 +123,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
  if(screen==="m996-compile")return <div className="m238-settings m238-settings-tool">{pageHeader("menu")}<M996CompileReport/></div>;
 
  if(screen==="vas-pricelist")return <div className="m238-settings m238-settings-tool">{pageHeader("kasir")}<VasPricelistUpload onBusyChange={changeBusy}/></div>;
- if(screen==="pricelist"||screen==="device-pricelist"||screen==="copas-repair"||screen==="copas-invoices")return <div className="m238-settings m238-settings-tool">{pageHeader(screen==="copas-invoices"||screen==="copas-repair"?"sales-tools":"kasir")}
+ if(screen==="pricelist"||screen==="device-pricelist"||screen==="copas-repair"||screen==="copas-invoices")return <div className="m238-settings m238-settings-tool">{pageHeader(screen==="copas-invoices"?"sales-tools":"kasir")}
   {screen==="copas-invoices"?<CopasInvoiceCheck onBusyChange={changeBusy} onChanged={onChanged}/>:screen==="copas-repair"?<DataCopasRepair onBusyChange={changeBusy}/>:<AccessoryPricelistUpload key={screen} kind={screen==="device-pricelist"?"device":"accessory"} onBusyChange={changeBusy}/>}
  </div>;
 
