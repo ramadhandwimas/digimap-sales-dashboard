@@ -28,7 +28,7 @@ test("mobile initial and daily loading use lightweight paths",()=>{
  assert.match(mobile,/setPeriod\(draftPeriod\);setSummary\(null\)/);
  assert.match(dailySummary,/if\(years\.has\("2026"\)\)sourceRanges\.push/);
  assert.match(dailySummary,/if\(years\.has\("2025"\)\)sourceRanges\.push/);
- assert.match(dailySummary,/if\(!years\.has\("2025"\)\)try/);
+ assert.match(dailySummary,/if\(!years\.has\("2025"\)&&req\.nextUrl\.searchParams\.get\("focus"\)!=="0"\)try/);
  assert.match(fixedDailySummary,/const includesArchive2025=requestedFrom<"2026-01-01"/);
  assert.match(fixedDailySummary,/!includesArchive2025&&email&&key/);
  assert.match(fixedDailySummary,/includesArchive2025\?"ARCHIVE":"BASE"/);
