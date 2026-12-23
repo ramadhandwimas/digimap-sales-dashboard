@@ -8,7 +8,7 @@ export async function targetProgressPicture(data:TargetProgress,key:TeamTargetKi
  const combined=key==="combined";
  const c=document.createElement("canvas"),w=1440,p=36,h=combined?165:74,top=290,head=56;
  const rows=[data.store,...data.staff],bottom=top+head+rows.length*h;
- c.width=w;c.height=bottom+146;
+ c.width=w;c.height=bottom+186;
  const x=c.getContext("2d");if(!x)throw Error("Gambar belum dapat dibuat.");
  x.fillStyle="#f3f6fc";x.fillRect(0,0,w,c.height);x.fillStyle="#fff";x.fillRect(16,16,w-32,c.height-32);
  const write=(s:string,at:number,y:number,size=25,color="#10172b",weight=650,align:CanvasTextAlign="left",width=w-2*p)=>{
@@ -52,5 +52,6 @@ export async function targetProgressPicture(data:TargetProgress,key:TeamTargetKi
  write("Sisa target = target periode − aktual (minimum Rp0). Target staff mengikuti bobot Config.",p,bottom+37,23,"#475569");
  if(data.missingDates.length)write(`Data belum tercatat untuk ${data.missingDates.length} hari; aktual dan sisa target masih sementara.`,p,bottom+76,23,"#b42318",750);
  if(data.staff.length===0||Math.abs(data.shareTotal-1)>1e-7)write(data.staff.length===0?"Daftar staff Config belum tersedia.":"Total bobot staff belum 100%; rincian tetap mengikuti Config.",p,bottom+110,22,"#b42318",750);
+ if(data.missingTargetMonths?.length)write(`Target Config belum lengkap (${data.missingTargetMonths.join(", ")}); target yang tidak tersedia tidak dihitung.`,p,bottom+144,22,"#b42318",750);
  return new Promise<Blob>((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error("Gambar gagal dibuat.")),"image/png"));
 }

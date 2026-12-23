@@ -4,7 +4,8 @@ function load(file,mods={}){
  new Function("require","module","exports",code)(n=>mods[n],m,m.exports);return m.exports;
 }
 const plan=load("lib/daily-target-plan.ts"),team=load("lib/m238-team-monthly-targets.ts",{"./daily-target-plan":plan}),sales=load("lib/m238-sales-sanitize.ts");
-const t=load("lib/m238-target-progress.ts",{"./daily-target-plan":plan,"./m238-team-monthly-targets":team,"./m238-sales-sanitize":sales});
+const calendar=load("lib/m238-week-periods.ts");
+const t=load("lib/m238-target-progress.ts",{"./daily-target-plan":plan,"./m238-team-monthly-targets":team,"./m238-sales-sanitize":sales,"./m238-week-periods":calendar});
 const period="2026-12",cfg=[];
 for (const [i,name] of ["minggu","senin","selasa","rabu","kamis","jumat","sabtu"].entries()){const row=Array(26).fill(null);[row[22],row[23],row[24],row[25]]=[name,i===0?140:100,20,15];cfg.push(row)}
 [cfg[0][16],cfg[0][17],cfg[0][18],cfg[0][19],cfg[0][20]]=["Desember 2026",113779,86231,15449,12099];
@@ -76,4 +77,49 @@ test("period policy starts in December without changing legacy weights, store sc
  assert.equal(result.shareTotal,1);
  assert.equal(result.staff.find(r=>r.name==="Fixture MT").target.amount,null);
  assert.equal(result.staff.reduce((a,r)=>a+(r.target.device||0),0),result.store.target.device);
+});
+
+test("Target & Gap uses full Apple fiscal week including December-January crossover",()=>{
+ const weeks=calendar.appleWeeksInMonth(period);
+ assert.deepEqual(weeks.map(w=>[w.label,w.from,w.to]),[
+  ["Week 10 Q1","2026-11-29","2026-12-05"],
+  ["Week 11 Q1","2026-12-06","2026-12-12"],
+  ["Week 12 Q1","2026-12-13","2026-12-19"],
+  ["Week 13 Q1","2026-12-20","2026-12-26"],
+  ["Week 01 Q2","2026-12-27","2027-01-02"]
+ ]);
+ assert.deepEqual(t.targetWindow(period,"weekly","2026-12-27"),{from:"2026-12-27",to:"2027-01-02"});
+ assert.deepEqual(t.targetWindow("2027-01","weekly","2026-12-27"),{from:"2026-12-27",to:"2027-01-02"});
+ assert.deepEqual(t.targetWindow(period,"monthly"),{from:"2026-12-01",to:"2026-12-31"});
+});
+test("cross-month target sums each confirmed month's allocation; sales use the entire week",()=>{
+ const jan=Array(26).fill(null);[jan[16],jan[17],jan[18],jan[19],jan[20]]=["Januari 2027",155000,110000,31000,14000];
+ const config=[...cfg,jan],range=t.targetWindow(period,"weekly","2026-12-27");
+ const a=t.buildTargetProgress("2026-12","weekly",{from:"2026-12-27",to:"2026-12-31"},"2027-01-02",config,roster,[],[]);
+ const b=t.buildTargetProgress("2027-01","weekly",{from:"2027-01-01",to:"2027-01-02"},"2027-01-02",config,roster,[],[]);
+ const booked=[row("2026-12-31","A","DEVICES",200),row("2027-01-01","A","ACCESSORIES",75),row("2027-01-01","B","VAS",50),row("2026-12-26","A","DEVICES",900)];
+ const live=[row("2027-01-02","B","DEVICES",10)];
+ const out=t.buildAppleTargetProgress(period,"weekly",range,"2027-01-02",config,roster,[],booked,live);
+ for(const k of team.TEAM_TARGET_KEYS){assert.equal(out.store.target[k],a.store.target[k]+b.store.target[k]);assert.equal(out.staff.reduce((n,p)=>n+p.target[k],0),out.store.target[k]);}
+ assert.deepEqual(out.store.actual,{amount:335,device:210,accessories:75,vas:50});
+ assert.equal(out.staff.find(p=>p.name==="Alpha").actual.amount,275);
+ assert.equal(out.staff.find(p=>p.name==="Beta").actual.amount,60);
+ assert.deepEqual(out.missingTargetMonths,[]);assert.equal(out.asOf,"2027-01-02");
+ const janSelection=t.buildAppleTargetProgress("2027-01","weekly",range,"2027-01-02",config,roster,[],booked,live);
+ assert.deepEqual(janSelection.store,out.store);
+});
+test("missing January target does not fabricate weekly target or achievement; actual remains full Apple Week",()=>{
+ const range=t.targetWindow(period,"weekly","2026-12-27");
+ const out=t.buildAppleTargetProgress(period,"weekly",range,"2027-01-02",cfg,roster,[],[row("2026-12-31","A","DEVICES",200),row("2027-01-01","A","VAS",50)],[]);
+ assert.deepEqual(out.missingTargetMonths,["2027-01"]);assert.equal(out.store.target.amount,null);assert.equal(out.store.actual.amount,250);
+ assert.equal(t.targetProgressMetric(out.store,"amount").ach,null);
+ assert.equal(out.staff.find(p=>p.name==="Alpha").target.amount,null);
+});
+test("Apple Week selector uses concise fiscal names and displays full unclipped date range",()=>{
+ const component=fs.readFileSync(new URL("../components/m238-weekly-target-report.tsx",import.meta.url),"utf8");
+ assert.match(component,/appleWeeksInMonth\(period,weekPeriods\)/);
+ assert.match(component,/appleWeekOption\(w\)/);
+ assert.match(component,/targetDate\(active.from\).*targetDate\(active.to\)/);
+ assert.equal(calendar.appleWeekOption(calendar.appleFiscalWeek("2026-12-20")),"Week 13 Q1 · 20–26 Des");
+ assert.equal(calendar.appleWeekOption(calendar.appleFiscalWeek("2026-12-27")),"Week 01 Q2 · 27 Des–2 Jan");
 });

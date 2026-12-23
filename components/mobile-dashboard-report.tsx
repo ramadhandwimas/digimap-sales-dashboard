@@ -3,6 +3,7 @@ import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "reac
 import {ChevronRight,Copy,FileDown,FileSpreadsheet,RefreshCw,Share2,X} from "lucide-react";
 import dynamic from "next/dynamic";
 import WeeklyTargetReport from "./m238-weekly-target-report";
+import type {WeekPeriod} from "@/lib/m238-week-periods";
 import {exportReportPdf,exportReportPng,exportReportXlsx} from "@/lib/dashboard-export";
 
 export type ReportMode="weekly"|"weekly-reason"|"feedback"|"cx";
@@ -55,8 +56,8 @@ function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>void;titl
 }
 function Skeleton(){return <div className="m238m-stack m238m-fade"><div className="m238m-skeleton hero"/><div className="m238m-grid">{Array.from({length:4},(_,i)=><div key={i} className="m238m-skeleton tile"/>)}</div></div>}
 
-export default function ReportScreen({mode,setMode,weekly,weeklySummary,feedback,cx,staff,period,periodMode,activeRange,selectedWeek}:{mode:ReportMode;setMode:(v:ReportMode)=>void;weekly:Weekly|null;weeklySummary:DailySummary|null;feedback:Feedback|null;cx:Cx|null;staff:Staff[];period:string;periodMode:"month"|"week";activeRange:{from:string;to:string}|null;selectedWeek?:string}){
- return <div className="m238m-stack m238m-enter"><Segmented value={mode} onChange={setMode} items={[{value:"weekly",label:"Weekly"},{value:"weekly-reason",label:"Weekly Reason"},{value:"feedback",label:"Feedback"},{value:"cx",label:"CX"}]}/>{mode==="weekly"?<WeeklyView weeklyData={weekly} summary={weeklySummary} target={<WeeklyTargetReport key={period+":"+(activeRange?.from||"")} period={period} anchor={activeRange?.from||weekly?.periodB?.start} anchorLabel={selectedWeek||weekly?.labelB} selected={activeRange?.from}/>}/>:mode==="weekly-reason"?<WeeklyReasonPage mobile/>:mode==="feedback"?(feedback?<FeedbackView data={feedback} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>):(cx?<CxView data={cx} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>)}</div>
+export default function ReportScreen({mode,setMode,weekly,weeklySummary,feedback,cx,staff,period,periodMode,activeRange,selectedWeek,weekPeriods}:{mode:ReportMode;setMode:(v:ReportMode)=>void;weekly:Weekly|null;weeklySummary:DailySummary|null;feedback:Feedback|null;cx:Cx|null;staff:Staff[];period:string;periodMode:"month"|"week";activeRange:{from:string;to:string}|null;selectedWeek?:string;weekPeriods?:WeekPeriod[]}){
+ return <div className="m238m-stack m238m-enter"><Segmented value={mode} onChange={setMode} items={[{value:"weekly",label:"Weekly"},{value:"weekly-reason",label:"Weekly Reason"},{value:"feedback",label:"Feedback"},{value:"cx",label:"CX"}]}/>{mode==="weekly"?<WeeklyView weeklyData={weekly} summary={weeklySummary} target={<WeeklyTargetReport key={period+":"+(activeRange?.from||"")} period={period} anchor={activeRange?.from||weekly?.periodB?.start} anchorLabel={selectedWeek||weekly?.labelB} selected={activeRange?.from} weekPeriods={weekPeriods}/>}/>:mode==="weekly-reason"?<WeeklyReasonPage mobile/>:mode==="feedback"?(feedback?<FeedbackView data={feedback} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>):(cx?<CxView data={cx} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>)}</div>
 }
 function WeeklyView({weeklyData,summary,target}:{weeklyData:Weekly|null;summary:DailySummary|null;target:ReactNode}){
  const weekly=weeklyData??{labelA:"",labelB:"",a:{scheme:{},vas:{},lob:{}},b:{scheme:{},vas:{},lob:{}}};
