@@ -196,7 +196,7 @@ test('Kasir/Settings/Stok have one menu location for operational tools; routes a
   await act(async()=>button(view,'Kasir').props.onClick());
   const labels=view.root.findAllByType('button').map(text);
   assert.ok(view.root.findAllByType('h2').map(text).includes('Data Master — bukan harga jual'));
-  for(const label of ['Perbarui Master Device','Perbarui Master Aksesoris','Perbarui Master VAS','Perbaiki Data Copas','Tom & Jerry','Price Ticket'])assert.equal(labels.filter(t=>t.startsWith(label)).length,1,label);
+  for(const label of ['Perbarui Master Device','Perbarui Master Aksesoris','Perbarui Master VAS','Perbaiki Data Copas','Tom & Jerry','Price Ticket','Mading'])assert.equal(labels.filter(t=>t.startsWith(label)).length,1,label);
   assert.equal(labels.filter(t=>t.startsWith('Upload SPW')).length,0);
   await act(async()=>button(view,'Data Penjualan').props.onClick());
   for(const label of ['Upload SPW','Cut Off Data','No Exchange Invoice','Cek Invoice Exchange/Cancel','Compile Data M996','BNPL','Clear SPW'])assert.ok(button(view,label),label);
@@ -217,12 +217,29 @@ test('desktop Settings no longer contains upload or label shortcuts; each reloca
  assert.doesNotMatch(settings,/AccessoryPricelistUpload|DataCopasRepair|VasPricelistUpload/);
  const dashboard=read('components/dashboard-v3.tsx');
  const nav=dashboard.slice(dashboard.indexOf('navGroups = ['),dashboard.indexOf('sidebarGroupIconColor ='));
- for(const label of ['Upload SPW','Perbarui Master Device','Perbarui Master Aksesoris','Perbarui Master VAS','Perbaiki Data Copas','Tom & Jerry','SOH','BNPL & Trade-In','Price List & Promo','Clear SPW (Admin)','Clear SOH (Admin)','Upload SOH','Stock Request MD'])assert.equal(nav.split('label: "'+label+'"').length-1,1,label);
+ for(const label of ['Upload SPW','Perbarui Master Device','Perbarui Master Aksesoris','Perbarui Master VAS','Perbaiki Data Copas','Tom & Jerry','SOH','BNPL & Trade-In','Price List & Promo','Clear SPW (Admin)','Clear SOH (Admin)','Upload SOH','Stock Request MD','Mading'])assert.equal(nav.split('label: "'+label+'"').length-1,1,label);
  assert.doesNotMatch(nav,/label: "Data Upload"|label: "Promo Board"/);
+ assert.ok(nav.indexOf('label: "Kasir"') < nav.indexOf('label: "Mading"') && nav.indexOf('label: "Mading"') < nav.indexOf('label: "Stok Toko"'));
  assert.ok(nav.indexOf('label: "Perbarui Master VAS"') < nav.indexOf('label: "Perbaiki Data Copas"'));
  assert.doesNotMatch(dashboard.slice(dashboard.indexOf('function SettingsPage')),/href="\/tom-jerry"/);
  const route=read('components/inline-dashboard-views.tsx'),tool=read('components/desktop-cashier-tool.tsx');
  for(const [label,key] of [['Perbaiki Data Copas','cashier-copas-repair'],['Cek Invoice Exchange/Cancel','cashier-invoices'],['Upload SOH','cashier-soh-upload'],['Clear SOH (Admin)','cashier-soh-clear'],['Stock Request MD','cashier-stock-request'],['Clear SPW (Admin)','cashier-spw-clear']]){
   assert.ok(route.includes('"'+label+'":"'+key+'"'));assert.ok(tool.includes('"'+key+'"'));
  }
+});
+
+test('Mading opens from Kasir with selected Apple Week and returns to Kasir',async()=>{
+ const range={from:'2026-12-20',to:'2026-12-26'};
+ let view;const actions=[];
+ await act(async()=>{view=create(React.createElement(More,{theme:'classic',motion:'smooth',motionStyle:'clean',font:'system',onTheme:()=>{},onMotion:()=>{},onMotionStyle:()=>{},onFont:()=>{},onAction:a=>actions.push(a),period:'2026-12',periodMode:'week',selectedWeek:'Week 13 Q1',activeRange:range}))});
+ try{
+  await act(async()=>button(view,'Kasir').props.onClick());
+  await act(async()=>button(view,'Mading').props.onClick());
+  assert.equal(text(view.root.findByType('h1')),'Mading');
+  const tool=view.root.findByType('tool-page');
+  assert.equal(tool.props.kind,'mading');assert.equal(tool.props.period,'2026-12');assert.equal(tool.props.periodMode,'week');assert.equal(tool.props.selectedWeek,'Week 13 Q1');assert.deepEqual(tool.props.activeRange,range);
+  assert.deepEqual(actions,[]);
+  await act(async()=>view.root.findByProps({'aria-label':'Kembali ke Kasir'}).props.onClick());
+  assert.ok(button(view,'Mading'));
+ }finally{await act(async()=>view.unmount())}
 });

@@ -542,6 +542,7 @@ fileRef = useRef<HTMLInputElement>(null),
         items: [
           { key: "daily", label: "Daily Sales", icon: TrendingUp },
           { key: "daily-summary", label: "Daily Summary", icon: ClipboardList },
+          { key: "mading", label: "Mading", icon: FileSpreadsheet },
           { key: "cashier-spw", label: "Upload SPW", icon: Upload },
           { key: "cashier-cutoff", label: "Cut Off Data", icon: ClipboardCheck },
           { key: "cashier-exchange", label: "No Exchange Invoice", icon: FileSpreadsheet },
@@ -574,7 +575,6 @@ fileRef = useRef<HTMLInputElement>(null),
         label: "Administrasi",
         icon: ClipboardCheck,
         items: [
-          { key: "mading", label: "Mading", icon: FileSpreadsheet },
           {
             key: "checklist-spv",
             label: "Checklist Store - SPV",
