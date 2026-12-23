@@ -20,12 +20,25 @@ export type CopasRepairCandidate = {
   referenceArticle?: string;
 };
 
+export type CopasMasterSuggestion = {
+  article:string;
+  description:string;
+  brand:string;
+  category:string;
+  type:string;
+  scheme:string;
+  core:string;
+  reason:string;
+  strength:"strong"|"possible";
+};
+
 export type CopasRepairIssue = {
   row: number;
   article: string;
   description: string;
   reason: "missing-master" | "conflicting-master" | "incomplete-master";
   detail: string;
+  masterSuggestions?:CopasMasterSuggestion[];
 };
 
 export type CopasRepairPlan = {
@@ -42,6 +55,7 @@ export type CopasRepairPlan = {
   naRows: number;
   correctedRows: number;
   recommendationRows: number;
+  masterSuggestionRows:number;
   staleRows: number;
   unresolvedNARows: number;
   candidates: CopasRepairCandidate[];
@@ -83,7 +97,68 @@ function classificationSignature(row:unknown[]){
   return [row[0],row[3],row[4],row[5],row[6]].map(key).join("|");
 }
 
-export function planDataCopasRepair(masterRows: unknown[][], copasRows: unknown[][], scope:CopasRepairScope="all"): CopasRepairPlan {
+// Suggestions are advisory only. A different SAP can be a different colour,
+// capacity or model. Never use fuzzy matches as a write plan or a cutoff rule.
+const compactArticle=(input:unknown)=>key(input).replace(/[^A-Z0-9]/g,"").slice(0,64);
+function descriptionTokens(input:unknown){
+  return [...new Set(key(input).replace(/[^A-Z0-9]+/g," ").split(" ").filter(t=>t.length>=2&&!["AND","FOR","WITH","THE","DAN","UNTUK","OF","IN","BY","NEW"].includes(t)))].slice(0,32);
+}
+function commonPrefix(a:string,b:string){let n=0;while(n<Math.min(a.length,b.length)&&a[n]===b[n])n++;return n}
+function editDistance(a:string,b:string){
+  if(Math.abs(a.length-b.length)>2)return 3;
+  let row=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){const next=[i];let min=i;for(let j=1;j<=b.length;j++){const n=Math.min(row[j]+1,next[j-1]+1,row[j-1]+Number(a[i-1]!==b[j-1]));next.push(n);min=Math.min(min,n)}if(min>2)return 3;row=next}
+  return row[b.length];
+}
+type IndexedMaster={row:unknown[];compact:string;tokens:Set<string>};
+function masterSuggestionFinder(masterRows:unknown[][]){
+  const entries:IndexedMaster[]=[], index=new Map<string,number[]>(), seen=new Set<string>();
+  const add=(k:string,i:number)=>{const refs=index.get(k)??[];refs.push(i);index.set(k,refs)};
+  for(const row of masterRows.slice(1)){
+    const compact=compactArticle(row[1]),brand=value(row[0]),scheme=key(row[5]);
+    if(!compact||isNA(row[1])||!brand||isNA(brand)||!["DEVICES","ACCESSORIES","VAS"].includes(scheme)||!value(row[3])||isNA(row[3])||!value(row[6])||isNA(row[6]))continue;
+    if(scheme==="DEVICES"&&(!value(row[4])||isNA(row[4])))continue;
+    const unique=key(row[1])+"|"+classificationSignature(row);if(seen.has(unique))continue;seen.add(unique);
+    const tokens=new Set(descriptionTokens(row[2])),i=entries.length;
+    entries.push({row,compact,tokens});
+    add("code:"+compact,i);
+    if(compact.length>=6){add("p:"+compact.slice(0,4),i);add("p:"+compact.slice(0,6),i);add("s:"+compact.slice(-5),i)}
+    for(const t of tokens)add("t:"+t,i);
+  }
+  const memo=new Map<string,CopasMasterSuggestion[]>();
+  return (article:unknown,description:unknown,knownBrand:unknown,knownGroup:unknown):CopasMasterSuggestion[]=>{
+    const compact=compactArticle(article),tokens=descriptionTokens(description),brand=key(knownBrand),group=key(knownGroup);
+    if(!compact)return [];
+    const signature=[compact,key(description),brand,group].join("|");const previous=memo.get(signature);if(previous)return previous;
+    const pool=new Set<number>();
+    const include=(k:string,max=160)=>{for(const i of (index.get(k)??[]).slice(0,max))pool.add(i)};
+    include("code:"+compact);
+    if(compact.length>=6){include("p:"+compact.slice(0,6));include("s:"+compact.slice(-5));include("p:"+compact.slice(0,4))}
+    // Rare product words first. Common words like "Apple" cannot swamp the candidates.
+    const rare=tokens.map(t=>["t:"+t,index.get("t:"+t)?.length??0] as const).filter(([,n])=>n>0).sort((a,b)=>a[1]-b[1]).slice(0,6);
+    for(const [k,n] of rare)if(n<=240)include(k,100);
+    const ranked:Array<{score:number;item:CopasMasterSuggestion}>=[];
+    const known=(v:string)=>Boolean(v&&!isNA(v));
+    for(const i of pool){
+      const {row,compact:c,tokens:ref}=entries[i];
+      if(known(group)&&["DEVICES","ACCESSORIES","VAS"].includes(group)&&key(row[5])!==group)continue;
+      if(known(brand)&&supplierKey(brand)!==supplierKey(row[0]))continue;
+      const shared=tokens.filter(t=>ref.has(t)).length,overlap=shared/Math.max(tokens.length,ref.size,1);
+      const prefix=commonPrefix(compact,c),nearCode=compact.length>=7&&c.length>=7&&(prefix>=3||compact.slice(-5)===c.slice(-5))&&editDistance(compact,c)<=2;
+      let score=0,reason="",strength:CopasMasterSuggestion["strength"]="possible";
+      if(compact===c){score=100;reason="Kode sama setelah spasi/tanda pemisah dinormalisasi.";strength="strong"}
+      else if(nearCode){score=78+Math.round(overlap*12);reason=shared>=2?"Kode SAP dekat dan sebagian deskripsi cocok.":"Kode SAP dekat; periksa varian dan deskripsi.";strength=shared>=2&&overlap>=0.6?"strong":"possible"}
+      else if(shared>=3&&overlap>=0.55){score=65+Math.round(overlap*20);reason="Deskripsi produk memiliki beberapa kata/model yang sama.";strength=overlap>=0.8?"strong":"possible"}
+      else if(prefix>=6&&prefix/Math.max(compact.length,c.length)>=0.6&&shared>=1){score=55+Math.round(overlap*12);reason="Awalan kode SAP dan deskripsi memiliki kesamaan."}
+      if(!score)continue;
+      ranked.push({score,item:{article:value(row[1]),description:value(row[2]),brand:value(row[0]),category:value(row[3]),type:value(row[4]),scheme:value(row[5]),core:value(row[6]),reason,strength}})
+    }
+    const result=ranked.sort((a,b)=>b.score-a.score||a.item.article.localeCompare(b.item.article)||a.item.description.localeCompare(b.item.description)).slice(0,3).map(r=>r.item);
+    memo.set(signature,result);return result;
+  };
+}
+
+export function planDataCopasRepair(masterRows: unknown[][], copasRows: unknown[][], scope:CopasRepairScope="all",includeMasterSuggestions=false): CopasRepairPlan {
   const articleRows = new Map<string, unknown[][]>();
   const supplierRows = new Map<string, Set<string>>();
   const historicalFamilies = new Map<string,HistoryReference[]>();
@@ -136,6 +211,15 @@ export function planDataCopasRepair(masterRows: unknown[][], copasRows: unknown[
 
   const candidates: CopasRepairCandidate[] = [];
   const issues: CopasRepairIssue[] = [];
+  const findMasterSuggestions=includeMasterSuggestions?masterSuggestionFinder(masterRows):null;
+  let masterSuggestionRows=0;
+  function addIssue(issue:CopasRepairIssue,current:unknown[]){
+    // Conflicting or absent exact Master rows remain unresolved. A reference
+    // may guide the human, but it is never inserted into candidates.
+    const suggestions=findMasterSuggestions?.(issue.article,issue.description,current[10],current[12])??[];
+    if(suggestions.length){issue.masterSuggestions=suggestions;masterSuggestionRows++}
+    issues.push(issue);
+  }
   let checkedRows = 0;
   let rowsWithNA = 0;
   let totalRowsWithNA = 0;
@@ -172,7 +256,7 @@ export function planDataCopasRepair(masterRows: unknown[][], copasRows: unknown[
 
     const issueBase={row:index+2,article:value(current[4]),description:value(current[5])};
     if (!matches.length) {
-      if(!suggestion){if (hasNA||missingDeviceType) issues.push({...issueBase,reason:"missing-master",detail:"SAP Article belum ada di Master dan belum ada pola artikel lama yang konsisten."});continue}
+      if(!suggestion){if (hasNA||missingDeviceType) addIssue({...issueBase,reason:"missing-master",detail:"SAP Article belum ada di Master dan belum ada pola artikel lama yang konsisten."},current);continue}
       const desired = new Map<number, DesiredField>([
         [6,{column:"G",field:"Type",value:""}],
         [9,{column:"J",field:"Product Category",value:suggestion.category}],
@@ -184,13 +268,13 @@ export function planDataCopasRepair(masterRows: unknown[][], copasRows: unknown[
       const repairColumns=naColumns.filter(column=>column!==13||Boolean(suggestion.vendor));
       if(suggestion.vendor&&!value(current[13])&&!repairColumns.includes(13))repairColumns.push(13);
       const missing=repairColumns.map(column=>desired.get(column)).filter((field):field is DesiredField=>Boolean(field&&field.column!=="G"&&(!field.value||isNA(field.value))));
-      if(missing.length){issues.push({...issueBase,reason:"incomplete-master",detail:`Pola artikel lama belum memiliki ${missing.map(field=>field.field).join(", ")}.`});continue}
+      if(missing.length){addIssue({...issueBase,reason:"incomplete-master",detail:`Pola artikel lama belum memiliki ${missing.map(field=>field.field).join(", ")}.`},current);continue}
       const changes=repairColumns.map(column=>desired.get(column)).filter((field):field is DesiredField=>Boolean(field&&!same(current[columnIndex(field.column)],field.value))).map(field=>({column:field.column,field:field.field,from:value(current[columnIndex(field.column)]),to:field.value}));
       if(changes.length){changedCells+=changes.length;if(hasNA)naRepairRows+=1;if(changes.some(change=>change.column==="N"&&change.to))vendorRows+=1;recommendationRows+=1;candidates.push({...issueBase,date:value(current[0]),changes,suggested:true,suggestionReason:`Rekomendasi dari keluarga artikel ${articleFamily(current[4])} yang sudah pernah diklasifikasikan.`,referenceArticle:suggestion.article})}
       continue;
     }
     if (new Set(matches.map(classificationSignature)).size > 1) {
-      if (hasNA||missingDeviceType) issues.push({...issueBase,reason:"conflicting-master",detail:"SAP Article mempunyai lebih dari satu klasifikasi berbeda di Master."});
+      if (hasNA||missingDeviceType) addIssue({...issueBase,reason:"conflicting-master",detail:"SAP Article mempunyai lebih dari satu klasifikasi berbeda di Master."},current);
       continue;
     }
 
@@ -205,7 +289,7 @@ export function planDataCopasRepair(masterRows: unknown[][], copasRows: unknown[
     const vendorKey=scheme==="VAS"&&(isXlSupplier(brand)||/^X{1,2}LAPPLE/.test(article))?"XXL":key(brand);
     const suppliers=usesVendor?[...(supplierRows.get(vendorKey)??[])]:[];
     if (suppliers.length > 1) {
-      issues.push({...issueBase,reason:"conflicting-master",detail:`Brand ${brand} mempunyai lebih dari satu supplier di Master.`});
+      addIssue({...issueBase,reason:"conflicting-master",detail:`Brand ${brand} mempunyai lebih dari satu supplier di Master.`},current);
       continue;
     }
     if(naColumns.includes(13)&&(!usesVendor||suppliers.length===1)&&!hasNA){hasNA=true;rowsWithNA+=1}
@@ -238,7 +322,7 @@ export function planDataCopasRepair(masterRows: unknown[][], copasRows: unknown[
       .map(column=>desired.get(column))
       .filter((field):field is DesiredField=>Boolean(field&&(!field.value||isNA(field.value))&&!(field.column==="G"&&!usesType)&&!(field.column==="N"&&!usesVendor)));
     if (missing.length) {
-      issues.push({...issueBase,reason:"incomplete-master",detail:`Master belum memiliki ${missing.map(field=>field.field).join(", ")}.`});
+      addIssue({...issueBase,reason:"incomplete-master",detail:`Master belum memiliki ${missing.map(field=>field.field).join(", ")}.`},current);
       continue;
     }
 
@@ -276,6 +360,7 @@ export function planDataCopasRepair(masterRows: unknown[][], copasRows: unknown[
     naRows:candidates.length,
     correctedRows:0,
     recommendationRows,
+    masterSuggestionRows,
     staleRows,
     unresolvedNARows:issues.length,
     candidates,

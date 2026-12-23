@@ -6,7 +6,8 @@ type Scope="all"|"device"|"accessory-vas";
 type Notice={kind:"success"|"error";text:string}|null;
 type RepairChange={column:string;field:string;from:string;to:string};
 type RepairItem={row:number;article:string;description:string;changes:RepairChange[];suggested?:boolean;suggestionReason?:string;referenceArticle?:string};
-type RepairIssue={row:number;article:string;description:string;detail:string};
+type MasterSuggestion={article:string;description:string;brand:string;category:string;type:string;scheme:string;core:string;reason:string;strength:"strong"|"possible"};
+type RepairIssue={row:number;article:string;description:string;detail:string;masterSuggestions?:MasterSuggestion[]};
 type ScopeSample={row:number;article:string;description:string;group:string};
 type Preview={
  scope?:Scope;
@@ -20,6 +21,7 @@ type Preview={
  vendorRows:number;
  typeRows?:number;
  recommendationRows?:number;
+ masterSuggestionRows?:number;
  staleRows?:number;
  rowsWithBlankType?:number;
  repairRows:number;
@@ -40,10 +42,12 @@ export default function DataCopasRepair({onBusyChange,scope="all"}:{onBusyChange
  const[busy,setBusy]=useState<"check"|"apply"|null>(null);
  const[notice,setNotice]=useState<Notice>(null);
  const[preview,setPreview]=useState<Preview|null>(null);
+ const[copied,setCopied]=useState("");
+ const copyArticle=async(article:string)=>{try{await navigator.clipboard.writeText(article);setCopied(article)}catch{setCopied("");setNotice({kind:"error",text:"Tidak bisa menyalin otomatis. Tekan dan tahan kode SAP untuk menyalin."})}};
 
  const check=async()=>{
   if(active.current)return;active.current=true;
-  setBusy("check");onBusyChange?.(true);setNotice(null);setPreview(null);
+  setBusy("check");onBusyChange?.(true);setNotice(null);setPreview(null);setCopied("");
   try{
    const response=await fetch("/api/data-upload-ops",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"repair-copas",scope,dryRun:true}),cache:"no-store"});
    const result=await response.json();
@@ -81,6 +85,7 @@ export default function DataCopasRepair({onBusyChange,scope="all"}:{onBusyChange
     {scope!=="accessory-vas"?<Summary value={preview.typeRows||0} label="Type/model diisi" tone={preview.typeRows?"blue":"slate"}/>:null}
     {scope!=="device"?<Summary value={preview.vendorRows} label="Vendor di-update" tone={preview.vendorRows?"blue":"slate"}/>:null}
     <Summary value={preview.recommendationRows||0} label="Rekomendasi pola lama" tone={preview.recommendationRows?"blue":"slate"}/>
+    <Summary value={preview.masterSuggestionRows||0} label="Baris dengan saran artikel Master" tone={preview.masterSuggestionRows?"blue":"slate"}/>
     <Summary value={preview.staleRows||0} label="Data lama di-update" tone={preview.staleRows?"blue":"slate"}/>
     <Summary value={preview.unresolvedNARows} label="Perlu diperiksa" tone={preview.unresolvedNARows?"amber":"slate"}/>
    </div>
@@ -100,9 +105,16 @@ export default function DataCopasRepair({onBusyChange,scope="all"}:{onBusyChange
    </details>:null}
 
    {preview.issues.length?<details open className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900 dark:bg-amber-950/20">
-    <summary className="cursor-pointer text-sm font-black text-amber-800 dark:text-amber-200">Perlu diperiksa manual ({preview.issues.length})</summary>
+    <summary className="cursor-pointer text-sm font-black text-amber-800 dark:text-amber-200">Perlu diperiksa &amp; rekomendasi artikel ({preview.issues.length})</summary>
+    <p className="mt-2 text-xs text-amber-800 dark:text-amber-200">Saran Master adalah referensi, bukan penggantian SAP. Periksa model, kapasitas dan warna sebelum koreksi Master. Saran tidak masuk tombol perbaikan otomatis.</p>
     <div className="mt-3 space-y-2">{preview.issues.map(issue=><article key={`${issue.row}-${issue.article}`} className="rounded-xl border border-amber-100 bg-white p-3 text-xs dark:bg-slate-950">
      <div className="flex gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600"/><div><div className="font-black">Baris {issue.row} · {issue.article}</div><div className="mt-1 text-slate-500">{issue.description}</div><div className="mt-1 font-bold text-amber-700">{issue.detail}</div></div></div>
+     {issue.masterSuggestions?.length?<div className="mt-3 space-y-2"><b className="text-blue-700 dark:text-blue-300">Saran artikel dari Master</b>{issue.masterSuggestions.map((suggestion,index)=><div key={suggestion.article+"-"+index} className="rounded-xl border border-blue-100 bg-blue-50/50 p-3 dark:border-blue-900 dark:bg-blue-950/20">
+      <div className="flex flex-wrap items-center justify-between gap-1"><strong className="break-all text-sm select-all">{suggestion.article}</strong><button type="button" className="rounded-lg border bg-white px-2 py-1 font-bold text-blue-700 dark:bg-slate-950" onClick={()=>void copyArticle(suggestion.article)}>{copied===suggestion.article?"Tersalin":"Salin SAP"}</button></div>
+      <p className="mt-1 font-semibold">{suggestion.description||"Tanpa deskripsi"}</p>
+      <p className="mt-1 text-blue-700 dark:text-blue-300"><b>{suggestion.strength==="strong"?"Kemiripan kuat":"Kemungkinan mirip"}</b> · {suggestion.reason}</p>
+      <div className="mt-2 grid grid-cols-2 gap-1 text-slate-600 dark:text-slate-300"><span>Brand: <b>{suggestion.brand}</b></span><span>Kategori: <b>{suggestion.category}</b></span><span>Type: <b>{suggestion.type||"—"}</b></span><span>Group: <b>{suggestion.scheme}</b></span><span>Core: <b>{suggestion.core}</b></span></div>
+     </div>)}</div>:<p className="mt-2 text-slate-500">Belum ada artikel Master yang cukup mirip untuk dijadikan referensi.</p>}
     </article>)}</div>
    </details>:null}
 

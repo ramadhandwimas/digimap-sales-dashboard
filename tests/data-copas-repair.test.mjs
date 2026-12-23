@@ -260,3 +260,74 @@ test("does not recommend when the same article family has conflicting historical
  const plan=planDataCopasRepair(master,[screen,caseRow,current]);
  assert.equal(plan.recommendationRows,0);assert.equal(plan.candidates.length,0);assert.equal(plan.issues.at(-1).reason,"missing-master");
 });
+
+test("missing SAP gets ranked Master references but never becomes an automatic write",()=>{
+ const refs=[...master,
+  ["TORRAS","TOR410-IPH18PM-BK","TORRAS IPHONE 18 PRO MAX CASE BLACK","CASE","","ACCESSORIES","APPLE"],
+  ["TORRAS","TOR410-IPH18PM-GL","TORRAS IPHONE 18 PRO MAX CASE GLACIER","CASE","","ACCESSORIES","APPLE"],
+  ["OTHER","Z888888","UNRELATED HDMI CABLE","CABLE","","ACCESSORIES","APPLE"]];
+ const row=copas("TOR410-IPH18PM-BX",{5:"TORRAS IPHONE 18 PRO MAX CASE BLACK"});
+ const plan=planDataCopasRepair(refs,[row],"all",true);
+ assert.equal(plan.masterSuggestionRows,1);
+ assert.equal(plan.issues[0].masterSuggestions[0].article,"TOR410-IPH18PM-BK");
+ assert.equal(plan.issues[0].masterSuggestions[0].category,"CASE");
+ assert.equal(plan.issues[0].masterSuggestions[0].brand,"TORRAS");
+ assert.ok(plan.issues[0].masterSuggestions.length<=3);
+ assert.equal(plan.candidates.length,0);
+ assert.deepEqual(buildDataCopasRepairWrites(plan.candidates),[]);
+ assert.equal(planDataCopasRepair(refs,[row],"all",false).masterSuggestionRows,0);
+});
+test("normalized SAP formatting suggests the original Master code and does not rewrite the transaction SAP",()=>{
+ const plan=planDataCopasRepair(master,[copas("SDXE10 500G G25")],"all",true);
+ assert.equal(plan.issues[0].masterSuggestions[0].article,"SDXE10-500G-G25");
+ assert.equal(plan.issues[0].masterSuggestions[0].strength,"strong");
+ assert.equal(plan.candidates.length,0);
+});
+test("descriptions can suggest another article while unrelated descriptions do not fabricate candidates",()=>{
+ const refs=[...master,["APPLE","APPMJX4ID/A","IPHONE 18 PRO MAX BLACK 256GB","IPHONE","IPHONE 18 PRO MAX","DEVICES","APPLE"]];
+ const rows=[copas("MISSING-123",{5:"IPHONE 18 PRO MAX BLACK 256GB"}),copas("ZZZ-999",{5:"UNRELATED UNKNOWN ITEM"})];
+ const plan=planDataCopasRepair(refs,rows,"all",true);
+ assert.equal(plan.issues[0].masterSuggestions[0].article,"APPMJX4ID/A");
+ assert.equal(plan.issues[1].masterSuggestions,undefined);
+ assert.equal(plan.candidates.length,0);
+});
+test("known brand and scheme block misleading cross-category suggestions; repeated issues stay consistent",()=>{
+ const refs=[...master,["TORRAS","TOR-8877-BLK","TORRAS SLIM CASE BLACK","CASE","","ACCESSORIES","APPLE"],["TORRAS","TOR-8878-BLK","TORRAS SLIM CASE BLACK","PROTEKSI","","VAS","APPLE"]];
+ const row=copas("TOR-8879-BLK",{5:"TORRAS SLIM CASE BLACK",10:"TORRAS",12:"ACCESSORIES"});
+ const plan=planDataCopasRepair(refs,[row,row],"accessory-vas",true);
+ assert.equal(plan.masterSuggestionRows,2);
+ assert.deepEqual(plan.issues[0].masterSuggestions.map(x=>x.article),["TOR-8877-BLK"]);
+ assert.deepEqual(plan.issues[0].masterSuggestions,plan.issues[1].masterSuggestions);
+ assert.equal(plan.candidates.length,0);
+});
+test("advisory suggestions are enabled only for dry run and do not enter the plan ID/write path",()=>{
+ const route=fs.readFileSync(new URL("../app/api/data-upload-ops/route.ts",import.meta.url),"utf8");
+ const ui=fs.readFileSync(new URL("../components/data-copas-repair.tsx",import.meta.url),"utf8");
+ assert.match(route,/planDataCopasRepair\(master\|\|\[\],copas\|\|\[\],scope,dryRun\)/);
+ assert.match(route,/masterSuggestionRows:plan.masterSuggestionRows/);
+ assert.match(ui,/Saran artikel dari Master/);
+ assert.match(ui,/Saran tidak masuk tombol perbaikan otomatis/);
+});
+
+test("UI shows Master article suggestions and no apply button for advisory-only issues",async()=>{
+ const React=require("react"),{act,create}=require("react-test-renderer");
+ const src=fs.readFileSync(new URL("../components/data-copas-repair.tsx",import.meta.url),"utf8");
+ const transpiled=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+ const ui={exports:{}};new Function("require","module","exports",transpiled)(require,ui,ui.exports);
+ const plan=planDataCopasRepair(master,[copas("SDXE10 500G G25")],"all",true);
+ const response={...plan,repairRows:plan.candidates.length,repairItems:plan.candidates,repairItemsTotal:0,planId:"test-plan"};
+ const beforeFetch=globalThis.fetch;const beforeAct=globalThis.IS_REACT_ACT_ENVIRONMENT;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+ const calls=[];globalThis.fetch=async(url,opts)=>{calls.push(JSON.parse(opts.body));return {ok:true,json:async()=>response}};
+ let view;
+ const rendered=node=>typeof node==="string"?node:Array.isArray(node)?node.map(rendered).join(""):node?.children?rendered(node.children):"";
+ try{
+   await act(async()=>{view=create(React.createElement(ui.exports.default))});
+   await act(async()=>{view.root.findAllByType("button").find(b=>rendered(b).includes("Cek Data Copas")).props.onClick();await new Promise(r=>setImmediate(r))});
+   const output=rendered(view.toJSON());
+   assert.match(output,/Saran artikel dari Master/);
+   assert.match(output,/SDXE10-500G-G25/);
+   assert.match(output,/Saran tidak masuk tombol perbaikan otomatis/);
+   assert.equal(view.root.findAllByType("button").some(b=>rendered(b).includes("Baris Sekarang")),false);
+   assert.deepEqual(calls,[{action:"repair-copas",scope:"all",dryRun:true}]);
+ }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=beforeFetch;globalThis.IS_REACT_ACT_ENVIRONMENT=beforeAct}
+});
