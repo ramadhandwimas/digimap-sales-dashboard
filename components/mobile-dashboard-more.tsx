@@ -35,7 +35,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
  const navigate=(next:Screen)=>{if(!busy){setTrail(previous=>[...previous,screen]);setScreen(next)}};
  const goBack=(fallback:Screen)=>{if(!busy){setScreen(trail.at(-1)||fallback);setTrail(previous=>previous.slice(0,-1))}};
  const titles:Record<Screen,string>={"netlify-limit":"Limit Netlify","kasir":"Kasir","tom-jerry":"Tom & Jerry","sales-tools":"Data Penjualan","stock-tools":"Stok Toko","team-tools":"Team & Aktivitas","login-history":"Riwayat Login",menu:"More",settings:"Settings","data-health":"Cek Masalah Data","activity-history":"Riwayat Aktivitas","m996-compile":"Compile Data M996","stock-request":"Stock Request MD",pricelist:"Pricelist Aksesoris","vas-pricelist":"Pricelist VAS","device-pricelist":"Pricelist Device","copas-repair":"Perbaiki Data Copas",appearance:"Tampilan","copas-invoices":"Cek Invoice Exchange/Cancel",exchange:"No Exchange Invoice","spw-upload":"Upload SPW",cutoff:"Cut Off Data","spw-clear":"Clear SPW","soh-upload":"Upload SOH","soh-clear":"Clear SOH"};
- const subheading:Record<Screen,string>={"netlify-limit":"Pemakaian kredit dan sisa kuota Free","kasir":"Penjualan, upload harga, dan cetak","tom-jerry":"Cetak label produk dan invoice PO","sales-tools":"Upload, cutoff dan pengelolaan transaksi","stock-tools":"Stok tersedia, upload dan permintaan barang","team-tools":"Feedback, incentive dan akses staff","login-history":"Jumlah login staff per tanggal",menu:"Menu tambahan M238",settings:"Data master dan pengaturan dashboard","data-health":"Cari penyebab data kosong, N/A atau belum update","activity-history":"Upload dan perubahan data terbaru","m996-compile":"Detail penjualan khusus M996, tanpa M238","stock-request":"SOH, penjualan dan kebutuhan stok",pricelist:"Data Master / Accessories & VAS","vas-pricelist":"Data Master / Provider & Protection","device-pricelist":"Data Master / Apple Device","copas-repair":"Data Master / Perbaikan klasifikasi",appearance:"Tema, font dan animasi","copas-invoices":"Cek transaksi dan rapikan baris kosong",exchange:"Simpan nomor exchange, termasuk transaksi pending","spw-upload":"Penjualan M238 dan M996",cutoff:"Periksa dan simpan transaksi ke Data Copas","spw-clear":"Bersihkan data penjualan aktif","soh-upload":"Perbarui data stok toko","soh-clear":"Bersihkan data SOH aktif"};
+ const subheading:Record<Screen,string>={"netlify-limit":"Pemakaian kredit dan sisa kuota Free","kasir":"Penjualan, upload harga, dan cetak","tom-jerry":"Cetak label produk No.110","sales-tools":"Upload, cutoff dan pengelolaan transaksi","stock-tools":"Stok tersedia, upload dan permintaan barang","team-tools":"Feedback, incentive dan akses staff","login-history":"Jumlah login staff per tanggal",menu:"Menu tambahan M238",settings:"Pengaturan tampilan, sistem, limit dan riwayat","data-health":"Cari penyebab data kosong, N/A atau belum update","activity-history":"Upload dan perubahan data terbaru","m996-compile":"Detail penjualan khusus M996, tanpa M238","stock-request":"SOH, penjualan dan kebutuhan stok",pricelist:"Data Master / Accessories & VAS","vas-pricelist":"Data Master / Provider & Protection","device-pricelist":"Data Master / Apple Device","copas-repair":"Data Master / Perbaikan klasifikasi",appearance:"Tema, font dan animasi","copas-invoices":"Cek transaksi dan rapikan baris kosong",exchange:"Simpan nomor exchange, termasuk transaksi pending","spw-upload":"Penjualan M238 dan M996",cutoff:"Periksa dan simpan transaksi ke Data Copas","spw-clear":"Bersihkan data penjualan aktif","soh-upload":"Perbarui data stok toko","soh-clear":"Bersihkan data SOH aktif"};
  const pageHeader=(fallback:Screen)=>{const back=trail.at(-1)||fallback;return <header className="m238-settings-heading"><button type="button" disabled={busy} onClick={()=>goBack(fallback)} aria-label={`Kembali ke ${titles[back]}`}><ChevronLeft size={20}/></button><div><h1 ref={headingRef} tabIndex={-1}>{titles[screen]}</h1><p>{subheading[screen]}</p></div></header>};
  const openAction=(action:string)=>{
   if(busy)return;
@@ -68,7 +68,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
   {label:"Kasir",sub:"Data penjualan, upload pricelist dan Price Ticket",icon:ReceiptText,action:"kasir"},
   {label:"Stok Toko",sub:"SOH dan permintaan stok MD",icon:Box,action:"stock-tools"},
   {label:"Team & Aktivitas",sub:"Feedback, member, incentive dan login",icon:Users,action:"team-tools"},
-  {label:"Settings",sub:"Data master, pemeriksaan dan tampilan",icon:Settings,action:"settings"},
+  {label:"Settings",sub:"Tampilan, limit hosting dan pemeriksaan sistem",icon:Settings,action:"settings"},
  ] as const;
  const categoryItems={
   "sales-tools":[
@@ -76,13 +76,16 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
    ["cutoff","Cut Off Data","Periksa sebelum disimpan ke Data Copas",CalendarCheck],
    ["exchange","No Exchange Invoice","Nomor exchange atau transaksi pending",ReceiptText],
    ["copas-invoices","Cek Invoice Exchange/Cancel","Periksa transaksi dan rapikan baris",FileSpreadsheet],
+   ["copas-repair","Perbaiki Data Copas","Cek dan perbaiki N/A dari Master",WandSparkles],
    ["m996-compile","Compile Data M996","Ringkasan penjualan khusus M996",Building2],
    ["bnpl","BNPL","BNPL & Trade-In",CreditCard],
+   ["spw-clear","Clear SPW","Admin · memerlukan konfirmasi",Trash2],
   ],
   "stock-tools":[
    ["soh","SOH","Cek stock on hand",Box],
    ["soh-upload","Upload SOH","Perbarui data stok toko",Upload],
    ["stock-request","Stock Request MD","Compile SOH, sales week & lost ke email",Mail],
+   ["soh-clear","Clear SOH","Admin · memerlukan konfirmasi",Trash2],
   ],
   "team-tools":[
    ["add-feedback","Feedback","Input feedback staff",MessageCircle],
@@ -94,8 +97,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
  const cashierGroups=[
   ["Penjualan",[
    ["daily-sales","Daily Sales","Lihat penjualan harian",ReceiptText],
-   ["spw-upload","Upload SPW","Perbarui penjualan M238 dan M996",Upload],
-   ["sales-tools","Data Penjualan","Cut Off, exchange, compile M996 dan BNPL",CalendarCheck],
+   ["sales-tools","Data Penjualan","Upload SPW, cut off, exchange, koreksi dan BNPL",CalendarCheck],
   ]],
   ["Pricelist",[
    ["price-promo","Price List & Promo","Lihat harga dan promo aktif",Smartphone],
@@ -109,7 +111,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
   ]],
  ] as const;
  if(screen==="kasir")return <div className="m238-settings">{pageHeader("menu")}{cashierGroups.map(([group,rows])=><section className="m238-settings-group" key={group}><h2>{group}</h2><div className="m238-settings-list">{rows.map(([action,title,description,Icon])=><button type="button" key={action} onClick={()=>openAction(action)}><span className="m238-settings-icon"><Icon size={19}/></span><span className="m238-settings-copy"><strong>{title}</strong><small>{description}</small></span><ChevronRight size={18}/></button>)}</div></section>)}</div>;
- if(screen==="sales-tools"||screen==="stock-tools"||screen==="team-tools")return <div className="m238-settings">{pageHeader(screen==="sales-tools"?"kasir":"menu")}<div className="m238-settings-list">{categoryItems[screen].map(([action,title,description,Icon])=><button type="button" key={action} onClick={()=>openAction(action)}><span className="m238-settings-icon"><Icon size={19}/></span><span className="m238-settings-copy"><strong>{title}</strong><small>{description}</small></span><ChevronRight size={18}/></button>)}</div></div>;
+ if(screen==="sales-tools"||screen==="stock-tools"||screen==="team-tools")return <div className="m238-settings">{pageHeader(screen==="sales-tools"?"kasir":"menu")}<div className="m238-settings-list">{categoryItems[screen].map(([action,title,description,Icon])=><button type="button" key={action} onClick={()=>openAction(action)}><span className="m238-settings-icon"><Icon size={19}/></span><span className="m238-settings-copy"><strong>{title}</strong><small>{description}</small></span><ChevronRight size={18}/></button>)}</div>{(screen==="sales-tools"||screen==="stock-tools")&&<p className="m238-settings-hint">Clear hanya untuk SPV, Store Trainer, Kasir dan MT; memerlukan konfirmasi.</p>}</div>;
 
  if(screen==="netlify-limit")return <div className="m238-settings m238-settings-tool">{pageHeader("settings")}<NetlifyCreditPanel/></div>;
  if(screen==="stock-request")return <div className="m238-settings">{pageHeader("menu")}<StockRequestMd/></div>;
@@ -118,14 +120,14 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
  if(screen==="login-history")return <div className="m238-settings m238-settings-tool">{pageHeader("menu")}<LoginActivityPanel/></div>;
  if(screen==="m996-compile")return <div className="m238-settings m238-settings-tool">{pageHeader("menu")}<M996CompileReport/></div>;
 
- if(screen==="vas-pricelist")return <div className="m238-settings m238-settings-tool">{pageHeader("settings")}<VasPricelistUpload onBusyChange={changeBusy}/></div>;
- if(screen==="pricelist"||screen==="device-pricelist"||screen==="copas-repair"||screen==="copas-invoices")return <div className="m238-settings m238-settings-tool">{pageHeader("settings")}
+ if(screen==="vas-pricelist")return <div className="m238-settings m238-settings-tool">{pageHeader("kasir")}<VasPricelistUpload onBusyChange={changeBusy}/></div>;
+ if(screen==="pricelist"||screen==="device-pricelist"||screen==="copas-repair"||screen==="copas-invoices")return <div className="m238-settings m238-settings-tool">{pageHeader(screen==="copas-invoices"||screen==="copas-repair"?"sales-tools":"kasir")}
   {screen==="copas-invoices"?<CopasInvoiceCheck onBusyChange={changeBusy} onChanged={onChanged}/>:screen==="copas-repair"?<DataCopasRepair onBusyChange={changeBusy}/>:<AccessoryPricelistUpload key={screen} kind={screen==="device-pricelist"?"device":"accessory"} onBusyChange={changeBusy}/>}
  </div>;
 
- if(screen==="exchange")return <div className="m238-settings m238-settings-tool">{pageHeader("settings")}<section className="m238-settings-form"><ExchangeInvoiceInput onBusyChange={changeBusy} onSaved={()=>void onChanged?.()}/></section></div>;
- if(screen==="spw-upload"||screen==="cutoff"||screen==="spw-clear")return <div className="m238-settings m238-settings-tool">{pageHeader("settings")}<DailySalesTools key={screen} tool={screen} onBusyChange={changeBusy} onChanged={onChanged||(()=>{})}/></div>;
- if(screen==="soh-upload"||screen==="soh-clear")return <div className="m238-settings m238-settings-tool">{pageHeader("settings")}<SohTools key={screen} tool={screen} onBusyChange={changeBusy} onChanged={onChanged||(()=>{})}/></div>;
+ if(screen==="exchange")return <div className="m238-settings m238-settings-tool">{pageHeader("sales-tools")}<section className="m238-settings-form"><ExchangeInvoiceInput onBusyChange={changeBusy} onSaved={()=>void onChanged?.()}/></section></div>;
+ if(screen==="spw-upload"||screen==="cutoff"||screen==="spw-clear")return <div className="m238-settings m238-settings-tool">{pageHeader("sales-tools")}<DailySalesTools key={screen} tool={screen} onBusyChange={changeBusy} onChanged={onChanged||(()=>{})}/></div>;
+ if(screen==="soh-upload"||screen==="soh-clear")return <div className="m238-settings m238-settings-tool">{pageHeader("stock-tools")}<SohTools key={screen} tool={screen} onBusyChange={changeBusy} onChanged={onChanged||(()=>{})}/></div>;
 
  if(screen==="appearance")return <div className="m238-settings">{pageHeader("settings")}
   <p className="m238-settings-hint">Perubahan langsung terlihat dan tersimpan di perangkat ini.</p>
@@ -140,22 +142,14 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
   </section>
  </div>;
 
- if(screen==="tom-jerry")return <div className="m238-settings m238-settings-tool">{pageHeader("settings")}<TomJerryLabels/></div>;
+ if(screen==="tom-jerry")return <div className="m238-settings m238-settings-tool">{pageHeader("kasir")}<TomJerryLabels/></div>;
 
  if(screen==="settings")return <div className="m238-settings">{pageHeader("menu")}
   {([
-   ["Data Master",[
-    ["pricelist","Pricelist Aksesoris","Format Accessories yang sudah ada",FileSpreadsheet],
-    ["vas-pricelist","Pricelist VAS","Upload Provider & Protection terpisah",FileSpreadsheet],
-    ["device-pricelist","Pricelist Device","Tambah unit baru dan klasifikasi",Smartphone],
-    ["copas-repair","Perbaiki Data Copas","Cek dan perbaiki N/A dari Master",WandSparkles],
-   ]],
-   ["Cetak Label",[["tom-jerry","Tom & Jerry","Label No.110 untuk produk dan invoice PO",FileSpreadsheet]]],
    ["Pemeriksaan & Riwayat",[["netlify-limit","Limit Netlify","Kredit terpakai, sisa limit dan jadwal reset",Activity],["data-health","Cek Masalah Data","Cari data kosong, N/A atau belum update",Activity],["activity-history","Riwayat Aktivitas","Upload dan perubahan data terbaru",History]]],
   ] as const).map(([group,rows])=><section className="m238-settings-group" key={group}><h2>{group}</h2><div className="m238-settings-list">{rows.map(([next,title,description,Icon])=><button type="button" key={next} onClick={()=>navigate(next)}><span className="m238-settings-icon"><Icon size={19}/></span><span className="m238-settings-copy"><strong>{title}</strong><small>{description}</small></span><ChevronRight size={18}/></button>)}</div></section>)}
   <section className="m238-settings-group"><h2>Preferensi</h2><div className="m238-settings-list"><button type="button" onClick={()=>navigate("appearance")}><span className="m238-settings-icon"><Palette size={19}/></span><span className="m238-settings-copy"><strong>Tampilan</strong><small>{activeTheme?.name||theme} · {fontLabels[font]} · {motionLabels[motion]}</small></span><ChevronRight size={18}/></button></div></section>
-  <section className="m238-settings-group m238-settings-admin"><h2>Admin</h2><p className="m238-settings-hint">Khusus SPV, Store Trainer, Kasir dan MT. Memerlukan konfirmasi.</p><div className="m238-settings-list">{([["spw-clear","Clear SPW","Kosongkan SPW aktif"],["soh-clear","Clear SOH","Kosongkan stok aktif"]] as const).map(([next,title,description])=><button type="button" key={next} onClick={()=>navigate(next)}><span className="m238-settings-icon"><Trash2 size={19}/></span><span className="m238-settings-copy"><strong>{title}</strong><small>{description}</small></span><ChevronRight size={18}/></button>)}</div></section>
-  <p className="m238-settings-hint">Pilih menu untuk upload, pemeriksaan, atau pengaturan tampilan.</p>
+  <p className="m238-settings-hint">Menu operasional tersedia di Kasir dan Stok Toko.</p>
  </div>;
 
  return <div className="m238m-more m238m-more-direct">

@@ -265,11 +265,11 @@ test("mobile Promo Board explains incomplete and unread SOH without hiding conte
   assert.match(panel,/padding-bottom:calc\(120px \+ env\(safe-area-inset-bottom\)\)/);
 });
 
-test("desktop sidebar keeps Promo Board as a native administration menu",()=>{
+test("desktop sidebar keeps Price List & Promo in Kasir without fallback duplication",()=>{
  const dashboard=fs.readFileSync(new URL("../components/dashboard-v3.tsx",import.meta.url),"utf8");
  const fallback=fs.readFileSync(new URL("../components/m238-promo-board-navigation.tsx",import.meta.url),"utf8");
- assert.match(dashboard,/key: "promo-board"[\s\S]*label: "Promo Board"[\s\S]*href: "\/promo-board"/);
- assert.match(fallback,/some\(b=>label\(b\)===\"Promo Board\"\)/);
+ assert.match(dashboard,/key: "promo-board"[\s\S]*label: "Price List & Promo"[\s\S]*href: "\/promo-board"/);
+ assert.ok(fallback.includes('["Kasir","Price List & Promo","Promo Board"].includes(label(b))'));
 });
 
 test("missing required header fails closed",()=>{
