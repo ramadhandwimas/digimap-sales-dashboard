@@ -10,7 +10,7 @@ const load=(path,mocks={})=>{
  return module.exports;
 };
 const base={fileName:"acc.xlsx",totalSku:1,products:[],warnings:[],blockingErrors:0,issues:[]};
-test("ACC update never activates a preview site or a staff session; allows SPV on canonical production",async()=>{
+test("ACC staff can activate on Netlify production; preview sites cannot write",async()=>{
  let blocker=false,saves=0,reads=0,saved;
  const valid={sapArticle:"VALID",brand:"BRAND",category:"CAT",activePrice:123};
  const old={sapArticle:"CONFLICT",brand:"BRAND",category:"CAT",activePrice:100};
@@ -27,18 +27,20 @@ test("ACC update never activates a preview site or a staff session; allows SPV o
  });
  const cred=[process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,process.env.GOOGLE_PRIVATE_KEY,process.env.VERCEL_ENV];
  process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL="fixture@example.invalid";process.env.GOOGLE_PRIVATE_KEY="fixture";delete process.env.VERCEL_ENV;
- const live="m238-digimap-pim2-dashboard.ramadhandwimas13.workers.dev";
+ const live="m238.netlify.app";
  const call=(host,mode,role="spv",baseId)=>{const form=new FormData();if(baseId){form.append("partial","valid-only");form.append("baseId",baseId)}form.append("mode",mode);form.append("file",new File(["fixture"],"acc.xlsx"));return route.POST({headers:new Headers(),nextUrl:new URL("https://"+host),formData:async()=>form,cookies:{get:()=>({value:role})}})};
  try{
   assert.equal((await call("fixture-"+live,"activate")).status,403);
-  assert.equal((await call(live,"activate","staff")).status,403);
+  assert.equal((await call(live,"activate","staff")).status,200);
+  assert.equal((await call(live,"activate","")).status,401);
+  saves=0;reads=0;
   blocker=true;
-  const blocked=await call(live,"preview");assert.equal(blocked.body.previewOnly,false);assert.equal(blocked.body.preview.blockingErrors,1);
+  const blocked=await call(live,"preview","staff");assert.equal(blocked.body.previewOnly,false);assert.equal(blocked.body.preview.blockingErrors,1);
   assert.equal((await call(live,"activate")).status,409);assert.equal(reads,1);assert.equal(saves,0);
   assert.equal(blocked.body.partial.kept,1);
   assert.equal((await call(live,"activate","spv","stale")).status,409);
   assert.equal(saves,0);
-  assert.equal((await call(live,"activate","spv","active-123")).status,200);
+  assert.equal((await call(live,"activate","staff","active-123")).status,200);
   assert.deepEqual(saved.products,[old,valid]);
   blocker=false;
   assert.equal((await call(live,"activate")).status,200);assert.equal(saves,2);

@@ -6,16 +6,14 @@ import {MASTER_ID} from "@/lib/accessory-pricelist-store";
 import {validateAccessoryProducts} from "@/lib/accessory-master-validation";
 import {firstPartyAccessoryLob} from "@/lib/promo-board-catalog";
 
-import {partialMessage,planPartialUpload} from "@/lib/promo-partial-upload";
+import {partialMessage,planPartialUpload,isPromoProduction,hasPartialUploadWarning} from "@/lib/promo-partial-upload";
 import {activeJsonStream} from "@/lib/promo-board-fast-snapshot";
 
 export const runtime="nodejs";export const maxDuration=60;const MAX_BYTES=8*1024*1024;
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"cache-control":"no-store"}});
 const auth=()=>{const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;return email&&key?{email,key}:null};
 const authorized=(r:NextRequest)=>verifySessionToken(r.cookies.get(SESSION_COOKIE)?.value);
-const production=(r:NextRequest)=>process.env.VERCEL_ENV==="production"||[
- "m238-digimap-pim2-dashboard.ramadhandwimas13.workers.dev","m238.ramadhandwimas13.workers.dev",
-].includes(r.nextUrl.hostname);
+const production=(r:NextRequest)=>isPromoProduction(r.nextUrl.hostname);
 
 export async function GET(request:NextRequest){
  if(!authorized(request))return json({error:"Sesi login berakhir. Silakan login kembali."},401);const credentials=auth();if(!credentials)return json({error:"Koneksi Google Sheets belum dikonfigurasi."},503);
@@ -41,11 +39,10 @@ export async function POST(request:NextRequest){
  const credentials=auth();if(!credentials)return json({error:"Koneksi Google Sheets belum dikonfigurasi."},503);
  try{const form=await request.formData(),file=form.get("file"),mode=form.get("mode");if(!(file instanceof File)||!file.size||!/\.xlsx?$/i.test(file.name))return json({error:"Pilih file Pricelist ACC .xlsx atau .xls."},400);if(file.size>MAX_BYTES)return json({error:"Ukuran file maksimal 8 MB."},413);if(mode!=="preview"&&mode!=="activate")return json({error:"Mode Pricelist ACC tidak valid."},400);
   if(mode==="activate"&&!production(request))return json({error:"Aktivasi pricelist hanya tersedia di dashboard produksi."},403);
-  if(mode==="activate"&&!session.isSpv)return json({error:"Aktivasi Pricelist Accessories hanya untuk SPV."},403);
   let parsed;try{parsed=parseAccessoryPriceWorkbook(await file.arrayBuffer(),file.name)}catch(e){return json({error:e instanceof Error?e.message:"File Pricelist ACC tidak valid."},422)}
-  const partialRequested=form.get("partial")==="valid-only",canPartial=production(request)&&session.isSpv;
+  const partialRequested=form.get("partial")==="valid-only",canPartial=production(request);
   if(parsed.blockingErrors&&mode==="activate"&&!partialRequested)return json({error:"Ada masalah pada file. Periksa ulang sebelum aktivasi.",preview:parsed},409);
-  if(parsed.blockingErrors&&mode==="preview"&&!canPartial)return json({ok:true,preview:parsed,previewOnly:!production(request)||!session.isSpv});
+  if(parsed.blockingErrors&&mode==="preview"&&!canPartial)return json({ok:true,preview:parsed,previewOnly:!production(request)});
   if(!parsed.totalSku&&!parsed.blockingErrors)return json({error:"Tidak ada SKU Accessories yang dapat dibaca."},422);
   const [validation,snapshots]=await Promise.all([validateAccessoryProducts(parsed.products,MASTER_ID,credentials.email,credentials.key),readAccessorySnapshots(credentials,1,{fresh:true})]);
   parsed={...parsed,products:validation.products,totalBrand:validation.audit.totalBrand,warnings:[...parsed.warnings,...validation.audit.mappingProblems]};
@@ -53,8 +50,8 @@ export async function POST(request:NextRequest){
   const plan=parsed.blockingErrors&&canPartial?planPartialUpload(parsed.products,parsed.issues,active,p=>p.activePrice<=0):null;
   const candidate=plan?{...parsed,products:plan.products,totalSku:plan.products.length,totalBrand:new Set(plan.products.map(p=>p.brand.toUpperCase())).size,totalCategory:new Set(plan.products.map(p=>p.category.toUpperCase())).size,blockingErrors:0,warnings:[partialMessage(plan.summary),...parsed.warnings]}:parsed;
   const comparison=parsed.blockingErrors&&!plan?null:compareAccessoryPriceLists(active,candidate);
-  const identicalToActive=(!parsed.blockingErrors||Boolean(plan))&&sameAccessoryPriceList(active,candidate);
-  if(mode==="preview")return json({ok:true,preview:parsed,comparison,identicalToActive,audit:validation.audit,previewOnly:!production(request)||!session.isSpv,partial:plan?.summary});
+  const identicalToActive=(!parsed.blockingErrors||Boolean(plan))&&sameAccessoryPriceList(active,candidate)&&!(hasPartialUploadWarning(active?.warnings)&&!parsed.blockingErrors);
+  if(mode==="preview")return json({ok:true,preview:parsed,comparison,identicalToActive,audit:validation.audit,previewOnly:!production(request),partial:plan?.summary});
   if(partialRequested&&(!plan||form.get("baseId")!==plan.summary.baseId))return json({error:"Pricelist aktif berubah atau file tidak bisa diproses sebagian. Periksa ulang file."},409);
   if(identicalToActive)return json({ok:true,noChange:true,message:"Pricelist ACC ini sama dengan data aktif. Tidak ada perubahan yang perlu disimpan.",active});
   const saved=await saveAccessorySnapshot(credentials,candidate);

@@ -119,3 +119,22 @@ test('Accessories reserves a scan control in the only sticky header, not inside 
   assert.equal(header.findAllByProps({"data-acc-scan-slot":true}).length,0);
  }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch}
 });
+
+test('repeat year typo shows verified correction before activation and leaves historical warning in details',async()=>{
+ const originalFetch=globalThis.fetch;let view;const calls=[];
+ const corrected={...preview,issues:[{severity:'WARNING',code:'CONFIRMED_PERIOD_CORRECTION',row:1215,sapArticle:'APPMJRP4ID/A',productName:'iPhone 18 Pro Black',reason:'Tahun akhir promo dikoreksi berdasarkan periode terverifikasi.',value:'13 Januari 2026 → 13 Januari 2027'}]};
+ globalThis.fetch=async(url,options={})=>{
+  if(!options.method)return response({active:{...preview,warnings:['1109 SKU valid diproses; 16 SKU bermasalah tetap memakai data lama; 0 SKU baru belum ditambahkan.']},rows:[]});
+  calls.push([options.body.get('mode'), options.body.get('correctionBaseId')]);
+  return response(options.body.get('mode')==='preview'?{preview:corrected,correctedCount:1,correctionBaseId:'base'}:{active:corrected,noChange:true,message:'Aktif'});
+ };
+ try{
+  await act(async()=>{view=create(React.createElement(Board));await tick()});
+  assert.ok(button(view,'Catatan upload terakhir'));assert.equal(text(view.toJSON()).includes('16 SKU bermasalah'),false);
+  await openUpload(view);
+  await act(async()=>{view.root.findByProps({'aria-label':'Pilih file pricelist Device'}).props.onChange({target:{files:[new File(['x'],'device.xlsx')]}});await tick()});
+  assert.ok(text(view.toJSON()).includes('13 Januari 2026 → 13 Januari 2027'));
+  await act(async()=>{button(view,'Aktifkan dengan koreksi').props.onClick();await tick()});
+  assert.deepEqual(calls,[['preview',null],['activate','base']]);
+ }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch}
+});

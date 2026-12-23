@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
-import {partialMessage,planPartialUpload} from "@/lib/promo-partial-upload";
-import {parsePromoWorkbook} from "@/lib/promo-board-parser";
+import {partialMessage,planPartialUpload,isPromoProduction,hasPartialUploadWarning} from "@/lib/promo-partial-upload";
+import {parsePromoWorkbook,reconcileKnownPromoDates} from "@/lib/promo-board-parser";
 import {comparePromoPriceLists,samePromoPriceList} from "@/lib/promo-board-insights";
 import {readActivePromoCatalog,readPromoSnapshots,savePromoSnapshot} from "@/lib/promo-board-store";
 
@@ -52,23 +52,25 @@ export async function POST(request:NextRequest){
     if(!(file instanceof File)||!file.size||!/\.xlsx?$/i.test(file.name))return json({error:"Pilih file Pricelist Digimap .xlsx atau .xls."},400);
     if(file.size>MAX_BYTES)return json({error:"Ukuran file maksimal 8 MB."},413);
     if(mode!=="preview"&&mode!=="activate")return json({error:"Mode Promo Board tidak valid."},400);
+    const production=isPromoProduction(request.nextUrl.hostname);
+    if(mode==="activate"&&!production)return json({error:"Aktivasi pricelist hanya tersedia di dashboard produksi."},403);
 
     let parsed;
     try{parsed=parsePromoWorkbook(await file.arrayBuffer(),file.name)}catch(error){return json({error:error instanceof Error?error.message:"File Pricelist tidak valid."},422)}
     if(!parsed.totalSku&&!parsed.blockingErrors)return json({error:"Tidak ditemukan SKU device yang valid."},422);
 
     const partialRequested=form.get("partial")==="valid-only";
-    const canPartial=session.isSpv&&(process.env.VERCEL_ENV==="production"||[
-      "m238-digimap-pim2-dashboard.ramadhandwimas13.workers.dev","m238.ramadhandwimas13.workers.dev",
-    ].includes(request.nextUrl.hostname));
-    if(mode==="activate"&&partialRequested&&!canPartial)return json({error:"Update sebagian hanya untuk SPV di dashboard produksi."},403);
-    if(mode==="activate"&&parsed.blockingErrors&&!partialRequested)return json({error:"Ada masalah pada file. Periksa ulang sebelum aktivasi.",preview:parsed},409);
+    const canPartial=production;
     const active=await readActivePromoCatalog(auth);
+    const corrected=reconcileKnownPromoDates(parsed,active);
+    parsed=corrected.result;
+    if(mode==="activate"&&corrected.count&&form.get("correctionBaseId")!==active?.id)return json({error:"Periode promo dikoreksi berdasarkan data aktif. Periksa ulang hasil koreksi sebelum aktivasi.",preview:parsed},409);
+    if(mode==="activate"&&parsed.blockingErrors&&!partialRequested)return json({error:"Ada masalah pada file. Periksa ulang sebelum aktivasi.",preview:parsed},409);
     const plan=parsed.blockingErrors&&canPartial?planPartialUpload(parsed.products,parsed.issues,active):null;
     const candidate=plan?{...parsed,products:plan.products,totalSku:plan.products.length,blockingErrors:0,warnings:[partialMessage(plan.summary),...parsed.warnings]}:parsed;
     const comparison=parsed.blockingErrors&&!plan?null:comparePromoPriceLists(active,candidate);
-    const identicalToActive=(!parsed.blockingErrors||Boolean(plan))&&samePromoPriceList(active,candidate);
-    if(mode==="preview")return json({ok:true,preview:parsed,comparison,identicalToActive,partial:plan?.summary});
+    const identicalToActive=(!parsed.blockingErrors||Boolean(plan))&&samePromoPriceList(active,candidate)&&!(hasPartialUploadWarning(active?.warnings)&&!parsed.blockingErrors);
+    if(mode==="preview")return json({ok:true,preview:parsed,comparison,identicalToActive,partial:plan?.summary,previewOnly:!production,correctedCount:corrected.count,correctionBaseId:corrected.count?active?.id:undefined});
     if(partialRequested&&(!plan||form.get("baseId")!==plan.summary.baseId))return json({error:"Pricelist aktif berubah atau file tidak bisa diproses sebagian. Periksa ulang file."},409);
     if(identicalToActive)return json({ok:true,noChange:true,message:"Pricelist ini sama dengan data aktif. Tidak ada perubahan yang disimpan.",active});
 
