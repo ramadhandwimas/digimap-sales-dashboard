@@ -85,9 +85,9 @@ export default function LoginPage() {
     return () => controller.abort();
   }, []);
 
-  const [nik, setNik] = useState(""),
-    [password, setPassword] = useState(""),
-    [show, setShow] = useState(false),
+  const [show, setShow] = useState(false),
+    nikRef = useRef<HTMLInputElement>(null),
+    passwordRef = useRef<HTMLInputElement>(null),
     [loading, setLoading] = useState(false),
     [success, setSuccess] = useState(false),
     [statusText, setStatusText] = useState(""),
@@ -97,6 +97,14 @@ export default function LoginPage() {
 
   const login = async (event: React.FormEvent) => {
     event.preventDefault();
+    // Safari autofill may fill the actual input without firing React change events.
+    const nik = nikRef.current?.value.trim() ?? "";
+    const password = passwordRef.current?.value ?? "";
+    if (!nik || !password) {
+      setError("NIK dan password wajib diisi.");
+      return;
+    }
+    if (loading || success) return;
     setLoading(true);
     setSuccess(false);
     setStatusText("Signing you in…");
@@ -249,7 +257,7 @@ export default function LoginPage() {
               </p>
             </div>
 
-            <form onSubmit={login} className="login-stage login-stage-2 space-y-4">
+            <form method="post" onSubmit={login} className="login-stage login-stage-2 space-y-4">
               <label className="block">
                 <span className="mb-2 block text-[11px] font-bold uppercase tracking-[0.16em] text-slate-300/70">
                   NIK / ID Team
@@ -257,8 +265,8 @@ export default function LoginPage() {
                 <span className="login-field flex h-[54px] items-center gap-3 rounded-2xl border border-white/[0.11] bg-white/[0.055] px-4 transition focus-within:border-blue-300/45 focus-within:bg-white/[0.08] focus-within:ring-4 focus-within:ring-blue-500/10">
                   <UserRound className="size-[18px] shrink-0 text-blue-200/65" />
                   <input
-                    value={nik}
-                    onChange={(event) => setNik(event.target.value)}
+                    ref={nikRef}
+                    required
                     inputMode="numeric"
                     autoComplete="username"
                     autoCapitalize="none"
@@ -277,8 +285,8 @@ export default function LoginPage() {
                   <LockKeyhole className="size-[18px] shrink-0 text-blue-200/65" />
                   <input
                     type={show ? "text" : "password"}
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
+                    ref={passwordRef}
+                    required
                     autoComplete="current-password"
                     placeholder="Masukkan password"
                     className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold text-white outline-none placeholder:font-medium placeholder:text-slate-500"
@@ -310,7 +318,8 @@ export default function LoginPage() {
               ) : null}
 
               <button
-                disabled={loading || success || !nik.trim() || !password}
+                type="submit"
+                disabled={loading || success}
                 className={`login-button group relative mt-2 flex h-[54px] w-full items-center justify-center gap-2 overflow-hidden rounded-2xl px-4 text-sm font-black text-white transition duration-300 disabled:cursor-not-allowed disabled:hover:translate-y-0 ${success ? "login-success bg-[#22c989] shadow-[0_15px_34px_rgba(34,201,137,.28)]" : "bg-gradient-to-r from-[#2859ff] via-[#5568ff] to-[#885df7] shadow-[0_15px_34px_rgba(74,88,255,.32)] hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(74,88,255,.42)] disabled:opacity-45"}`}
               >
                 <span className="login-button-shine absolute inset-y-0 -left-1/2 w-1/3 skew-x-[-18deg] bg-white/20 blur-md transition-all duration-700 group-hover:left-[120%]" />
