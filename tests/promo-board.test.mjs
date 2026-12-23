@@ -265,11 +265,11 @@ test("mobile Promo Board explains incomplete and unread SOH without hiding conte
   assert.match(panel,/padding-bottom:calc\(120px \+ env\(safe-area-inset-bottom\)\)/);
 });
 
-test("desktop sidebar keeps Promo Board as a native administration menu",()=>{
+test("desktop sidebar keeps Price List & Promo in Kasir without fallback duplication",()=>{
  const dashboard=fs.readFileSync(new URL("../components/dashboard-v3.tsx",import.meta.url),"utf8");
  const fallback=fs.readFileSync(new URL("../components/m238-promo-board-navigation.tsx",import.meta.url),"utf8");
- assert.match(dashboard,/key: "promo-board"[\s\S]*label: "Promo Board"[\s\S]*href: "\/promo-board"/);
- assert.match(fallback,/some\(b=>label\(b\)===\"Promo Board\"\)/);
+ assert.match(dashboard,/key: "promo-board"[\s\S]*label: "Price List & Promo"[\s\S]*href: "\/promo-board"/);
+ assert.ok(fallback.includes('["Kasir","Price List & Promo","Promo Board"].includes(label(b))'));
 });
 
 test("missing required header fails closed",()=>{
@@ -288,12 +288,12 @@ function routeWith({authenticated=true,spv=false,snapshots=[],save=async()=>({id
   });
 }
 
-function promoRequest({mode="preview",file,origin="https://m238.test",contentLength,host="https://m238.test",baseId}={}){
+function promoRequest({mode="preview",file,origin="https://m238.netlify.app",contentLength,host="https://m238.netlify.app",baseId,correctionBaseId}={}){
   const headers=new Headers({origin});
   if(contentLength!=null)headers.set("content-length",String(contentLength));
   return{
     cookies:{get:()=>({value:"session"})},headers,nextUrl:new URL(host),
-    formData:async()=>{const form=new FormData();if(file)form.set("file",file);form.set("mode",mode);if(baseId){form.set("partial","valid-only");form.set("baseId",baseId)}return form;},
+    formData:async()=>{const form=new FormData();if(file)form.set("file",file);form.set("mode",mode);if(correctionBaseId)form.set("correctionBaseId",correctionBaseId);if(baseId){form.set("partial","valid-only");form.set("baseId",baseId)}return form;},
   };
 }
 
@@ -340,7 +340,7 @@ test("activation with a blocking conflict is rejected without writing",async()=>
   assert.equal(response.status,409);assert.equal(response.body.preview.blockingErrors,1);assert.equal(saves,0);
 }));
 
-test("Device SPV applies valid updates while retaining old price and dates for a rejected SKU",async()=>withCredentials(async()=>{
+test("Device staff applies valid updates while retaining old price and dates for a rejected SKU",async()=>withCredentials(async()=>{
   const active={...parse([{sap:"KEEP1",normal:300,promo:280}]),id:"base"},host="https://m238.ramadhandwimas13.workers.dev";
   let saved;
   const request=(mode,baseId)=>promoRequest({mode,baseId,host,origin:host,file:excelFile([{sap:"KEEP1",normal:600,promo:550,remarks:"Promo 26 November 2026 - 13 Januari 2026"},{sap:"VALID1",normal:300,promo:299}])});
@@ -348,7 +348,7 @@ test("Device SPV applies valid updates while retaining old price and dates for a
   assert.equal((await route.POST(request("preview"))).body.partial.kept,1);
   assert.equal((await route.POST(request("activate","stale"))).status,409);
   assert.equal(saved,undefined);
-  assert.equal((await routeWith({snapshots:[active]}).POST(request("activate","base"))).status,403);
+  assert.equal((await routeWith({snapshots:[active]}).POST(request("activate","base"))).status,200);
   assert.equal((await route.POST(request("activate","base"))).status,200);
   assert.deepEqual(saved.products[0],active.products[0]);
   assert.equal(saved.products[1].promotionPrice,299);
@@ -401,3 +401,25 @@ test("supplied real pricelist fixture parses read-only without blocking errors",
   assert.equal(result.totalSku,1034);
   assert.equal(result.blockingErrors,0);
 });
+
+test("Netlify staff can preview and activate confirmed recurring year typo, but preview host cannot write",async()=>withCredentials(async()=>{
+ const correct={sap:"KEEP1",normal:300,promo:280,remarks:"Promo 26 November 2026 - 13 Januari 2027"};
+ const input={...correct,normal:400,promo:350,remarks:"Promo 26 November 2026 - 13 Januari 2026"};
+ const active={...parse([correct]),id:"base",warnings:["0 SKU valid diproses; 1 SKU bermasalah tetap memakai data lama; 0 SKU baru belum ditambahkan."]};
+ let saved;
+ const route=routeWith({snapshots:[active],save:async(_auth,catalog)=>{saved=catalog;return{id:"saved",uploadedAt:"now"}}});
+ const file=excelFile([input]);
+ const pre=await route.POST(promoRequest({file}));
+ assert.equal(pre.status,200);assert.equal(pre.body.correctedCount,1);assert.equal(pre.body.preview.blockingErrors,0);assert.equal(pre.body.preview.products[0].promoEndDate,"2027-01-13");
+ assert.equal(pre.body.preview.products[0].promotionPrice,350);
+ assert.equal((await route.POST(promoRequest({mode:"activate",file}))).status,409);
+ assert.equal((await route.POST(promoRequest({mode:"activate",file,correctionBaseId:"stale"}))).status,409);
+ assert.equal((await route.POST(promoRequest({mode:"activate",file,host:"https://deploy-preview-153--m238.netlify.app",origin:"https://deploy-preview-153--m238.netlify.app",correctionBaseId:"base"}))).status,403);
+ assert.equal(saved,undefined);
+ assert.equal((await route.POST(promoRequest({mode:"activate",file,correctionBaseId:"base"}))).status,200);
+ assert.equal(saved.products[0].promoEndDate,"2027-01-13");assert.equal(saved.products[0].promotionPrice,350);
+ assert.equal(saved.warnings.some(w=>w.includes("SKU valid diproses;")),false);
+ const wrong=excelFile([{...input,remarks:"Promo 26 November 2026 - 14 Januari 2026"}]);
+ const unresolved=await route.POST(promoRequest({file:wrong}));
+ assert.equal(unresolved.body.correctedCount,0);assert.equal(unresolved.body.preview.blockingErrors,1);
+}));

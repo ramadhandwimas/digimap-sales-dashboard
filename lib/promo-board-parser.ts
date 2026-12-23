@@ -6,7 +6,7 @@ export type PromoPeriodType = "DATE_RANGE" | "FURTHER_NOTICE" | "SINGLE_DATE" | 
 export type PromoIssueSeverity = "INFO" | "WARNING" | "BLOCKING";
 export type PromoIssue = {
   severity: PromoIssueSeverity;
-  code: "DUPLICATE_IDENTICAL" | "DUPLICATE_CONFLICT" | "INVALID_PRICE" | "MISSING_PRICE" | "INVALID_PERIOD" | "UNKNOWN_PERIOD";
+  code: "DUPLICATE_IDENTICAL" | "DUPLICATE_CONFLICT" | "INVALID_PRICE" | "MISSING_PRICE" | "INVALID_PERIOD" | "UNKNOWN_PERIOD" | "CONFIRMED_PERIOD_CORRECTION";
   row: number;
   firstRow?: number;
   sapArticle: string;
@@ -324,4 +324,33 @@ export function parsePromoWorkbook(buffer: ArrayBuffer, fileName: string, now = 
 
   const warnings=issues.filter(issue=>issue.severity!=="INFO").map(issue=>`Baris ${issue.row}${issue.sapArticle?` • ${issue.sapArticle}`:""}: ${issue.reason}`);
   return { fileName, sheetName, priceListDate, totalRows: rows.length, totalSku: products.length, products, warnings,issues,blockingErrors:issues.filter(issue=>issue.severity==="BLOCKING").length };
+}
+
+// Correct a repeat of a previously verified cross-year typo only if the same
+// SAP, product description, start date, end day/month and complete promotion
+// wording match the active catalog apart from the erroneous end year.
+export function reconcileKnownPromoDates(result:PromoParseResult,active:PromoParseResult|null,now=new Date()){
+  if(!active||!result.blockingErrors)return{result,count:0};
+  const key=(s:string)=>s.trim().toUpperCase().replace(/\s+/g,"");
+  const norm=(s:string)=>s.trim().toLowerCase().replace(/[–—]/g,"-").replace(/\s+/g," ").replace(/january/g,"januari");
+  const prior=new Map(active.products.map(p=>[key(p.sapArticle),p]));
+  const blockers=new Map<string,PromoIssue[]>();
+  for(const i of result.issues)if(i.severity==="BLOCKING"){const k=key(i.sapArticle);blockers.set(k,[...(blockers.get(k)||[]),i]);}
+  const fixed=new Set<string>();
+  const products=result.products.map(p=>{
+    const k=key(p.sapArticle),old=prior.get(k),issues=blockers.get(k);
+    if(!old||!issues?.length||issues.some(i=>i.code!=="INVALID_PERIOD")||norm(old.sapDescription)!==norm(p.sapDescription)||old.promoPeriodType!=="DATE_RANGE"||!p.promoStartDate||!p.promoEndDate||!old.promoEndDate||old.promoStartDate!==p.promoStartDate||p.promoStartDate<=p.promoEndDate||old.promoEndDate<=p.promoStartDate)return p;
+    const year=Number(p.promoEndDate.slice(0,4)),correctYear=Number(old.promoEndDate.slice(0,4));
+    if(correctYear!==year+1||old.promoEndDate.slice(4)!==p.promoEndDate.slice(4)||p.promoStartDate.slice(0,4)!==String(year))return p;
+    const corrected=p.remarks.replace(new RegExp(String(year)+"(?=\\s*$)"),String(correctYear));
+    if(corrected===p.remarks||norm(corrected)!==norm(old.remarks))return p;
+    const date=parsePromoPeriod(corrected,now);
+    if(date.error||date.start!==old.promoStartDate||date.end!==old.promoEndDate)return p;
+    fixed.add(k);
+    return {...p,remarks:corrected,promoEndDate:date.end,promoPeriodType:date.type,promoStatus:date.status,daysRemaining:date.daysRemaining};
+  });
+  if(!fixed.size)return{result,count:0};
+  const corrected= new Map(products.map(p=>[key(p.sapArticle),p]));
+  const issues:PromoIssue[]=result.issues.map(i=>fixed.has(key(i.sapArticle))&&i.code==="INVALID_PERIOD"?{...i,severity:"WARNING",code:"CONFIRMED_PERIOD_CORRECTION",reason:"Tahun akhir promo dikoreksi berdasarkan periode yang sudah terverifikasi untuk SAP yang sama.",value:i.value+" → "+corrected.get(key(i.sapArticle))?.remarks}:i);
+  return {result:{...result,products,issues,blockingErrors:issues.filter(i=>i.severity==="BLOCKING").length,warnings:issues.filter(i=>i.severity!=="INFO").map(i=>`Baris ${i.row} • ${i.sapArticle}: ${i.reason}`)},count:fixed.size};
 }

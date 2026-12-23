@@ -33,26 +33,26 @@ export default function AccessoryPricelistUpload({kind="accessory",onBusyChange}
    const body=new FormData();body.append("file",file);body.append("mode",mode);
    if(mode==="import"&&result)body.append("planId",result.planId);
    const response=await fetch(device?"/api/upload-device-pricelist":"/api/upload-accessory-pricelist",{method:"POST",body,cache:"no-store"});
-   const payload=await response.json().catch(()=>({error:response.status===401?"Sesi login berakhir. Silakan login kembali.":response.status===413?"File terlalu besar. Maksimal 4 MB.":"Server belum merespons dengan benar. Coba cek pricelist lagi."}));
+   const payload=await response.json().catch(()=>({error:response.status===401?"Sesi login berakhir. Silakan login kembali.":response.status===413?"File terlalu besar. Maksimal 4 MB.":"Server belum merespons dengan benar. Coba cek data Master lagi."}));
    if(!response.ok){
     if(payload.planId)setResult(payload);
     setNeedsRecheck(true);
-    throw new Error(payload.error||"Upload gagal. Coba cek pricelist ulang.");
+    throw new Error(payload.error||"Upload gagal. Coba cek data Master ulang.");
    }
    setResult(payload);setNeedsRecheck(false);
-   if(mode==="import"&&Number(payload.imported)>0){const last={fileName:file.name,timestamp:new Date().toISOString(),count:Number(payload.imported)};try{localStorage.setItem(`m238-pricelist-import-${kind}`,JSON.stringify(last));window.dispatchEvent(new Event(importEvent));window.dispatchEvent(new CustomEvent("m238:data-activity",{detail:{label:device?"Upload Pricelist Device":"Upload Pricelist Accessories & VAS",detail:`${file.name} · ${payload.imported} produk`,count:Number(payload.imported),type:device?"PRICELIST_DEVICE":"PRICELIST_ACCESSORY"}}))}catch{}}
+   if(mode==="import"&&Number(payload.imported)>0){const last={fileName:file.name,timestamp:new Date().toISOString(),count:Number(payload.imported)};try{localStorage.setItem(`m238-pricelist-import-${kind}`,JSON.stringify(last));window.dispatchEvent(new Event(importEvent));window.dispatchEvent(new CustomEvent("m238:data-activity",{detail:{label:device?"Perbarui Master Device":"Perbarui Master Aksesoris",detail:`${file.name} · ${payload.imported} produk`,count:Number(payload.imported),type:device?"PRICELIST_DEVICE":"PRICELIST_ACCESSORY"}}))}catch{}}
   }catch(e){setNeedsRecheck(true);setError(e instanceof Error?e.message:"Upload gagal.")}
   finally{active.current=false;setBusy(null);onBusyChange?.(false)}
  }
- return <section className="acc-pricelist" aria-label={device?"Upload Pricelist Device":"Upload Pricelist Accessories dan VAS"}>
-  <div className="acc-heading"><FileSpreadsheet size={22}/><div><h3>{device?"Upload Pricelist Device":"Upload Pricelist Accessories & VAS"}</h3><p>{device?"Tambahkan unit baru beserta kategori dan Type/model ke Master. AirPods tetap masuk Accessories.":"Tambahkan Accessories serta VAS Qoala, Telkomsel, XL, dan Indosat ke Master."}</p></div></div>
+ return <section className="acc-pricelist" aria-label={device?"Perbarui Master Device":"Perbarui Master Aksesoris"}>
+  <div className="acc-heading"><FileSpreadsheet size={22}/><div><h3>{device?"Perbarui Master Device":"Perbarui Master Aksesoris"}</h3><p>{device?"Tambahkan unit baru beserta kategori dan Type/model ke Master. AirPods tetap masuk Accessories.":"Tambahkan Accessories serta VAS Qoala, Telkomsel, XL, dan Indosat ke Master."}</p><p><strong>Hanya data Master.</strong> Tidak mengubah harga jual di Price List &amp; Promo.</p></div></div>
   <ol className="acc-steps" aria-label="Tahapan upload">{steps.map((label,index)=><li key={label} data-state={index<step?"complete":index===step?"current":"waiting"} aria-current={index===Math.min(step,2)?"step":undefined}><b>{index<step?"✓":index+1}</b><span>{label}</span></li>)}</ol>
   {lastImport?<div className="acc-last-import"><strong>Terakhir berhasil di perangkat ini</strong><span>{lastImport.fileName}</span><small>{new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"}).format(new Date(lastImport.timestamp))} WIB · {lastImport.count} produk ditambahkan</small></div>:null}
-  <label htmlFor={inputId}>File pricelist (.xlsx / .xls, maks. 4 MB)</label>
+  <label htmlFor={inputId}>File Excel sumber Master (.xlsx / .xls, maks. 4 MB)</label>
   <input id={inputId} type="file" accept=".xlsx,.xls" disabled={!!busy||repairBusy} onChange={e=>{setFile(e.target.files?.[0]||null);setResult(null);setError("");setNeedsRecheck(false)}}/>
   <div className="acc-actions">
    <button type="button" disabled={!file||!!busy||repairBusy} onClick={()=>void run("preview")}>
-    {busy==="preview"?<LoaderCircle className="animate-spin" size={17}/>:<FileSpreadsheet size={17}/>}{busy==="preview"?"Mengecek Master…":"Cek Pricelist"}
+    {busy==="preview"?<LoaderCircle className="animate-spin" size={17}/>:<FileSpreadsheet size={17}/>}{busy==="preview"?"Mengecek Master…":"Cek Data Master"}
    </button>
    {result&&result.newCount>0&&result.imported===undefined?<button type="button" className="acc-primary" disabled={!!busy||repairBusy||needsRecheck} onClick={()=>void run("import")}>
     {busy==="import"?<LoaderCircle className="animate-spin" size={17}/>:<Upload size={17}/>}{busy==="import"?"Menyimpan…":`Tambahkan ${result.newCount.toLocaleString("id-ID")} Produk`}
@@ -61,7 +61,7 @@ export default function AccessoryPricelistUpload({kind="accessory",onBusyChange}
   <details className="acc-help"><summary>Panduan file dan langkah berikutnya</summary><p className="acc-note">{device?"Upload pricelist Apple Device dengan kolom SAP Article dan SAP Description / SAPDescription. Periksa preview lalu tambahkan produk baru. Setelah tersimpan, cek Master Device terlebih dahulu lalu perbaiki Data Copas bila masih ada N/A. Untuk Daily Sales aktif, upload ulang SPW setelah impor.":"Pengecekan memakai SAP Article dan isi Master terbaru. AppleCare tetap Accessories; Qoala, Telkomsel, XL, dan Indosat masuk VAS. Produk yang belum cocok akan ditampilkan untuk diperiksa."}</p></details>
   {file?<p className="acc-file-name">{file.name} · {(file.size/1024).toLocaleString("id-ID",{maximumFractionDigits:0})} KB</p>:null}
   {busy?<p role="status" className="acc-progress"><LoaderCircle className="animate-spin" size={16}/>{busy==="import"?"Menyimpan produk ke Master. Tunggu hingga selesai.":"Membaca file dan mencocokkan SAP Article dengan Master…"}</p>:null}
-  {error?<div role="alert" className="acc-error"><p>{error}</p><p>File dan hasil pemeriksaan tetap tersedia. Klik Cek Pricelist untuk memeriksa ulang sebelum menyimpan.</p></div>:null}
+  {error?<div role="alert" className="acc-error"><p>{error}</p><p>File dan hasil pemeriksaan tetap tersedia. Klik Cek Data Master untuk memeriksa ulang sebelum menyimpan.</p></div>:null}
   {result?<div aria-live="polite" className="acc-results">
    {result.message?<p className="acc-success">{result.message}</p>:null}
    <div className="acc-counts">

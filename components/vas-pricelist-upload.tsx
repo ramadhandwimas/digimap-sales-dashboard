@@ -16,15 +16,15 @@ export default function VasPricelistUpload({onBusyChange}:{onBusyChange?:(busy:b
   try{
    const form=new FormData();form.set("file",file);form.set("mode",mode);if(mode==="import"&&preview)form.set("planId",preview.planId);
    const r=await fetch("/api/upload-vas-pricelist",{method:"POST",body:form,cache:"no-store"});const payload:Preview=await r.json().catch(()=>({error:"Respons dashboard tidak terbaca. Periksa ulang sebelum menyimpan."}));
-   if(!r.ok){if(mode==="import")setPreview(null);throw Error(payload.error||"Pricelist VAS belum bisa diproses.")}
+   if(!r.ok){if(mode==="import")setPreview(null);throw Error(payload.error||"Data Master VAS belum bisa diproses.")}
    setPreview(payload);setLimit(25);if(mode==="import")setSaved(Number(payload.imported)||0);
   }catch(e){if(mode==="import")setPreview(null);setError(e instanceof Error?e.message:"Gagal membaca file.")}
   finally{setBusy(null);onBusyChange?.(false)}
  }
- return <section className="acc-pricelist space-y-4" aria-label="Upload Pricelist VAS">
-   <div><h3 className="text-lg font-bold">Upload Pricelist VAS</h3><p>File Provider &amp; Protection untuk Qoala, Telkomsel, XL, dan Indosat.</p></div>
+ return <section className="acc-pricelist space-y-4" aria-label="Perbarui Master VAS">
+   <div><h3 className="text-lg font-bold">Perbarui Master VAS</h3><p>File Provider &amp; Protection untuk Qoala, Telkomsel, XL, dan Indosat.</p><p><strong>Hanya data Master.</strong> Tidak mengubah harga jual di Price List &amp; Promo.</p></div>
    <label className="block">File Excel (maks. 4 MB)<input className="block w-full" type="file" accept=".xls,.xlsx" disabled={!!busy} onChange={e=>{const f=e.target.files?.[0]??null;setFile(f&&f.size<=4*1024*1024?f:null);setPreview(null);setSaved(null);setError(f&&f.size>4*1024*1024?"Ukuran file maksimal 4 MB.":"")}}/></label>
-   <button className="rounded-xl border px-4 py-2 font-semibold" disabled={!file||!!busy} onClick={()=>void run("preview")}>{busy==="preview"?"Membaca file…":"Cek Pricelist VAS"}</button>
+   <button className="rounded-xl border px-4 py-2 font-semibold" disabled={!file||!!busy} onClick={()=>void run("preview")}>{busy==="preview"?"Membaca file…":"Cek Data Master VAS"}</button>
    {error?<p role="alert" className="text-red-700 dark:text-red-300">{error}</p>:null}
    {saved!==null?<p role="status">{saved?saved+" artikel VAS baru ditambahkan ke Master.":"Tidak ada artikel VAS baru yang disimpan."} Accessories, artikel lama, dan harga aktif tidak diubah.</p>:null}
    {preview?<div className="space-y-3">

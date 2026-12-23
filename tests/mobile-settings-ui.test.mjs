@@ -21,20 +21,26 @@ globalThis.window={scrollTo:()=>{},addEventListener:(...args)=>browserEvents.add
 const preview={total:1,newCount:1,deviceCount:1,accessoryCount:0,vasCount:0,existing:0,duplicates:0,ignored:0,reviewCount:0,preview:[['APPLE','APP18','iPhone 18','IPHONE','IPHONE 18','DEVICES','APPLE']],review:[],planId:'plan-1'};
 const response=(body,ok=true)=>({ok,json:async()=>body});
 
-test('Settings opens independent tool pages, locks back while working, and groups appearance controls',async()=>{
+test('Kasir opens independent tool pages, locks back while working, and Settings groups appearance controls',async()=>{
  const changes=[],busy=[];let view;
  await act(async()=>{view=create(React.createElement(More,{theme:'classic',motion:'smooth',motionStyle:'clean',font:'system',onTheme:v=>changes.push(v),onMotion:()=>{},onMotionStyle:()=>{},onFont:()=>{},onAction:()=>{},onBusyChange:v=>busy.push(v)}))});
  assert.ok(button(view,'Versi Lama'));
  await act(async()=>button(view,'Settings').props.onClick());
  assert.equal(view.root.findAllByType('h1')[0].children.join(''),'Settings');
  assert.equal(view.root.findAllByType('tool-page').length,0);
- await act(async()=>button(view,'Pricelist Device').props.onClick());
+ assert.equal(button(view,'Master Device'),undefined);
+ assert.equal(button(view,'Tom & Jerry'),undefined);
+ await act(async()=>view.root.findByProps({'aria-label':'Kembali ke More'}).props.onClick());
+ await act(async()=>button(view,'Kasir').props.onClick());
+ await act(async()=>button(view,'Master Device').props.onClick());
  assert.equal(view.root.findByType('tool-page').props.kind,'device');
  assert.ok(!view.root.findByProps({className:'m238-settings m238-settings-tool'}).props.className.includes('m238m-more'));
  await act(async()=>view.root.findByType('tool-page').props.onBusyChange(true));
- assert.equal(view.root.findByProps({'aria-label':'Kembali ke Settings'}).props.disabled,true);
+ assert.equal(view.root.findByProps({'aria-label':'Kembali ke Kasir'}).props.disabled,true);
  await act(async()=>view.root.findByType('tool-page').props.onBusyChange(false));
- await act(async()=>view.root.findByProps({'aria-label':'Kembali ke Settings'}).props.onClick());
+ await act(async()=>view.root.findByProps({'aria-label':'Kembali ke Kasir'}).props.onClick());
+ await act(async()=>view.root.findByProps({'aria-label':'Kembali ke More'}).props.onClick());
+ await act(async()=>button(view,'Settings').props.onClick());
  await act(async()=>button(view,'Tampilan').props.onClick());
  assert.equal(view.root.findAllByType('h1')[0].children.join(''),'Tampilan');
  await act(async()=>button(view,'Midnight Pro').props.onClick());
@@ -71,14 +77,14 @@ test('upload keeps file and preview on failure, requires a fresh check, and reco
   await act(async()=>{view=create(React.createElement(Uploader,{kind:'device',onBusyChange:v=>busy.push(v)}))});
   const file=new File(['fake Excel'],'device.xlsx');
   await act(async()=>view.root.findByType('input').props.onChange({target:{files:[file]}}));
-  await act(async()=>{button(view,'Cek Pricelist').props.onClick();await tick()});
+  await act(async()=>{button(view,'Cek Data Master').props.onClick();await tick()});
   assert.ok(button(view,'Tambahkan 1 Produk'));assert.ok(view.root.findAllByType('details').some(node=>node.props.open===true));
   globalThis.fetch=async()=>{throw new Error('Koneksi terputus')};
   await act(async()=>{button(view,'Tambahkan 1 Produk').props.onClick();await tick()});
   assert.ok(text(view.toJSON()).includes('APP18'));assert.ok(text(view.toJSON()).includes('device.xlsx'));
   assert.equal(button(view,'Tambahkan 1 Produk').props.disabled,true);
   globalThis.fetch=async(_url,options)=>response(options.body.get('mode')==='preview'?preview:{...preview,imported:1,message:'1 produk berhasil ditambahkan'});
-  await act(async()=>{button(view,'Cek Pricelist').props.onClick();await tick()});
+  await act(async()=>{button(view,'Cek Data Master').props.onClick();await tick()});
   assert.equal(button(view,'Tambahkan 1 Produk').props.disabled,false);
   await act(async()=>{button(view,'Tambahkan 1 Produk').props.onClick();await tick()});
   assert.equal(button(view,'Tambahkan 1 Produk'),undefined);
@@ -93,6 +99,7 @@ test('device pricelist includes Master Device repair before Data Copas repair',a
  let view;await act(async()=>{view=create(React.createElement(Uploader,{kind:'device'}))});
  try{
   assert.equal(view.root.findByType('master-check').props.scope,'device');
+  assert.match(text(view.toJSON()),/Hanya data Master.*Tidak mengubah harga jual/);
   assert.equal(view.root.findByType('copas-check').props.scope,'device');
  }finally{await act(async()=>view.unmount())}
 });
@@ -103,7 +110,7 @@ test('double tapping check sends one request and busy controls unlock when it fi
  try{
   await act(async()=>{view=create(React.createElement(Uploader))});
   await act(async()=>view.root.findByType('input').props.onChange({target:{files:[new File(['x'],'accessory.xlsx')]}}));
-  const click=button(view,'Cek Pricelist').props.onClick;
+  const click=button(view,'Cek Data Master').props.onClick;
   await act(async()=>{click();click()});
   assert.equal(requests,1);assert.equal(view.root.findByType('input').props.disabled,true);
   assert.ok(view.root.findByProps({role:'status'}));
@@ -140,13 +147,13 @@ test('category tools return to their category, retain busy locks and preserve ex
  await act(async()=>{view=create(React.createElement(More,{theme:'classic',motion:'smooth',motionStyle:'clean',font:'system',onTheme:()=>{},onMotion:()=>{},onMotionStyle:()=>{},onFont:()=>{},onAction:v=>actions.push(v),onBusyChange:v=>busy.push(v)}))});
  try{
   for(const [category,tools] of [
-   ['Data Penjualan',[['Upload SPW','spw-upload'],['No Exchange Invoice',null],['Cut Off Data','cutoff']]],
-   ['Stok Toko',[['Upload SOH','soh-upload']]],
-   ['Settings',[['Clear SPW','spw-clear'],['Clear SOH','soh-clear']]],
+   ['Data Penjualan',[['Upload SPW','spw-upload'],['No Exchange Invoice',null],['Cut Off Data','cutoff'],['Clear SPW','spw-clear']]],
+   ['Stok Toko',[['Upload SOH','soh-upload'],['Clear SOH','soh-clear']]],
+   ['Settings',[]],
   ]){
    if(category==='Data Penjualan')await act(async()=>button(view,'Kasir').props.onClick());
    await act(async()=>button(view,category).props.onClick());
-   if(category==='Settings')assert.deepEqual(view.root.findAllByType('h2').map(text),['Data Master','Cetak Label','Pemeriksaan & Riwayat','Preferensi','Admin']);
+   if(category==='Settings')assert.deepEqual(view.root.findAllByType('h2').map(text),['Pemeriksaan & Riwayat','Preferensi']);
    for(const [label,tool] of tools){
     await act(async()=>button(view,label).props.onClick());
     assert.equal(text(view.root.findByType('h1')),label);const page=view.root.findByType('tool-page');
@@ -175,6 +182,64 @@ test('compact version controls sit beside More heading and are absent from Setti
  try{
   const heading=view.root.findByProps({className:'m238-more-heading'});assert.equal(heading.findAllByType('button').length,2);assert.equal(button(view,'Mobile').props['aria-pressed'],true);
   await act(async()=>button(view,'Settings').props.onClick());assert.equal(button(view,'Versi Lama'),undefined);assert.equal(button(view,'Mobile'),undefined);
-  await act(async()=>button(view,'Pricelist Device').props.onClick());assert.equal(view.root.findAllByProps({className:'m238-settings-version'}).length,0);
+  await act(async()=>view.root.findByProps({'aria-label':'Kembali ke More'}).props.onClick());await act(async()=>button(view,'Kasir').props.onClick());await act(async()=>button(view,'Master Device').props.onClick());assert.equal(view.root.findAllByProps({className:'m238-settings-version'}).length,0);
+ }finally{await act(async()=>view.unmount())}
+});
+
+test('Kasir/Settings/Stok have one menu location for operational tools; routes and back still work',async()=>{
+ let view;await act(async()=>{view=create(React.createElement(More,{theme:'classic',motion:'smooth',motionStyle:'clean',font:'system',onTheme:()=>{},onMotion:()=>{},onMotionStyle:()=>{},onFont:()=>{},onAction:()=>{}}))});
+ try{
+  await act(async()=>button(view,'Settings').props.onClick());
+  for(const label of ['Master Device','Master Aksesoris','Master VAS','Tom & Jerry','Perbaiki Data Copas','Clear SPW','Clear SOH','Upload SOH'])assert.equal(button(view,label),undefined,label);
+  for(const label of ['Limit Netlify','Cek Masalah Data','Riwayat Aktivitas','Tampilan'])assert.ok(button(view,label),label);
+  await act(async()=>view.root.findByProps({'aria-label':'Kembali ke More'}).props.onClick());
+  await act(async()=>button(view,'Kasir').props.onClick());
+  const labels=view.root.findAllByType('button').map(text);
+  assert.ok(view.root.findAllByType('h2').map(text).includes('Data Master — bukan harga jual'));
+  for(const label of ['Perbarui Master Device','Perbarui Master Aksesoris','Perbarui Master VAS','Perbaiki Data Copas','Tom & Jerry','Price Ticket','Mading'])assert.equal(labels.filter(t=>t.startsWith(label)).length,1,label);
+  assert.equal(labels.filter(t=>t.startsWith('Upload SPW')).length,0);
+  await act(async()=>button(view,'Data Penjualan').props.onClick());
+  for(const label of ['Upload SPW','Cut Off Data','No Exchange Invoice','Cek Invoice Exchange/Cancel','Compile Data M996','BNPL','Clear SPW'])assert.ok(button(view,label),label);
+  assert.equal(button(view,'Clear SOH'),undefined);
+  assert.equal(button(view,'Perbaiki Data Copas'),undefined);
+  await act(async()=>view.root.findByProps({'aria-label':'Kembali ke Kasir'}).props.onClick());
+  const section=view.root.findAllByType('section').find(s=>text(s).includes('Data Master — bukan harga jual'));
+  assert.ok(section.findAllByType('button').some(b=>text(b).startsWith('Perbaiki Data Copas')));
+  await act(async()=>button(view,'Perbaiki Data Copas').props.onClick());
+  assert.equal(text(view.root.findByType('h1')),'Perbaiki Data Copas');
+  await act(async()=>view.root.findByProps({'aria-label':'Kembali ke Kasir'}).props.onClick());
+ }finally{await act(async()=>view.unmount())}
+});
+test('desktop Settings no longer contains upload or label shortcuts; each relocated menu is mapped to a real tool',()=>{
+ const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const settings=read('components/m238-settings-enhancer.tsx');
+ assert.match(settings,/const tabs:Tab\[\]=\["general","appearance","operations","system"\]/);
+ assert.doesNotMatch(settings,/AccessoryPricelistUpload|DataCopasRepair|VasPricelistUpload/);
+ const dashboard=read('components/dashboard-v3.tsx');
+ const nav=dashboard.slice(dashboard.indexOf('navGroups = ['),dashboard.indexOf('sidebarGroupIconColor ='));
+ for(const label of ['Upload SPW','Perbarui Master Device','Perbarui Master Aksesoris','Perbarui Master VAS','Perbaiki Data Copas','Tom & Jerry','SOH','BNPL & Trade-In','Price List & Promo','Clear SPW (Admin)','Clear SOH (Admin)','Upload SOH','Stock Request MD','Mading'])assert.equal(nav.split('label: "'+label+'"').length-1,1,label);
+ assert.doesNotMatch(nav,/label: "Data Upload"|label: "Promo Board"/);
+ assert.ok(nav.indexOf('label: "Kasir"') < nav.indexOf('label: "Mading"') && nav.indexOf('label: "Mading"') < nav.indexOf('label: "Stok Toko"'));
+ assert.ok(nav.indexOf('label: "Perbarui Master VAS"') < nav.indexOf('label: "Perbaiki Data Copas"'));
+ assert.doesNotMatch(dashboard.slice(dashboard.indexOf('function SettingsPage')),/href="\/tom-jerry"/);
+ const route=read('components/inline-dashboard-views.tsx'),tool=read('components/desktop-cashier-tool.tsx');
+ for(const [label,key] of [['Perbaiki Data Copas','cashier-copas-repair'],['Cek Invoice Exchange/Cancel','cashier-invoices'],['Upload SOH','cashier-soh-upload'],['Clear SOH (Admin)','cashier-soh-clear'],['Stock Request MD','cashier-stock-request'],['Clear SPW (Admin)','cashier-spw-clear']]){
+  assert.ok(route.includes('"'+label+'":"'+key+'"'));assert.ok(tool.includes('"'+key+'"'));
+ }
+});
+
+test('Mading opens from Kasir with selected Apple Week and returns to Kasir',async()=>{
+ const range={from:'2026-12-20',to:'2026-12-26'};
+ let view;const actions=[];
+ await act(async()=>{view=create(React.createElement(More,{theme:'classic',motion:'smooth',motionStyle:'clean',font:'system',onTheme:()=>{},onMotion:()=>{},onMotionStyle:()=>{},onFont:()=>{},onAction:a=>actions.push(a),period:'2026-12',periodMode:'week',selectedWeek:'Week 13 Q1',activeRange:range}))});
+ try{
+  await act(async()=>button(view,'Kasir').props.onClick());
+  await act(async()=>button(view,'Mading').props.onClick());
+  assert.equal(text(view.root.findByType('h1')),'Mading');
+  const tool=view.root.findByType('tool-page');
+  assert.equal(tool.props.kind,'mading');assert.equal(tool.props.period,'2026-12');assert.equal(tool.props.periodMode,'week');assert.equal(tool.props.selectedWeek,'Week 13 Q1');assert.deepEqual(tool.props.activeRange,range);
+  assert.deepEqual(actions,[]);
+  await act(async()=>view.root.findByProps({'aria-label':'Kembali ke Kasir'}).props.onClick());
+  assert.ok(button(view,'Mading'));
  }finally{await act(async()=>view.unmount())}
 });

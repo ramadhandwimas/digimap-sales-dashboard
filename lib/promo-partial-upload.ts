@@ -30,3 +30,12 @@ export function planPartialUpload<T extends Product>(
 }
 
 export const partialMessage=(p:PartialUpload)=>`${p.valid} SKU valid diproses; ${p.kept} SKU bermasalah tetap memakai data lama; ${p.skipped} SKU baru belum ditambahkan.`;
+
+// Only canonical live hosts may commit selling prices. Branch deployments remain read-only.
+export function isPromoProduction(hostname:string){
+  if(process.env.CONTEXT&&process.env.CONTEXT!=="production")return false;
+  if(hostname==="m238.netlify.app")return true;
+  if(process.env.VERCEL_ENV==="production"&&hostname==="m238-dashboard.vercel.app")return true;
+  return ["m238-digimap-pim2-dashboard.ramadhandwimas13.workers.dev","m238.ramadhandwimas13.workers.dev"].includes(hostname);
+}
+export const hasPartialUploadWarning=(warnings:string[]|undefined)=>Boolean(warnings?.some(w=>/^\d+ SKU valid diproses;/.test(w)));

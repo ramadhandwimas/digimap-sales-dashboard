@@ -2,7 +2,8 @@
 
 import {useEffect,useRef,useState} from "react";
 import {FileDown,Share2,Target,X} from "lucide-react";
-import {monthWeeks,TARGET_LABELS,targetProgressMetric,type TargetMode,type TargetProgress,type TargetProgressRow} from "@/lib/m238-target-progress";
+import {TARGET_LABELS,targetProgressMetric,type TargetMode,type TargetProgress,type TargetProgressRow} from "@/lib/m238-target-progress";
+import {appleWeeksInMonth,appleWeekOption,type WeekPeriod} from "@/lib/m238-week-periods";
 import {TEAM_TARGET_KEYS,type TeamTargetKind} from "@/lib/m238-team-monthly-targets";
 import {targetDate,targetMoney,targetPercent,targetProgressPicture} from "@/lib/m238-target-progress-picture";
 import {shareWasCancelled} from "@/lib/m238-share-cancelled";
@@ -27,19 +28,19 @@ function PhotoPreview({photo,label,close,share,download,error}:{photo:Photo;labe
   <footer><div className="m238m-form-actions"><button className="m238m-primary" onClick={share}><Share2 size={15}/>Bagikan ke WA</button><button className="m238m-cancel" onClick={download}><FileDown size={15}/>Unduh PNG</button></div>{error?<p role="status" className="m238m-notice">{error}</p>:null}</footer>
  </dialog>;
 }
-export default function WeeklyTargetReport({period,anchor,anchorLabel,selected}:{period:string;anchor?:string;anchorLabel?:string;selected?:string}){
+export default function WeeklyTargetReport({period,anchor,anchorLabel,selected,weekPeriods=[]}:{period:string;anchor?:string;anchorLabel?:string;selected?:string;weekPeriods?:WeekPeriod[]}){
  const [expanded,setExpanded]=useState(false),[mode,setMode]=useState<TargetMode>("weekly"),[week,setWeek]=useState(""),[category,setCategory]=useState<TeamTargetKind>("amount");
  const [view,setView]=useState<TargetView>("combined");
  const [results,setResults]=useState<Record<string,{key:string;data:TargetProgress}>>({}),[loadError,setLoadError]=useState<{key:string;text:string}|null>(null),[retry,setRetry]=useState(0);
  const photoEpoch=useRef(0), objectURL=useRef<string|null>(null);
  const [photo,setPhoto]=useState<Photo|null>(null),[photoBusy,setPhotoBusy]=useState(false),[photoError,setPhotoError]=useState("");
- const {windows}=monthWeeks(period),today=now();
- const active=windows.find(w=>w.start===week)||windows.find(w=>w.start===selected)||windows.find(w=>w.from<=today&&w.to>=today)||windows.find(w=>w.start===anchor)||windows.at(-1)!;
- const weekLabel=active.start===anchor&&anchorLabel?anchorLabel:"Apple Week";
- const title=mode==="monthly"?monthName(period):`${weekLabel} · ${monthName(period)}`;
- const url=`/api/report-target-progress?period=${period}&mode=${mode}${mode==="weekly"?`&week=${active.start}`:""}`;
+ const windows=appleWeeksInMonth(period,weekPeriods).map(w=>w.from===anchor&&anchorLabel?{...w,label:anchorLabel}:w),today=now();
+ const active=windows.find(w=>w.from===week)||windows.find(w=>w.from===selected)||windows.find(w=>w.from<=today&&w.to>=today)||windows.find(w=>w.from===anchor)||windows.at(-1)!;
+ const weekLabel=active.label;
+ const title=mode==="monthly"?monthName(period):weekLabel;
+ const url=`/api/report-target-progress?period=${period}&mode=${mode}${mode==="weekly"?`&week=${active.from}`:""}`;
  const imageMode=view==="combined"?"combined":category;
- const requestKey=`${url}:${retry}`,photoKey=`${requestKey}:${imageMode}`,shownPhoto=photo?.key===photoKey?photo:null;
+ const requestKey=`${url}:${retry}`,photoKey=`${requestKey}:${imageMode}:${title}`,shownPhoto=photo?.key===photoKey?photo:null;
  const item=results[url],data=item?.data??null,updating=item?.key!==requestKey,error=loadError?.key===requestKey?loadError.text:null;
  const photoLabel=`${view==="combined"?"Gabungan":TARGET_LABELS[category]} · ${title}`;
  useEffect(()=>{
@@ -91,7 +92,7 @@ export default function WeeklyTargetReport({period,anchor,anchorLabel,selected}:
   </button>
   {expanded?<div className="m238m-stack">
    <div className="m238m-segment">{(["weekly","monthly"] as const).map(m=><button key={m} className={mode===m?"active":""} aria-pressed={mode===m} onClick={()=>{if(mode!==m){resetPhoto();setMode(m)}}}>{m==="weekly"?"Mingguan":"Bulanan"}</button>)}</div>
-   {mode==="weekly"?<label className="m238m-target-progress-period">Week dalam {monthName(period)}<select aria-label="Week target" value={active.start} onChange={e=>{setWeek(e.target.value);resetPhoto()}}>{windows.map(w=><option key={w.start} value={w.start}>{w.start===anchor&&anchorLabel?`${anchorLabel} · `:""}{targetDate(w.from)} s.d. {targetDate(w.to)}</option>)}</select></label>:null}
+   {mode==="weekly"?<label className="m238m-target-progress-period">Apple Week · {monthName(period)}<select aria-label="Week target" value={active.from} onChange={e=>{setWeek(e.target.value);resetPhoto()}}>{windows.map(w=><option key={w.from} value={w.from}>{appleWeekOption(w)}</option>)}</select><small>{targetDate(active.from)} s.d. {targetDate(active.to)}</small></label>:null}
    <div className="m238m-segment m238m-target-progress-view" aria-label="Model tampilan">
     <button className={view==="combined"?"active":""} aria-pressed={view==="combined"} onClick={()=>{if(view!=="combined"){resetPhoto();setView("combined")}}}>Gabungan</button>
     <button className={view==="category"?"active":""} aria-pressed={view==="category"} onClick={()=>{if(view!=="category"){resetPhoto();setView("category")}}}>Per kategori</button>
@@ -99,7 +100,8 @@ export default function WeeklyTargetReport({period,anchor,anchorLabel,selected}:
    {view==="category"?<div className="m238m-segment m238m-target-progress-categories">{TEAM_TARGET_KEYS.map(k=><button key={k} className={category===k?"active":""} aria-pressed={category===k} onClick={()=>{if(category!==k){resetPhoto();setCategory(k)}}}>{TARGET_LABELS[k]}</button>)}</div>:null}
    {error?<><p role="alert" className="m238m-notice">{error}</p><button className="m238m-target-actual-toggle" onClick={()=>setRetry(v=>v+1)}>Coba lagi</button></>:null}
    {!data&&!error?<p className="m238m-notice" role="status">Memuat target dan aktual…</p>:null}
-   {data?<><p className="m238m-target-progress-info">{targetDate(data.from)} s.d. {targetDate(data.to)}<br/>{data.asOf?`Aktual s.d. ${targetDate(data.asOf)}${data.live?" · termasuk data live (belum cutoff)":""}`:"Aktual belum tersedia"}</p>
+   {data?<><p className="m238m-target-progress-info">{mode==="monthly"?<>{targetDate(data.from)} s.d. {targetDate(data.to)}<br/></>:null}{data.asOf?`Aktual s.d. ${targetDate(data.asOf)}${data.live?" · termasuk data live (belum cutoff)":""}`:"Aktual belum tersedia"}</p>
+    {data.missingTargetMonths?.length?<p className="m238m-target-progress-warning">Target Config {data.missingTargetMonths.map(monthName).join(" dan ")} belum lengkap. Target yang belum tersedia tidak dihitung; aktual tetap mengikuti Apple Week penuh.</p>:null}
     {data.missingDates.length?<p className="m238m-target-progress-warning">Belum ada data tercatat untuk {data.missingDates.length} hari. Aktual dan sisa target masih sementara.</p>:null}
     {Math.abs(data.shareTotal-1)>1e-7?<p className="m238m-target-progress-warning">Total bobot staff belum 100%. Target staff tetap sesuai Config.</p>:null}
     {updating&&!error?<p role="status" className="m238m-target-progress-info">Memperbarui aktual…</p>:null}

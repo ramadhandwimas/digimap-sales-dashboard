@@ -22,10 +22,11 @@ test("label invoice uses only the source PO store and campaign", () => {
   assert.deepEqual(Object.fromEntries(url.searchParams),{store:"M238",year:"2026"});
 });
 
-test("Settings links to the label workspace on mobile and desktop", () => {
+test("Kasir links to the label workspace on mobile and desktop", () => {
   const mobile = readFileSync(new URL("../components/mobile-dashboard-more.tsx",import.meta.url),"utf8");
   const desktop = readFileSync(new URL("../components/dashboard-v3.tsx",import.meta.url),"utf8");
-  assert.ok(mobile.includes('["Cetak Label",[["tom-jerry","Tom & Jerry"'));
-  assert.match(mobile,/screen==="tom-jerry".*pageHeader\("settings"\).*<TomJerryLabels\/>/);
-  assert.match(desktop,/<a href="\/tom-jerry".*\n.*\n.*Tom &amp; Jerry/);
+  assert.ok(mobile.includes('["tom-jerry","Tom & Jerry","Cetak label No.110",FileSpreadsheet]'));
+  assert.match(mobile,/screen==="tom-jerry".*pageHeader\("kasir"\).*<TomJerryLabels\/>/);
+  assert.match(desktop,/key: "cashier-labels", label: "Tom & Jerry", icon: Tag, href: "\/tom-jerry"/);
+  assert.doesNotMatch(desktop.slice(desktop.indexOf('function SettingsPage')),/<a href="\/tom-jerry"/);
 });

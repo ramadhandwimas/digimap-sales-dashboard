@@ -292,6 +292,8 @@ export default function DashboardV3() {
     [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
       dashboard: true,
       "target-focus": false,
+        kasir: false,
+        "stock-tools": false,
       administration: false,
       reporting: false,
       system: false,
@@ -306,6 +308,8 @@ fileRef = useRef<HTMLInputElement>(null),
       setOpenGroups({
         dashboard: false,
         "target-focus": false,
+        kasir: false,
+        "stock-tools": false,
         administration: false,
         reporting: false,
         system: false,
@@ -332,6 +336,8 @@ fileRef = useRef<HTMLInputElement>(null),
       setOpenGroups({
         dashboard: false,
         "target-focus": false,
+        kasir: false,
+        "stock-tools": false,
         administration: false,
         reporting: false,
         system: false,
@@ -346,6 +352,8 @@ fileRef = useRef<HTMLInputElement>(null),
       setOpenGroups({
         dashboard: false,
         "target-focus": false,
+        kasir: false,
+        "stock-tools": false,
         administration: false,
         reporting: false,
         system: false,
@@ -511,7 +519,6 @@ fileRef = useRef<HTMLInputElement>(null),
           { key: "dashboard", label: "Overview", icon: LayoutDashboard },
           { key: "staff", label: "Staff Performance", icon: Users },
           { key: "incentive", label: "Est. Incentive", icon: WalletCards },
-          { key: "soh", label: "SOH", icon: PackageSearch },
         ],
       },
       {
@@ -535,16 +542,32 @@ fileRef = useRef<HTMLInputElement>(null),
         items: [
           { key: "daily", label: "Daily Sales", icon: TrendingUp },
           { key: "daily-summary", label: "Daily Summary", icon: ClipboardList },
+          { key: "mading", label: "Mading", icon: FileSpreadsheet },
           { key: "cashier-spw", label: "Upload SPW", icon: Upload },
           { key: "cashier-cutoff", label: "Cut Off Data", icon: ClipboardCheck },
           { key: "cashier-exchange", label: "No Exchange Invoice", icon: FileSpreadsheet },
           { key: "cashier-compile", label: "Compile Data M996", icon: FileSpreadsheet },
+          { key: "cashier-invoices", label: "Cek Invoice Exchange/Cancel", icon: FileSpreadsheet },
+          { key: "bnpl", label: "BNPL & Trade-In", icon: CreditCard },
           { key: "promo-board", label: "Price List & Promo", icon: Tag, href: "/promo-board" },
-          { key: "cashier-device", label: "Upload Pricelist Device", icon: Upload },
-          { key: "cashier-accessory", label: "Upload Pricelist Aksesoris", icon: Upload },
-          { key: "cashier-vas", label: "Upload Pricelist VAS", icon: Upload },
+          { key: "cashier-device", label: "Perbarui Master Device", icon: Upload },
+          { key: "cashier-accessory", label: "Perbarui Master Aksesoris", icon: Upload },
+          { key: "cashier-vas", label: "Perbarui Master VAS", icon: Upload },
+          { key: "cashier-copas-repair", label: "Perbaiki Data Copas", icon: WandSparkles },
           { key: "price-ticket", label: "Price Ticket", icon: FileSpreadsheet, href: "/price-ticket" },
           { key: "cashier-labels", label: "Tom & Jerry", icon: Tag, href: "/tom-jerry" },
+          { key: "cashier-spw-clear", label: "Clear SPW (Admin)", icon: ClipboardCheck },
+        ],
+      },
+      {
+        key: "stock-tools",
+        label: "Stok Toko",
+        icon: PackageSearch,
+        items: [
+          { key: "soh", label: "SOH", icon: PackageSearch },
+          { key: "cashier-soh-upload", label: "Upload SOH", icon: Upload },
+          { key: "cashier-stock-request", label: "Stock Request MD", icon: FileSpreadsheet },
+          { key: "cashier-soh-clear", label: "Clear SOH (Admin)", icon: ClipboardCheck },
         ],
       },
       {
@@ -552,18 +575,6 @@ fileRef = useRef<HTMLInputElement>(null),
         label: "Administrasi",
         icon: ClipboardCheck,
         items: [
-          { key: "mading", label: "Mading", icon: FileSpreadsheet },
-          {
-            key: "bnpl",
-            label: "BNPL & Trade-In",
-            icon: CreditCard,
-          },
-          {
-            key: "promo-board",
-            label: "Promo Board",
-            icon: Tag,
-            href: "/promo-board",
-          },
           {
             key: "checklist-spv",
             label: "Checklist Store - SPV",
@@ -577,11 +588,6 @@ fileRef = useRef<HTMLInputElement>(null),
             icon: ClipboardCheck,
             href: "https://forms.cloud.microsoft/pages/responsepage.aspx?id=iAw5Rakbn0eYpYaKADRxVqklIyFb72JDrV7GtVMqEcNUQVpVV1hBVTdHTDVDWVlMRkE0V0lRVDQySS4u&route=shorturl",
             external: true,
-          },
-          {
-            key: "upload",
-            label: "Data Upload",
-            icon: Upload,
           },
         ],
       },
@@ -620,6 +626,8 @@ fileRef = useRef<HTMLInputElement>(null),
     sidebarGroupIconColor = {
       dashboard: "text-sky-400",
       "target-focus": "text-violet-400",
+      kasir: "text-blue-400",
+      "stock-tools": "text-teal-400",
       administration: "text-orange-400",
       reporting: "text-emerald-400",
       system: "text-slate-400",
@@ -746,6 +754,8 @@ fileRef = useRef<HTMLInputElement>(null),
                           return {
                             dashboard: false,
         "target-focus": false,
+        kasir: false,
+        "stock-tools": false,
         administration: false,
         reporting: false,
         system: false,
@@ -2394,10 +2404,6 @@ function SettingsPage({
           Atur refresh, font, tampilan, dan bantuan dashboard.
         </p>
       </div>
-      <a href="/tom-jerry" className="flex items-center gap-3 rounded-2xl border bg-white p-4 text-inherit shadow-sm dark:bg-slate-950">
-        <FileSpreadsheet size={21} aria-hidden="true"/>
-        <div><b className="block">Tom &amp; Jerry</b><span className="text-sm text-slate-500">Label No.110 untuk produk dan invoice PO</span></div>
-      </a>
       <section className="grid gap-5 xl:grid-cols-3">
         <div className="rounded-2xl border bg-white p-5 shadow-sm dark:bg-slate-950">
           <h3 className="font-extrabold">Auto Refresh</h3>

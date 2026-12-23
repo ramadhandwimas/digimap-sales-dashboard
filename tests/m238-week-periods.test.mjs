@@ -33,3 +33,11 @@ test("opening and applying the mobile period selector does not depend on a full 
  assert.match(picker,/setActiveRange\(\{from:w\.from,to:w\.to\}\)/);
  assert.match(component,/Daftar Week gagal dimuat. Coba lagi/);
 });
+
+test("Apple fiscal calendar covers a 53-week year and respects recorded labels",()=>{
+ const q=helper.appleFiscalWeek("2022-12-25");
+ assert.equal(q.label,"Week 14 Q1");
+ assert.equal(helper.appleFiscalWeek("2023-01-01").label,"Week 01 Q2");
+ const existing={id:"store-recorded",label:"Week 1 Q2",year:"2026",from:"2026-12-27",to:"2027-01-02"};
+ assert.deepEqual(helper.appleWeeksInMonth("2026-12",[existing]).at(-1),existing);
+});

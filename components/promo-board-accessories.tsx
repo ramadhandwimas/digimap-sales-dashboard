@@ -221,7 +221,7 @@ export default function PromoBoardAccessories({mode="catalog",enabled=true,onBac
    <p><b>{preview.fileName}</b><br/>{preview.totalSku} SKU · {dateLabel(preview.priceListDate)}</p>
    {preview.blockingErrors?<div className="pb-upload-issues"><h3>{preview.blockingErrors} masalah ditemukan di file</h3>{preview.issues.filter(i=>i.severity==="BLOCKING").map((i,n)=><article key={n}><strong>Baris {i.row} · {i.sapArticle}</strong><p>{i.reason}</p></article>)}</div>:null}
    {partial?<p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-950">{partial.valid} SKU valid bisa diproses. {partial.kept} SKU tetap pakai data lama, {partial.skipped} SKU baru dilewati. SKU lain yang tidak ada di file tidak dihapus.</p>:null}
-   {previewOnly?<p>Aktivasi hanya bisa dilakukan oleh SPV di dashboard produksi.</p>:null}
+   {previewOnly?<p>Versi uji hanya untuk pemeriksaan file. Aktivasi tersedia di dashboard produksi.</p>:null}
    {identical?<p>File sama dengan pricelist aktif.</p>:null}
    <div className="flex gap-2"><button type="button" disabled={busy} className="min-h-11 flex-1 rounded-xl border" onClick={clearUpload}>Batal</button><button type="button" disabled={busy||previewOnly||identical||Boolean(preview.blockingErrors&&!partial)} className="min-h-11 flex-1 rounded-xl bg-[#0b63f6] text-white disabled:opacity-40" onClick={()=>void activate()}>{partial?"Aktifkan yang valid":"Aktifkan"}</button></div>
   </div>:null}
