@@ -1,46 +1,66 @@
 "use client";
 import {useEffect,useState} from "react";
-import {getCreditStatus,parseSnapshot,validateSnapshot,type CreditSnapshot} from "@/lib/netlify-credit-monitor";
+import {getCreditStatus,validateOfficialSnapshot,officialSnapshotIsStale,type OfficialCreditSnapshot} from "@/lib/netlify-credit-monitor";
 
-const key="m238:netlify-credits:v1";
 const format=(n:number)=>n.toLocaleString("id-ID",{maximumFractionDigits:2});
 export default function NetlifyCreditPanel(){
  const [access,setAccess]=useState<"checking"|"allowed"|"denied"|"unavailable">("checking");
- const [snapshot,setSnapshot]=useState<CreditSnapshot|null>(null);
- const [used,setUsed]=useState("");
- const [reset,setReset]=useState("");
+ const [snapshot,setSnapshot]=useState<OfficialCreditSnapshot|null>(null);
+ const [refresh,setRefresh]=useState(0);
+ const [updating,setUpdating]=useState(false);
  const [notice,setNotice]=useState("");
  useEffect(()=>{
   const controller=new AbortController();
-  fetch("/api/spv/petty-cash?access=1",{signal:controller.signal,cache:"no-store"}).then(r=>{
-   if(controller.signal.aborted)return;
-   if(!r.ok){setAccess(r.status===401||r.status===403?"denied":"unavailable");return;}
-   setAccess("allowed");
-   try{const saved=parseSnapshot(localStorage.getItem(key));setSnapshot(saved);setUsed(saved?String(saved.used):"");setReset(saved?.resetDate??"");}catch{setNotice("Penyimpanan perangkat tidak tersedia.");}
-  }).catch(()=>{if(!controller.signal.aborted)setAccess("unavailable")});
-  return()=>controller.abort();
- },[]);
- if(access!=="allowed")return <section className="m238-settings-form"><p role="status">{access==="checking"?"Memeriksa akses SPV…":access==="denied"?"Limit hosting hanya tersedia untuk SPV.":"Akses SPV belum dapat diperiksa. Buka ulang menu."}</p></section>;
+  let pending=false;
+  const load=async()=>{
+   if(pending||controller.signal.aborted)return;
+   pending=true;setUpdating(true);
+   try{
+    const r=await fetch("/api/netlify-credit",{signal:controller.signal,cache:"no-store"});
+    if(controller.signal.aborted)return;
+    if(r.status===401||r.status===403){setAccess("denied");setSnapshot(null);return}
+    if(!r.ok)throw Error("Snapshot belum dapat dibaca.");
+    const body=await r.json();
+    if(controller.signal.aborted)return;
+    setSnapshot(validateOfficialSnapshot(body.snapshot)?body.snapshot:null);
+    setAccess("allowed");setNotice("");
+   }catch{
+    if(!controller.signal.aborted){setAccess(v=>v==="allowed"?"allowed":"unavailable");setNotice("Pembaruan belum berhasil. Data terakhir tetap ditampilkan jika tersedia.")}
+   }finally{
+    pending=false;if(!controller.signal.aborted)setUpdating(false);
+   }
+  };
+  void load();
+  const timer=window.setInterval(()=>{if(!document.hidden)void load()},300000);
+  const visible=()=>{if(!document.hidden)void load()};
+  document.addEventListener("visibilitychange",visible);
+  return()=>{controller.abort();window.clearInterval(timer);document.removeEventListener("visibilitychange",visible)};
+ },[refresh]);
+ if(access==="checking")return <section className="m238-settings-form"><p role="status">Memuat limit Netlify resmi…</p></section>;
+ if(access==="denied")return <section className="m238-settings-form"><p role="status">Limit hosting hanya tersedia untuk SPV.</p></section>;
  const status=getCreditStatus(snapshot);
- function save(){
-  const candidate={used:used.trim()===""?NaN:Number(used.replace(",",".")),resetDate:reset,checkedAt:new Date().toISOString()};
-  if(!validateSnapshot(candidate)){setNotice("Isi kredit terpakai 0–300 dan tanggal reset berikutnya yang valid.");return;}
-  if(getCreditStatus(candidate).state==="expired"){setNotice("Tanggal reset harus setelah hari ini (WIB).");return;}
-  try{localStorage.setItem(key,JSON.stringify(candidate));setSnapshot(candidate);setNotice("Catatan tersimpan di perangkat ini.");}catch{setNotice("Catatan gagal disimpan. Coba lagi.");}
- }
- const hasValue=status.state!=="unknown"&&status.state!=="expired";
+ const current=Boolean(snapshot&&status.state!=="expired");
+ const stale=snapshot?officialSnapshotIsStale(snapshot):false;
+ const reset=snapshot?new Date(snapshot.resetDate+"T00:00:00+07:00").toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Jakarta"}):"—";
+ const breakdown=snapshot?[
+  ["Production deploys",snapshot.deploymentCredits,format(snapshot.productionDeploys)+" deploy"],
+  ["Compute",snapshot.computeCredits,"Serverless functions & database"],
+  ["Web requests",snapshot.requestCredits,format(snapshot.webRequests)+" request"],
+  ["Bandwidth",snapshot.bandwidthCredits,"Transfer data"],
+  ["AI inference",snapshot.aiCredits,"AI & Agent Runners"],
+ ] as const:[];
  return <section className="m238-settings-form" style={{display:"grid",gap:12}}>
-  <div><h3 className="font-extrabold">Netlify Free · Rp0</h3><p className="text-sm text-slate-500">300 kredit per siklus bulanan, gabungan semua project dalam satu tim.</p></div>
+  <div><h3 className="font-extrabold">Netlify Free · Rp0</h3><p className="text-sm text-slate-500">300 kredit per siklus bulanan, seluruh project satu tim.</p></div>
   <div className="rounded-xl border p-3">
-   <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><strong>{hasValue&&snapshot?format(snapshot.used)+" / 300 kredit":"— / 300 kredit"}</strong><span role="status">{status.label}</span></div>
-   {hasValue&&snapshot?<><progress aria-label="Kredit Netlify terpakai" max={300} value={snapshot.used} style={{width:"100%",accentColor:status.state==="limit"||status.state==="critical"?"#dc2626":status.state==="warning"?"#d97706":"#2563eb"}}/><p>Sisa {format(300-snapshot.used)} kredit · {format(snapshot.used/3)}%</p><p className="text-sm">Reset: {snapshot.resetDate} (WIB)</p><p className="text-xs text-slate-500">Dicatat {new Date(snapshot.checkedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} WIB</p></>:<p className="text-sm">{status.state==="expired"?"Siklus sebelumnya berakhir. Masukkan angka dari siklus baru.":"Belum ada angka pemakaian yang tercatat."}</p>}
+   <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><strong>{current&&snapshot?format(snapshot.used)+" / "+format(snapshot.total)+" kredit":"— / 300 kredit"}</strong><span role="status">{current?status.label:"Belum terverifikasi"}</span></div>
+   {current&&snapshot?<><progress aria-label="Kredit Netlify terpakai" max={snapshot.total} value={snapshot.used} style={{width:"100%",accentColor:status.state==="limit"||status.state==="critical"?"#dc2626":status.state==="warning"?"#d97706":"#2563eb"}}/><p><b>Sisa {format(snapshot.remaining)} kredit</b> · {format(snapshot.used/snapshot.total*100)}% terpakai</p><p className="text-sm">Reset: {reset} (WIB)</p></>:<p className="text-sm">{status.state==="expired"?"Siklus sebelumnya berakhir. Menunggu data resmi siklus baru.":"Menunggu data resmi Netlify."}</p>}
+   {snapshot?<p className="text-xs text-slate-500">Terakhir dicek {new Date(snapshot.checkedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} WIB</p>:null}
   </div>
-  <p className="text-sm">Catatan manual, bukan sinkronisasi live. Lihat angka resmi lalu perbarui catatan.</p>
-  <a className="text-blue-600 font-semibold underline" href="https://app.netlify.com/" target="_blank" rel="noopener noreferrer">Buka Netlify → Usage &amp; billing → Credit balance ↗</a>
-  <label className="grid gap-1 text-sm">Kredit terpakai<input className="rounded-lg border p-2" type="number" inputMode="decimal" min={0} max={300} step="any" value={used} onChange={e=>setUsed(e.target.value)}/></label>
-  <label className="grid gap-1 text-sm">Tanggal reset berikutnya<input className="rounded-lg border p-2" type="date" value={reset} onChange={e=>setReset(e.target.value)}/></label>
-  <button type="button" onClick={save} className="rounded-xl bg-blue-600 px-4 py-3 font-bold text-white">Simpan catatan limit</button>
+  {current&&snapshot?<div className="rounded-xl border p-3" style={{display:"grid",gap:9}}><strong>Rincian pemakaian</strong>{breakdown.map(([label,credits,detail])=><div key={label} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10}}><div><b>{label}</b><p className="text-xs text-slate-500">{detail}</p></div><strong>{format(credits)} kredit</strong></div>)}</div>:null}
+  <p className="text-sm">{stale?"Sinkron terlambat. Ini angka resmi terakhir, bukan angka terkini.":"Diperbarui otomatis tiap jam dari halaman billing resmi Netlify; bukan estimasi atau feed realtime per detik."}</p>
+  <button type="button" disabled={updating} onClick={()=>setRefresh(v=>v+1)} className="rounded-xl bg-blue-600 px-4 py-3 font-bold text-white disabled:opacity-50">{updating?"Memuat…":"Perbarui tampilan"}</button>
   {notice?<p role="status" className="text-sm">{notice}</p>:null}
-  <div className="text-sm space-y-1"><p><b>Perlu diingat:</b> Production deploy 15 kredit; preview deploy 0 kredit (trafik/compute tetap dihitung). Jika 300 habis, seluruh project satu tim dipause. Tidak ada auto recharge pada Free.</p><a href="https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/how-credits-work/" target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">Panduan resmi kredit Netlify ↗</a></div>
+  <a className="text-blue-600 font-semibold underline" href="https://app.netlify.com/teams/ramadhandwimas/billing/general" target="_blank" rel="noopener noreferrer">Buka billing resmi Netlify ↗</a>
+  <div className="text-sm space-y-1"><p><b>Perlu diingat:</b> Production deploy 15 kredit; preview deploy 0 kredit (trafik/compute tetap dihitung). Jika 300 habis, semua project satu tim dipause. Tidak ada auto recharge pada Free.</p></div>
  </section>;
 }
