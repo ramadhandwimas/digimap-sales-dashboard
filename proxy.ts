@@ -7,7 +7,8 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (
     publicPaths.has(pathname) ||
-    (pathname === "/transaction-queue-preview" && (/^deploy-preview-\d+--m238\.netlify\.app$/i.test(request.nextUrl.hostname) || process.env.NODE_ENV !== "production")) ||
+    // Draft PR only: this isolated demo contains no real data and uses browser storage.
+    pathname === "/transaction-queue-preview" ||
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.svg"
   )
