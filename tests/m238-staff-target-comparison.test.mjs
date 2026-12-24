@@ -23,7 +23,7 @@ test("combined and each single category print staff and all comparison metrics",
   const strings=[];const ctx={fillRect(){},measureText(s){return{width:s.length*10}},fillText(s){strings.push(s)}};
   paintStaffComparison(ctx,r,mode,"2026-12-24T16:35:00Z");
   for(const part of ["COMPARISON TARGET STAFF","TOTAL ALOKASI STAFF","A","B","Tanpa target"])assert.ok(strings.some(s=>s.includes(part)),part);
-  if(mode==="combined"){for(const x of ["TOTAL SALES","DEVICE","ACC","VAS","Target","Aktual","Ach","Gap"])assert.ok(strings.includes(x),x)}
+  if(mode==="combined"){for(const x of ["STAFF","TOTAL SALES","DEVICE","ACC","VAS","90%"])assert.ok(strings.includes(x),x)}
   else for(const x of ["STAFF","TARGET","AKTUAL","ACH","GAP"])assert.ok(strings.includes(x),x);
   assert.ok(staffComparisonSize(r,mode).height>0);
  }

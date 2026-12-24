@@ -39,7 +39,7 @@ export default function StaffTargetComparisonShare({period,initialMode="combined
  }
  return <section className="space-y-2 rounded-2xl border bg-white p-3 dark:bg-slate-900" aria-label="Share Comparison Target Staff">
   <div className="text-sm font-bold">Share Comparison Target Staff</div>
-  <p className="text-xs text-slate-500 dark:text-slate-300">Target, aktual, achievement dan gap bulanan seluruh staff. Mengikuti bulan dashboard, bukan filter week.</p>
+  <p className="text-xs text-slate-500 dark:text-slate-300">Semua kategori: %Ach + aktual/target dalam juta. Pilih satu kategori untuk nominal lengkap dan gap. Mengikuti bulan dashboard.</p>
   <div className="flex flex-wrap gap-2" role="group" aria-label="Kategori target staff">
    {Object.entries(comparisonLabels).map(([k,label])=><button type="button" key={k} aria-pressed={mode===k} className={`rounded-xl px-3 py-2 text-xs font-bold border ${mode===k?"border-blue-500 bg-blue-50 text-blue-800 dark:bg-slate-800 dark:text-blue-200":"border-slate-200 dark:border-slate-700"}`} onClick={()=>{if(k!==mode){reset();setMode(k as ComparisonMode)}}}>{label}</button>)}
   </div>
