@@ -45,10 +45,10 @@ test('different dates stay separate and a missing source does not create phantom
 });
 
 function uploadHarness(){
- const state={snapshots:{M238:[],M996:[]},legacy:report(100),writes:[],locked:false,fail:false};
+ const state={snapshots:{M238:[],M996:[]},legacy:report(100),writes:[],locked:false,fail:false,failSummary:false};
  const sheet={getGoogleSheetRequestCount:()=>0,ensureSheets:async()=>{},getSheetRangesFresh:async()=>[state.snapshots.M238,state.snapshots.M996,state.legacy],getSheetRanges:async(_id,ranges)=>ranges[0].includes('CLASSIFICATION')?[[]]:[[],[]]};
- const persistence={SpwWriteError:class extends Error{},acquireSpwLock:async()=>{assert.equal(state.locked,false);state.locked=true;return "qa-owner"},releaseSpwLock:async(_credentials,owner)=>{assert.equal(owner,"qa-owner");state.locked=false},replaceSpwRanges:async(_c,writes)=>{if(state.fail)throw new Error('simulated write failure');state.writes.push(writes);for(const store of ['M238','M996'])state.snapshots[store]=writes.find(w=>w.title===`SPW ${store}`).values;state.legacy=writes.find(w=>w.title==='SPW').values}};
- const route=load('app/api/upload-spw/route.ts',{'next/server':{NextResponse:{json:(body,options={})=>({body,status:options.status??200})}},'@/lib/google-sheets':sheet,'@/lib/spw-stores':stores,'@/lib/spw-store':persistence,'@/lib/spw-upload':load('lib/spw-upload.ts'),'@/lib/m238-fast-sales':fast,'@/lib/m238-daily-summary-cache':{buildSummaryFromFastSales:async()=>[],upsertDailySummaryRows:async()=>{}}});
+ const persistence={SpwWriteError:class extends Error{},acquireSpwLock:async()=>{assert.equal(state.locked,false);state.locked=true;return "qa-owner"},releaseSpwLock:async(_credentials,owner)=>{assert.equal(owner,"qa-owner");state.locked=false},replaceSpwRanges:async(_c,writes,owner)=>{if(state.fail)throw new Error('simulated write failure');state.writes.push(writes);for(const store of ['M238','M996'])state.snapshots[store]=writes.find(w=>w.title===`SPW ${store}`).values;state.legacy=writes.find(w=>w.title==='SPW').values;assert.equal(owner,"qa-owner");state.locked=false}};
+ const route=load('app/api/upload-spw/route.ts',{'next/server':{NextResponse:{json:(body,options={})=>({body,status:options.status??200})}},'@/lib/google-sheets':sheet,'@/lib/spw-stores':stores,'@/lib/spw-store':persistence,'@/lib/spw-upload':load('lib/spw-upload.ts'),'@/lib/m238-fast-sales':fast,'@/lib/m238-daily-summary-cache':{buildSummaryFromFastSales:async()=>[],prepareDailySummaryReplacement:async()=>{if(state.failSummary)throw Error("summary unavailable");return {replacements:[{title:"DAILY SUMMARY CACHE",startRow:1,width:28,values:[[1]]},{title:"DAILY SUMMARY CACHE INDEX",startRow:1,width:5,values:[[1]]}],rows:[]}},rememberDailySummaryReplacement:()=>{}}});
  return{state,send:async(store,rows,reviewId,bookType='xlsx')=>{
   const workbook=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet(rows),'Sales');
@@ -78,8 +78,8 @@ test('empty upload after clear does not restore a previous snapshot',async()=>{
 });
 
 test('atomic replacement clears trailing rows and grows new sheets before writing',async()=>{
- const calls=[];const store=load('lib/spw-store.ts',{'./m238-lock-diagnostics':load('lib/m238-lock-diagnostics.ts'),'./google-sheets':{sheetRequestOnce:async(_id,suffix,_e,_k,init)=>{calls.push({suffix,init});return{ok:true,json:async()=>({sheets:[{properties:{title:'SPW M996',sheetId:2,gridProperties:{rowCount:2,columnCount:3}}}]})}}}});
- await store.replaceSpwRanges({email:'a',key:'b'},[{title:'SPW M996',startRow:1,width:3,values:report(200)}]);
+ const calls=[];const store=load('lib/spw-store.ts',{'./m238-lock-diagnostics':load('lib/m238-lock-diagnostics.ts'),'./google-sheets':{sheetReadRequest:async(_id,suffix)=>{calls.push({suffix});return{ok:true,json:async()=>({sheets:[{properties:{title:'SPW M996',sheetId:2,gridProperties:{rowCount:2,columnCount:3}}}]})}},sheetRequestOnce:async(_id,suffix,_e,_k,init)=>{calls.push({suffix,init});return{ok:true}}}});
+ await store.replaceSpwRanges({email:'a',key:'b'},[{title:'SPW M996',startRow:1,width:3,values:report(200)}],'qa-owner');
  const {requests}=JSON.parse(calls[1].init.body);
  assert.equal(requests[0].appendDimension.length,3);
  assert.equal(requests[1].updateCells.range.endRowIndex,5);
@@ -124,4 +124,20 @@ test('same invoice and article occurrences count separately; different date and 
  assert.deepEqual(stores.checkSpwSnapshot(before,cumulative(2),'M238')?.active,{count:3,qty:3,amount:3000});
  assert.equal(stores.checkSpwSnapshot(before,cumulative(2,'13-12-2026'),'M238'),null);
  assert.equal(stores.checkSpwSnapshot(before,[...cumulative(1),[2000,'INV-1',2000]],'M238'),null);
+});
+
+test('upload includes both summary ranges in the same commit, and summary preparation failure preserves active data',async()=>{
+ const h=uploadHarness();
+ const first=await h.send('M238',report(100));
+ assert.equal(first.status,200);
+ const written=h.state.writes[0];
+ assert.ok(written.some(w=>w.title==='DAILY SUMMARY CACHE'));
+ assert.ok(written.some(w=>w.title==='DAILY SUMMARY CACHE INDEX'));
+ const before=structuredClone(h.state.snapshots);
+ h.state.failSummary=true;
+ const second=await h.send('M238',report(200));
+ assert.equal(second.status,500);
+ assert.deepEqual(h.state.snapshots,before);
+ assert.equal(h.state.writes.length,1);
+ assert.equal(h.state.locked,false);
 });

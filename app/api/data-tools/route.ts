@@ -3,7 +3,7 @@ import {batchClearRanges,batchWriteRanges,ensureSheets,getGoogleSheetRequestCoun
 import {acquireSpwLock,releaseSpwLock,replaceSpwRanges,SpwWriteError} from "@/lib/spw-store";
 import {cacheHeaders,normalizedHeaders} from "@/lib/m238-fast-sales";
 import {sohFastHeaders} from "@/lib/m238-fast-soh";
-import {clearActiveSpwSummaryRows} from "@/lib/m238-daily-summary-cache";
+import {prepareDailySummaryReplacement,rememberDailySummaryReplacement} from "@/lib/m238-daily-summary-cache";
 
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {isStoreClearOperator} from "@/lib/spv-access";
@@ -28,8 +28,9 @@ export async function POST(req:NextRequest){
    await ensureSheets(MASTER_ID,[{title:"SPW M238",headers:["Report","Article / Invoice","Amount"]},{title:"SPW M996",headers:["Report","Article / Invoice","Amount"]},{title:NORMALIZED,headers:normalizedHeaders},{title:CACHE,headers:cacheHeaders}],e,k);
    const t=Date.now();
    const cleared=["","","M238","",0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,new Date().toISOString(),"CLEARED"];
-   await replaceSpwRanges(credentials,[{title:"SPW",startRow:0,width:3,values:[]},{title:"SPW M238",startRow:1,width:3,values:[]},{title:"SPW M996",startRow:1,width:3,values:[]},{title:NORMALIZED,startRow:1,width:17,values:[]},{title:CACHE,startRow:1,width:26,values:[cleared]}]);
-   await clearActiveSpwSummaryRows({email:e,key:k});timing.write=Date.now()-t;timing.total=Date.now()-started;const apiRequests=getGoogleSheetRequestCount()-apiStart;console.info("M238_PERF",{op:"clear-spw",timing,apiRequests});
+   const summary=await prepareDailySummaryReplacement([],credentials,true);
+   await replaceSpwRanges(credentials,[{title:"SPW",startRow:0,width:3,values:[]},{title:"SPW M238",startRow:1,width:3,values:[]},{title:"SPW M996",startRow:1,width:3,values:[]},{title:NORMALIZED,startRow:1,width:17,values:[]},{title:CACHE,startRow:1,width:26,values:[cleared]},...summary.replacements],lockOwner);
+   safeToUnlock=false;rememberDailySummaryReplacement(summary);timing.write=Date.now()-t;timing.total=Date.now()-started;const apiRequests=getGoogleSheetRequestCount()-apiStart;console.info("M238_PERF",{op:"clear-spw",timing,apiRequests});
    }catch(error){if(error instanceof SpwWriteError&&!error.safeToUnlock)safeToUnlock=false;throw error}finally{if(safeToUnlock)await releaseSpwLock(credentials,lockOwner)}
    return NextResponse.json({ok:true,message:"SPW aktif dan Fast Daily Sales berhasil dikosongkan. Silakan upload file terbaru.",performance:{...timing,apiRequests:getGoogleSheetRequestCount()-apiStart}},{headers:{"cache-control":"no-store"}})
   }
