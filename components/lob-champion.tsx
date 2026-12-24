@@ -42,7 +42,7 @@ function MonitoringStatus({today,day,rangeMode,onOpenForm}:{today:string;day:str
  const received=covered?(snapshot.days[day]??[]):[];
  const closing=day===today&&(!snapshot||Number(monitorHour.format(new Date(snapshot.checkedAt)))<22);
  return <section className="lc-submit lc-monitor" aria-label="Monitoring Submit M238">
-  <div className="lc-monitor-head"><div><h3>Monitoring Submit M238</h3><p>{rangeMode?"Status untuk tanggal akhir rentang.":"Status untuk tanggal pilihan."} Laporan pengganti tetap dihitung.</p></div><button type="button" className="lc-refresh" aria-label="Perbarui status submit" disabled={loading} onClick={()=>setAttempt(n=>n+1)}><RefreshCw size={17}/></button></div>
+  <div className="lc-monitor-head"><div><h3>Monitoring Submit M238</h3><p>{rangeMode?"Status untuk tanggal akhir rentang.":"Status untuk tanggal pilihan."} Saat Champion OFF, status laporan Store tetap ditampilkan.</p></div><button type="button" className="lc-refresh" aria-label="Perbarui status submit" disabled={loading} onClick={()=>setAttempt(n=>n+1)}><RefreshCw size={17}/></button></div>
   {loading?<p role="status">Memuat status dari Monitoring…</p>:error?<p role="alert">{error}</p>:covered?<>
    <p><strong>{received.length}/4 laporan tercatat</strong> · {dateLabel(day)}</p>
    <p>Terakhir dicek {dateLabel(new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta"}).format(new Date(snapshot.checkedAt)))} · {monitorClock.format(new Date(snapshot.checkedAt))} WIB.</p>

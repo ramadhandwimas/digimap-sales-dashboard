@@ -51,13 +51,13 @@ export default function HomeClosingReminder({onOpen}:{onOpen:()=>void}){
   if(!result?.rows.length&&!error)return null;
   const count=result?.rows.reduce((n,r)=>n+r.on.length+r.cover.length+r.unknown.length,0)??0;
   return <details className="m238m-home-reminder">
-    <summary><BellRing size={20} aria-hidden="true"/><span><strong>Reminder LOB Champion</strong><small>{error?"Status belum bisa dicek":count+" laporan belum tercatat · Ketuk untuk lihat tanggal"}</small></span><ChevronRight size={17} aria-hidden="true"/></summary>
+    <summary><BellRing size={20} aria-hidden="true"/><span><strong>Reminder LOB Champion</strong><small>{error?"Status belum bisa dicek":count+" laporan belum masuk · Ketuk untuk lihat tanggal"}</small></span><ChevronRight size={17} aria-hidden="true"/></summary>
     <div className="reminder-body">
     {result?.rows.length?<><p>{monthFmt.format(new Date(result.date+"T00:00:00Z"))} · s.d. tanggal {Number(result.date.slice(-2))}</p>
     <ul>{result.rows.map(r=><li key={r.label}><strong>{r.name}</strong><small>{r.label}</small>
-      {r.on.length?<div><b>Belum tercatat:</b> {r.on.join(", ")}</div>:null}
-      {r.cover.length?<div><b>Belum tercatat, giliran pengganti:</b> {r.cover.join(", ")}</div>:null}
-      {r.unknown.length?<div><b>Belum tercatat, jadwal belum terverifikasi:</b> {r.unknown.join(", ")}</div>:null}
+      {r.on.length?<div><b>Belum report:</b> {r.on.join(", ")}</div>:null}
+      {r.cover.length?<div><b>Belum report Store (Champion OFF):</b> {r.cover.join(", ")}</div>:null}
+      {r.unknown.length?<div><b>Belum report (jadwal belum terverifikasi):</b> {r.unknown.join(", ")}</div>:null}
     </li>)}</ul></>:<p>Data Trainer belum bisa diverifikasi. Ini bukan berarti laporannya belum masuk.</p>}
     <button type="button" onClick={onOpen}>Buka status per hari</button>
     </div>
