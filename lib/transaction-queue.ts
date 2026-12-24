@@ -1,5 +1,5 @@
 export type QueueCategory="Device"|"Accessories"|"Protection"|"Provider";
-export type QueueProduct={id:string;sku:string;name:string;brand:string;category:QueueCategory;price:number|null;barcodes?:string[];mapArticle?:string};
+export type QueueProduct={id:string;sku:string;name:string;brand:string;category:QueueCategory;price:number|null;barcodes?:string[];mapArticle?:string;lob?:string;catalogCategory?:string};
 export type QueueLine={product:QueueProduct;qty:number;unitPrice:number;manualPrice?:boolean};
 export type QueueStatus="waiting"|"checking"|"completed"|"cancelled";
 export type QueueOrder={id:string;number:string;createdAt:string;updatedAt:string;createdBy:string;salesName:string;salesCode:string;member:string;lines:QueueLine[];total:number;status:QueueStatus;cashier?:string;cashierId?:string;revision:number};

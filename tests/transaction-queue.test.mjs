@@ -24,3 +24,16 @@ test("simultaneous sales get distinct order numbers via conditional store update
  let value=null,etag=0;const store={async getWithMetadata(){return value?{data:structuredClone(value),etag:String(etag)}:null},async setJSON(key,data,options){if((options.onlyIfNew&&value)||("onlyIfMatch" in options&&options.onlyIfMatch!==String(etag)))return{modified:false};value=structuredClone(data);etag++;return{modified:true}}};const q=new TransactionQueueStore(store);
  const ids=await Promise.all(Array.from({length:5},()=>q.update("2026-12-24",day=>day.next++)));assert.deepEqual(ids.sort(),[1,2,3,4,5]);assert.equal((await q.read("2026-12-24")).queue.next,6)
 });
+test("device recommendations distinguish Pro and Pro Max, never automatically add accessories",()=>{
+ const {iphoneModels,accessoryRecommendations,qoalaRecommendation,validateQoalaAttachment}=load("transaction-queue-recommendations");
+ assert.deepEqual(iphoneModels("IP18/17 PRO PLASMA BK"),["18PRO","17PRO"]);
+ assert.deepEqual(iphoneModels("iPhone 18 Pro Max 256 Black"),["18PROMAX"]);
+ const pm=demoCatalog[0],pro=demoCatalog[1],pmRecs=accessoryRecommendations(pm,demoCatalog),proRecs=accessoryRecommendations(pro,demoCatalog);
+ assert.ok(pmRecs.some(x=>x.product.sku==="TEST-PM-CASE"));assert.ok(!pmRecs.some(x=>x.product.sku==="T0RRIPH1863PBK1"));
+ assert.ok(proRecs.some(x=>x.product.sku==="T0RRIPH1863PBK1"));assert.ok(!proRecs.some(x=>x.product.sku==="TEST-PM-CASE"));
+ const quote=qoalaRecommendation(pm,demoCatalog);assert.equal(quote.name,"Platinum");assert.equal(quote.premium,2645000);assert.equal(quote.product.sku,"KLAPLATINUM(24-35)");
+ const cart=addLine(addLine([],pm),quote.product);assert.equal(totalLines(cart),32144000);assert.doesNotThrow(()=>validateQoalaAttachment(cart));
+ assert.throws(()=>validateQoalaAttachment(addLine(cart,quote.product)));
+ const wrong=demoCatalog.find(p=>p.sku==="KLADIAMOND(24-25)");assert.throws(()=>validateQoalaAttachment(addLine(addLine([],pm),wrong)));
+ assert.equal(qoalaRecommendation({...pm,name:"AirPods 5",price:3059000},demoCatalog),null);
+});
