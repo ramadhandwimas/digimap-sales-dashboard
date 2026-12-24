@@ -91,3 +91,55 @@ test("article or imported UPC works for the whole catalog but different digits a
  assert.equal(scan("LABEL-23981").product,a);
  assert.equal(scan("8991234567899").product,undefined);
 });
+
+test("complete packaging model works for the real brands and prefixes observed on the price list",()=>{
+ const rows=[
+  ["TORRAS","T0RRIPH1863PBK1","RIPH1863PBK1","TORRASRIPH1863PBK1"],
+  ["ZAGG","ZAG702322291","702322291","ZAGG-702322291"],
+  ["UAG","UAQ114573114097","114573114097","UAG114573114097"],
+  ["JBL","JBL50036407533","050036407533","JBL050036407533","JBL-0050036407533","JBL50036407533"],
+  ["MICROPACK","MOKMWC-265-EU-TI","MWC-265-EU-TI","MWC265EUTI"],
+  ["ANKER","ANKA2149L23","A2149L23","ANKER-A2149L23"],
+  ["UNIQ","UNQ8886950600932","8886950600932","UNIQ8886950600932"],
+  ["APPLE","APPMJV74FE/A","MJV74FE/A","APPLE MJV74FE-A"],
+  ["SATECHI","SC0ST-QTPM-EA","ST-QTPM-EA","SATECHI ST-QTPM-EA"],
+  ["STM","ST1114-191M-01","114-191M-01","STM114191M01"],
+  ["SUDIO","SD0V3BLK","V3BLK","SD0V3BLK"]
+ ];
+ const products=rows.map(([brand,sap],i)=>({...p(sap,100000+i),brand}));
+ const scan=buildAccessoryBarcodeLookup(products);
+ for(const [i,[,sap,...codes]] of rows.entries()){
+  assert.equal(scan(sap).product,products[i],sap);
+  for(const code of codes){
+   if(code==="V3BLK"){assert.equal(scan(code).product,undefined);assert.equal(scan(code).suggestions[0].product,products[i]);}
+   else assert.equal(scan(code).product,products[i],code);
+  }
+ }
+});
+
+test("same model body, variant or conflicting saved association never selects the wrong sale price",()=>{
+ const a={...p("ZAG702322291",499000),brand:"ZAGG"},b={...p("UAQ702322291",799000),brand:"UAG"};
+ const scan=buildAccessoryBarcodeLookup([a,b]);
+ assert.equal(scan("702322291").ambiguous,true);
+ assert.equal(scan("702322291").product,undefined);
+ assert.equal(scan("ZAGG702322291").product,a);
+ assert.equal(scan("UAG702322291").product,b);
+ assert.equal(scan("702322292").product,undefined);
+ const tor={...p("T0RRIPH1863PBK1"),brand:"TORRAS"};
+ const torMax={...p("T0RRIPH1869PBK1"),brand:"TORRAS"};
+ assert.equal(buildAccessoryBarcodeLookup([tor,torMax])("RIPH1863PBK1").product,tor);
+ assert.equal(buildAccessoryBarcodeLookup([tor,torMax])("RIPH1869PBK1").product,torMax);
+ assert.equal(buildAccessoryBarcodeLookup([tor,torMax])("RIPH1865PBK1").product,undefined);
+ const uniq={...p("UNQ8886950600932"),brand:"UNIQ"};
+ assert.equal(buildAccessoryBarcodeLookup([uniq,a],{"8886950600932":a.sapArticle})("8886950600932").ambiguous,true);
+});
+
+test("unrelated UPC numbers never guess a matching model; a new master prefix can work without a release",()=>{
+ const a={...p("NEWK8215-A-BK"),brand:"NEW BRAND",brandCode:"NEW",sapDescription:"K8215-A-BK Black"};
+ const scan=buildAccessoryBarcodeLookup([a]);
+ assert.equal(scan("K8215-A-BK").product,a);
+ assert.equal(scan("NEW BRAND K8215-A-BK").product,a);
+ assert.equal(scan("1234567890123").product,undefined);
+ assert.equal(scan("K8215-A-BL").product,undefined);
+ assert.equal(scan("K8215-A-BK Black").suggestions[0].product,a);
+});
