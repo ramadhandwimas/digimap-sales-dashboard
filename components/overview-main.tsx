@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
 import {Line,LineChart,ResponsiveContainer,Tooltip,XAxis,YAxis} from "recharts";
+import HomeAchievementShare from "@/components/home-achievement-share";
 import OverviewExportActions from "@/components/overview-export-actions";
 
 const money=new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0});
@@ -45,6 +46,7 @@ export default function OverviewMain({period,setPeriod}:{period:string;setPeriod
   </div>
   </div>
   {mode==="monthly"&&<>
+   <section className={`${card} p-4`}><HomeAchievementShare/></section>
    <section className={`${card} p-4`}><div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-slate-400">Periode</p><div className="mt-2 flex flex-wrap gap-2"><button onClick={setCurrent} className={`rounded-xl border px-3 py-2 text-sm font-bold ${monthMode==="current"?"border-[#0a84ff] bg-blue-50 text-blue-700 dark:bg-[#1d2a44] dark:text-[#7eb0ff]":"bg-white dark:border-white/[0.08] dark:bg-[#2c2c2e] dark:text-white"}`}>● Bulan Berjalan</button><button onClick={()=>setMonthMode("pick")} className={`rounded-xl border px-3 py-2 text-sm font-bold ${monthMode==="pick"?"border-[#0a84ff] bg-blue-50 text-blue-700 dark:bg-[#1d2a44] dark:text-[#7eb0ff]":"bg-white dark:border-white/[0.08] dark:bg-[#2c2c2e] dark:text-white"}`}>○ Pilih Bulan</button>{monthMode==="pick"&&<select value={period} onChange={e=>setPeriod(e.target.value)} className="h-10 rounded-xl border bg-white px-3 text-sm font-bold dark:border-white/[0.08] dark:bg-[#2c2c2e] dark:text-white">{months.map(x=><option key={x} value={x}>{monthLabel(x)}</option>)}</select>}</div></div><b className="text-sm text-slate-500">{data?.label||monthLabel(period)}</b></div></section>
    {loading&&<div className={`${card} p-4`}>Memuat Overview…</div>}{error&&<div className="rounded-2xl bg-rose-50 p-4 font-bold text-rose-700">{error}</div>}
    {data&&!loading&&<>
