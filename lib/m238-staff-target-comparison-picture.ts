@@ -45,7 +45,7 @@ export function paintStaffComparison(ctx:CanvasRenderingContext2D,data:TargetPro
   const widths=[300,250,250,180,172,172,172],xs=widths.map((_,i)=>p+widths.slice(0,i).reduce((a,b)=>a+b,0));
   const rateColor=(n:number|null)=>n===null?{fg:muted,bg:"#e8edf4"}:n>=100?{fg:"#08785a",bg:"#dff3e9"}:n>=80?{fg:"#9b6409",bg:"#fff2d6"}:{fg:"#b52343",bg:"#fce7ec"};
   const ranked=[...staff].sort((a,b)=>(targetProgressMetric(b,"amount").ach??-Infinity)-(targetProgressMetric(a,"amount").ach??-Infinity)||a.name.localeCompare(b.name,"id"));
-  const ordered=[total,...ranked];
+  const ordered:TargetProgressRow[]=[total,...ranked];
   rect(p,255,w-2*p,45,"#1c3d75");
   ["STAFF","AKTUAL TOTAL","TARGET TOTAL","ACH TOTAL","DEVICE","ACC","VAS"].forEach((label,i)=>write(label,i===0?xs[i]+16:xs[i]+widths[i]/2,278,21,"#ffffff",i===0?"left":"center",widths[i]-22));
   const top=300;
