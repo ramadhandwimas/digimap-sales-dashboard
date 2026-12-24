@@ -68,3 +68,16 @@ test("daily pace uses the last data date, not a later collection date; month end
  const end=buildHomeAchievement({today:"2026-12-31",checkedAt,target,booked:[row("2026-12-31",500)],active:[],activeToday:false});
  assert.equal(achievementRemaining(end).remaining,0);assert.equal(achievementRemaining(end).perDay.amount,null);
 });
+test("landscape report shows both daily metrics and traditional table, all categories and point",()=>{
+ const {paintHomeAchievementTable,achievementTablePictureSize}=load("lib/m238-home-achievement-picture.ts");
+ const r=buildHomeAchievement({today,checkedAt,target,booked:[row(today,800)],active:[],activeToday:false});
+ const strings=[];const ctx={fillRect(){},measureText(v){return{width:v.length*12}},fillText(v){strings.push(v)}};
+ paintHomeAchievementTable(ctx,r);
+ for(const label of ["REKAP SALES HARIAN","TOTAL SALES","DEVICE","ACCESSORIES","VAS","Target","MTD Sales","%Ach","Variance","Estimasi","%Est","Point Store","Sales hari ini","Kejar / hari"])assert.ok(strings.includes(label),label);
+ assert.ok(achievementTablePictureSize.width>achievementTablePictureSize.height);
+});
+test("two share formats are selectable and changing design invalidates the old photo",()=>{
+ const ui=read("components/home-achievement-share.tsx");
+ assert.match(ui,/Tabel Ringkas/);assert.match(ui,/Kartu Visual/);assert.match(ui,/selectDesign\(next:AchievementDesign\)\{if\(next===design\)return;reset\(\);setDesign\(next\)\}/);
+ assert.match(ui,/makeHomeAchievementPicture\(report,design\)/);
+});
