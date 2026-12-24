@@ -1,5 +1,6 @@
 "use client";
 
+import HomeAchievementShare from "@/components/home-achievement-share";
 import ThirdPartyPhoto from "@/components/m238-third-party-photo";
 import {thirdPartyPhotoPeriod} from "@/lib/m238-third-party-picture";
 import type {WeekPeriod} from "@/lib/m238-week-periods";
@@ -555,6 +556,7 @@ export default function MobileDashboardApp(){
     </Sheet>
 
     <Sheet open={sheet==="share"} onClose={()=>setSheet(null)} title="Share Report">
+      {sheet==="share"&&tab==="home"?<HomeAchievementShare key={photoContext}/>:null}
       <div className="m238m-action-list">
         <button onClick={()=>setSheet("staff-report")}><MessageCircle/>Pencapaian Staff · Harian / Mingguan</button>
         {tab==="sales"?<>

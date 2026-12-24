@@ -1,0 +1,61 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import ts from "typescript";
+const read=p=>fs.readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const cache=new Map();
+function load(path){
+ if(cache.has(path))return cache.get(path);
+ const m={exports:{}};
+ const js=ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ new Function("require","module","exports",js)(id=>load("lib/"+id.replace(/^\.\//,"")+".ts"),m,m.exports);
+ cache.set(path,m.exports);return m.exports;
+}
+const {buildHomeAchievement,achievementTable}=load("lib/m238-home-daily-achievement.ts");
+const {fetchHomeAchievement,paintHomeAchievement}=load("lib/m238-home-achievement-picture.ts");
+const today="2026-12-24",checkedAt="2026-12-24T15:48:00Z";
+const target={amount:1000,device:700,accessories:200,vas:100};
+const row=(date,amount,scheme="DEVICES",store="M238",key="M238|x")=>({date,amount,scheme,store,key,id:"S1",name:"Staff",invoice:"1",article:"X",description:"Sample",type:"",qty:1,category:"",brand:"",core:"",vendor:""});
+test("MTD replaces only today's booked data with committed active SPW, including both POS",()=>{
+ const booked=[row("2026-12-23",400),row(today,100),row("2026-12-25",999),row("2026-11-30",999),row(today,200,"DEVICES","M118")];
+ const active=[row(today,150),row(today,100,"ACCESSORIES","M238","M996|x"),row(today,50,"VAS"),row("2026-12-23",800)];
+ const r=buildHomeAchievement({today,checkedAt,target,booked,active,activeToday:true});
+ assert.deepEqual(r.actual,{amount:700,device:550,accessories:100,vas:50});
+ assert.equal(r.asOf,today);assert.equal(r.liveToday,true);
+ assert.equal(r.estimate.amount,700*31/24);
+ assert.ok(Math.abs(r.point.amount-(550/700*60+15+5))<0.000001);
+ assert.equal(achievementTable(r)[3].cells[0].text,"-Rp 300");
+});
+test("without fresh active SPW, use booked history and the last actual date for projection",()=>{
+ const r=buildHomeAchievement({today,checkedAt,target,booked:[row("2026-12-23",500)],active:[row("2026-12-23",999)],activeToday:false});
+ assert.equal(r.actual.amount,500);assert.equal(r.asOf,"2026-12-23");assert.equal(r.estimate.amount,500*31/23);
+ assert.equal(achievementTable(r)[2].cells[0].text,"50%");
+});
+test("zero sold after exchange may replace today's booked row; vouchers excluded and point capped",()=>{
+ const r=buildHomeAchievement({today,checkedAt,target,booked:[row(today,500),row("2026-12-23",900),{...row("2026-12-23",50),description:"VOUCHER"}],active:[],activeToday:true});
+ assert.equal(r.actual.amount,900);assert.equal(r.point.device,60);assert.equal(r.asOf,today);
+});
+test("unconfigured target never shows a fake achievement or variance",()=>{
+ const r=buildHomeAchievement({today,checkedAt,target:{amount:0,device:0,accessories:0,vas:0},booked:[],active:[],activeToday:false});
+ const t=achievementTable(r);
+ assert.equal(t[0].cells[0].text,"—");assert.equal(t[2].cells[0].text,"—");assert.equal(t[3].cells[0].text,"—");assert.equal(t[4].cells[0].text,"—");assert.equal(t[6].cells[0].text,"—");
+});
+test("PNG drawing includes every heading, source date and all metric rows",()=>{
+ const r=buildHomeAchievement({today,checkedAt,target,booked:[row(today,800)],active:[],activeToday:false});const strings=[];
+ const ctx={fillRect(){},measureText(v){return{width:v.length*12}},fillText(v){strings.push(v)},beginPath(){},moveTo(){},lineTo(){},stroke(){}};
+ paintHomeAchievement(ctx,r);
+ for(const label of ["Daily Achievement — Desember 2026","Total Amount","Revenue Device","Accessories","VAS","Target","MTD Sales","%Ach","Variance","Estimasi","%Est","Point Store","Digimap PIM 2 · M238 Dashboard"])assert.ok(strings.includes(label),label);
+});
+test("fresh fetch runs on each prepare and rejects failed server responses",async()=>{
+ const original=global.fetch;let calls=0;
+ const report=buildHomeAchievement({today,checkedAt,target,booked:[row(today,600)],active:[],activeToday:false});
+ try{global.fetch=async(url,opts)=>{assert.equal(url,"/api/home-daily-achievement");assert.equal(opts.cache,"no-store");calls++;return calls===3?Response.json({error:"terbaru gagal"},{status:503}):Response.json(report)};
+ await fetchHomeAchievement();await fetchHomeAchievement();await assert.rejects(fetchHomeAchievement,/terbaru gagal/);assert.equal(calls,3)
+ }finally{global.fetch=original}
+});
+test("Home mobile and classic/desktop both include report preparation; API uses fresh read",()=>{
+ assert.match(read("components/mobile-dashboard-app.tsx"),/sheet==="share"&&tab==="home"\?<HomeAchievementShare/);
+ assert.match(read("components/overview-main.tsx"),/<HomeAchievementShare\/>/);
+ const ui=read("components/home-achievement-share.tsx");assert.match(ui,/navigator\.share\(\{files:/);assert.match(ui,/m238:data-activity/);assert.match(ui,/download=\{photo.file.name\}/);
+ const route=read("app/api/home-daily-achievement/route.ts");assert.match(route,/getSheetRangesFresh/);assert.match(route,/loadTargetBookedRows/);assert.match(route,/adjustExchangeSales/);assert.match(route,/"cache-control":"no-store"/);
+});
