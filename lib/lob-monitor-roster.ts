@@ -42,7 +42,7 @@ export function getMonitorRoster(date:string,weekly:unknown[][]):MonitorRoster{
 
 export function monitorRowStatus(submitted:boolean,closing:boolean,shift:ShiftState){
  const status=submitted?{text:"✓ Sudah report",state:"done"} as const:
- closing?{text:"◷ Menunggu closing",state:"pending"} as const:{text:"! Belom report",state:"missing"} as const;
- if(shift==="off")return {text:"OFF",state:"off",detail:submitted?"✓ Sudah report (toko)":closing?"Menunggu closing (toko)":"Belom report (toko, perlu pengganti)"} as const;
+ closing?{text:"◷ Menunggu closing",state:"pending"} as const:{text:"! Belum report",state:"missing"} as const;
+ if(shift==="off")return {text:"OFF",state:"off",detail:submitted?"✓ Sudah report Store":closing?"Menunggu closing Store":"Belum report Store"} as const;
  return {...status,detail:shift==="unknown"?"Jadwal belum terverifikasi":shift==="other"?"PIC tidak bertugas di toko":null};
 }
