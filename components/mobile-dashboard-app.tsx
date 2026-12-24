@@ -6,6 +6,7 @@ import type {WeekPeriod} from "@/lib/m238-week-periods";
 import {isCopasActivity,thirdPartyTargets} from "@/lib/m238-third-party";
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from "react";
 import HomeClosingReminder from "@/components/home-closing-reminder";
+import TransactionQueueShortcut from "@/components/transaction-queue-shortcut";
 import dynamic from "next/dynamic";
 import type {ReportMode} from "@/components/mobile-dashboard-report";
 import {
@@ -497,8 +498,8 @@ export default function MobileDashboardApp(){
 
   return <div ref={rootRef} className="m238m-app" data-theme={themePreset} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset} onTouchStart={e=>{if(window.scrollY===0)touchStart.current=e.touches[0].clientY}} onTouchMove={touchMove} onTouchEnd={()=>{touchStart.current=null}}>
     <header className="m238m-header">
-      <div><span>M238 Dashboard</span><strong>Digimap PIM 2</strong></div>
-      <div className="m238m-header-actions"><button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button><button onClick={()=>{clearDailyPhoto();void refresh()}} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
+      <div style={{minWidth:0}}><span>M238 Dashboard</span><strong>Digimap PIM 2</strong></div>
+      <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}><TransactionQueueShortcut/><button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button><button onClick={()=>{clearDailyPhoto();void refresh()}} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
     </header>
     <main className="m238m-content">
       {tab==="sales"&&salesMode==="champion"?null:<button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(weekly?.labelB||"Week berjalan")}</small><ChevronRight size={15}/></button>}

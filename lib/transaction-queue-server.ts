@@ -35,8 +35,8 @@ export async function queueCatalog():Promise<Catalog>{
  if(inflight)return inflight;
  inflight=(async()=>{
   const c=creds();
-  const [device,acc,other,staff]=await Promise.all([readActivePromoCatalog(c),readAccessorySnapshots(c,1),getSheetRanges(MASTER_ID,["'Master'!A1:G","'ACC Barcode Map'!A2:B"],c.email,c.key),queueRoster()]);
-  if(!device||!acc[0])throw Error("Pricelist aktif belum lengkap.");
+  const [device,acc,other,staff]=await Promise.all([readActivePromoCatalog(c),readAccessorySnapshots(c,1,{fresh:true}),getSheetRanges(MASTER_ID,["'Master'!A1:G","'ACC Barcode Map'!A2:B"],c.email,c.key),queueRoster()]);
+  if(!device||!acc[0]||acc[0].products.length!==acc[0].totalSku)throw Error("Pricelist aktif belum lengkap.");
   const products:QueueProduct[]=[],seen=new Set<string>();
   const add=(p:QueueProduct)=>{if(!p.sku||!p.name||seen.has(p.sku))return;seen.add(p.sku);products.push(p)};
   for(const p of device.products)if(!/\bDEMO\b/i.test(p.sapDescription)&&!/-D$/i.test(p.sapArticle)){

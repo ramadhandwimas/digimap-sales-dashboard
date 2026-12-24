@@ -7,8 +7,6 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (
     publicPaths.has(pathname) ||
-    // Draft PR only: this isolated demo contains no real data and uses browser storage.
-    pathname === "/transaction-queue-preview" ||
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.svg"
   )

@@ -1,5 +1,6 @@
 "use client";
 import SpvMenuLink from "@/components/spv-menu-link";
+import TransactionQueueShortcut from "@/components/transaction-queue-shortcut";
 import {SpwStoreSelect} from "@/components/spw-store-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -820,6 +821,7 @@ fileRef = useRef<HTMLInputElement>(null),
               <b>{activeLabel}</b>
             </div>
             <div className="flex gap-2">
+              <TransactionQueueShortcut desktop/>
               <button
                 onClick={toggleTheme}
                 aria-label={dark ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
