@@ -1,0 +1,54 @@
+import test from "node:test";import assert from "node:assert/strict";import fs from "node:fs";import ts from "typescript";
+const mods=new Map();
+function load(name){if(mods.has(name))return mods.get(name).exports;const mod={exports:{}};mods.set(name,mod);new Function("module","exports","require",ts.transpileModule(fs.readFileSync(new URL("../lib/"+name+".ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(mod,mod.exports,request=>load(request.replace(/^\.\//,"")));return mod.exports}
+const {addLine,totalLines,validateDraft,transition,maskMember}=load("transaction-queue"),{createQueueLookup}=load("transaction-queue-match"),{demoCatalog}=load("transaction-queue-demo"),{TransactionQueueStore}=load("transaction-queue-store");
+test("scan matches full SAP, brand prefix alias, UPC zero and confirmed UPC",()=>{
+ const scan=createQueueLookup(demoCatalog);
+ for(const [code,sku] of [["100000000001","TEST-IP18PM-BG"],["8992765524148","T0RRIPH1863PBK1"],["RIPH1863PBK1","T0RRIPH1863PBK1"],["702322291","ZAG702322291"],["UAG114573114097","UAQ114573114097"],["050036407533","JBL50036407533"],["6970517490745","MOKMWC-265-EU-TI"]])assert.equal(scan(code).product?.sku,sku,code);
+ assert.equal(scan("1234567890123").product,undefined)
+});
+test("mixed basket totals device, acc, protection, provider and duplicates",()=>{
+ let lines=[];for(const [index,qty] of [[0,1],[2,2],[7,1],[8,1]])for(let n=0;n<qty;n++)lines=addLine(lines,demoCatalog[index]);
+ assert.equal(lines.length,4);assert.equal(lines[1].qty,2);assert.equal(totalLines(lines),29499000+1279000*2+1999000+150000);
+ assert.equal(validateDraft({salesName:"Sales Demo",salesCode:"S001",member:"DEMO1234",lines}).total,34206000);
+ assert.throws(()=>validateDraft({salesName:"Sales Demo",salesCode:"",member:"",lines}));
+ assert.throws(()=>addLine([],{...demoCatalog[8],price:null}));assert.equal(addLine([],{...demoCatalog[8],price:null},150000)[0].manualPrice,true)
+});
+test("cashier claims, owner cannot complete, other cashier cannot overwrite, closed retains masked MAP",()=>{
+ const actor={id:"sales",name:"Sales",cashier:false},cashier={id:"kasir",name:"Kasir",cashier:true},other={id:"other",name:"Other",cashier:true};
+ const now=new Date().toISOString(),order={id:"x",number:"A-001",createdAt:now,updatedAt:now,createdBy:actor.id,salesName:actor.name,salesCode:"S1",member:"DEMO1234",lines:addLine([],demoCatalog[0]),total:29499000,status:"waiting",revision:1};
+ assert.throws(()=>transition(order,actor,"checking",1,now));
+ const claimed=transition(order,cashier,"checking",1,now);assert.equal(claimed.status,"checking");assert.throws(()=>transition(claimed,other,"completed",2,now));assert.throws(()=>transition(claimed,cashier,"completed",1,now));const closed=transition(claimed,cashier,"completed",2,now);assert.equal(closed.member,"••••1234");assert.equal(maskMember(""),"Non-member");assert.throws(()=>transition(closed,cashier,"waiting",3,now))
+});
+test("simultaneous sales get distinct order numbers via conditional store updates",async()=>{
+ let value=null,etag=0;const store={async getWithMetadata(){return value?{data:structuredClone(value),etag:String(etag)}:null},async setJSON(key,data,options){if((options.onlyIfNew&&value)||("onlyIfMatch" in options&&options.onlyIfMatch!==String(etag)))return{modified:false};value=structuredClone(data);etag++;return{modified:true}}};const q=new TransactionQueueStore(store);
+ const ids=await Promise.all(Array.from({length:5},()=>q.update("2026-12-24",day=>day.next++)));assert.deepEqual(ids.sort(),[1,2,3,4,5]);assert.equal((await q.read("2026-12-24")).queue.next,6)
+});
+test("device recommendations distinguish Pro and Pro Max, never automatically add accessories",()=>{
+ const {iphoneModels,accessoryRecommendations,qoalaRecommendation,validateQoalaAttachment}=load("transaction-queue-recommendations");
+ assert.deepEqual(iphoneModels("IP18/17 PRO PLASMA BK"),["18PRO","17PRO"]);
+ assert.deepEqual(iphoneModels("iPhone 18 Pro Max 256 Black"),["18PROMAX"]);
+ const pm=demoCatalog[0],pro=demoCatalog[1],pmRecs=accessoryRecommendations(pm,demoCatalog),proRecs=accessoryRecommendations(pro,demoCatalog);
+ assert.ok(pmRecs.some(x=>x.product.sku==="TEST-PM-CASE"));assert.ok(!pmRecs.some(x=>x.product.sku==="T0RRIPH1863PBK1"));
+ assert.ok(proRecs.some(x=>x.product.sku==="T0RRIPH1863PBK1"));assert.ok(!proRecs.some(x=>x.product.sku==="TEST-PM-CASE"));
+ const quote=qoalaRecommendation(pm,demoCatalog);assert.equal(quote.name,"Platinum");assert.equal(quote.premium,2645000);assert.equal(quote.product.sku,"KLAPLATINUM(24-35)");
+ const cart=addLine(addLine([],pm),quote.product);assert.equal(totalLines(cart),32144000);assert.doesNotThrow(()=>validateQoalaAttachment(cart));
+ assert.throws(()=>validateQoalaAttachment(addLine(cart,quote.product)));
+ const wrong=demoCatalog.find(p=>p.sku==="KLADIAMOND(24-25)");assert.throws(()=>validateQoalaAttachment(addLine(addLine([],pm),wrong)));
+ assert.equal(qoalaRecommendation({...pm,name:"AirPods 5",price:3059000},demoCatalog),null);
+});
+test("device picker uses model, capacity, color and price per exact article; ambiguous SKU requires selection",()=>{
+ const {pickerView,pickerMeta}=load("transaction-device-picker");
+ const burgundy=pickerView(demoCatalog,{lob:"iPhone",model:"iPhone 18 Pro Max",fields:{capacity:"256GB",color:"Burgundy"}});
+ assert.equal(burgundy.selected.sku,"TEST-IP18PM-BG");assert.equal(burgundy.selected.price,29499000);
+ const black=pickerView(demoCatalog,{lob:"iPhone",model:"iPhone 18 Pro Max",fields:{capacity:"256GB",color:"Black"}});
+ assert.equal(black.selected.price,26999000);
+ const bigger=pickerView(demoCatalog,{lob:"iPhone",model:"iPhone 18 Pro Max",fields:{capacity:"512GB",color:"Burgundy"}});
+ assert.equal(bigger.selected.price,34499000);
+ const duplicate={...burgundy.selected,id:"D:OTHER",sku:"OTHER",price:29999000};
+ assert.equal(pickerView([...demoCatalog,duplicate],{lob:"iPhone",model:"iPhone 18 Pro Max",fields:{capacity:"256GB",color:"Burgundy"}}).selected,undefined);
+ assert.equal(pickerView([...demoCatalog,duplicate],{lob:"iPhone",model:"iPhone 18 Pro Max",fields:{capacity:"256GB",color:"Burgundy"},skuId:"D:OTHER"}).selected.price,29999000);
+ const ap=pickerView(demoCatalog,{lob:"AirPods",model:"AirPods 5",fields:{variant:"WC"}});assert.equal(ap.selected.price,3059000);
+ assert.equal(pickerMeta({...ap.selected,sku:"APPMKFU4ID/A",deviceMeta:{lob:"AirPods",model:"AirPods 5"}}).variant,"Biasa");
+ const mac=pickerView(demoCatalog,{lob:"Mac"});assert.equal(mac.selected.deviceMeta.chip,"M5");
+});

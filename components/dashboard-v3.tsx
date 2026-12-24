@@ -1,5 +1,6 @@
 "use client";
 import SpvMenuLink from "@/components/spv-menu-link";
+import TransactionQueueShortcut from "@/components/transaction-queue-shortcut";
 import {SpwStoreSelect} from "@/components/spw-store-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -540,6 +541,7 @@ fileRef = useRef<HTMLInputElement>(null),
         label: "Kasir",
         icon: CreditCard,
         items: [
+          { key: "transaction-queue", label: "Antrean Transaksi", icon: CreditCard, href: "/transaction-queue" },
           { key: "daily", label: "Daily Sales", icon: TrendingUp },
           { key: "daily-summary", label: "Daily Summary", icon: ClipboardList },
           { key: "mading", label: "Mading", icon: FileSpreadsheet },
@@ -819,6 +821,7 @@ fileRef = useRef<HTMLInputElement>(null),
               <b>{activeLabel}</b>
             </div>
             <div className="flex gap-2">
+              <TransactionQueueShortcut desktop/>
               <button
                 onClick={toggleTheme}
                 aria-label={dark ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
