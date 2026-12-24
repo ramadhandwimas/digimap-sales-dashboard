@@ -3,7 +3,11 @@ import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {MASTER_ID} from "@/lib/accessory-pricelist-store";
 import {appendSheetValues,ensureSheet,getSheetRangesFresh} from "@/lib/google-sheets";
 
-const isProduction=(request:NextRequest)=>request.nextUrl.hostname==="m238-digimap-pim2-dashboard.ramadhandwimas13.workers.dev"||process.env.VERCEL_ENV==="production";
+import {isPromoProduction} from "@/lib/promo-partial-upload";
+
+// Netlify is M238 production. Previously it read the isolated Preview tab,
+// leaving confirmed store barcode associations invisible on the live app.
+const isProduction=(request:NextRequest)=>isPromoProduction(request.nextUrl.hostname);
 const tabFor=(request:NextRequest)=>isProduction(request)?"ACC Barcode Map":"ACC Barcode Map Preview";
 const HEADERS=["Barcode","SAP Article","Updated At","Updated By"];
 const headers={"cache-control":"no-store"};
