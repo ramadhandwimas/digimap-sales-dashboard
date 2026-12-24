@@ -5,7 +5,7 @@ import {readActivePromoCatalog} from "./promo-board-store";
 import {readAccessorySnapshots} from "./promo-board-accessory-store";
 import {classifyVasProduct,isAppleCareProduct} from "./accessory-pricelist";
 import {qoalaRegularPremium} from "./transaction-queue-recommendations";
-import {parsePromoSku} from "./promo-board-catalog";
+import {firstPartyAccessoryLob,parsePromoSku} from "./promo-board-catalog";
 import {activePromoPrice} from "./promo-board-insights";
 import type {SessionPayload} from "./auth-session";
 import type {QueueProduct,QueueActor} from "./transaction-queue";
@@ -40,12 +40,14 @@ export async function queueCatalog():Promise<Catalog>{
   const products:QueueProduct[]=[],seen=new Set<string>();
   const add=(p:QueueProduct)=>{if(!p.sku||!p.name||seen.has(p.sku))return;seen.add(p.sku);products.push(p)};
   for(const p of device.products)if(!/\bDEMO\b/i.test(p.sapDescription)&&!/-D$/i.test(p.sapArticle)){
-   const price=activePromoPrice(p);if(price>0)add({id:"D:"+p.sapArticle,sku:p.sapArticle,name:p.sapDescription,brand:"APPLE",category:"Device",price,lob:parsePromoSku(p).lob})
+   const price=activePromoPrice(p),meta=parsePromoSku(p);if(price>0)add({id:"D:"+p.sapArticle,sku:p.sapArticle,name:p.sapDescription,brand:"APPLE",category:"Device",price,lob:meta.lob,deviceMeta:meta})
   }
   for(const p of acc[0].products){if(/\bDEMO\b/i.test(p.sapDescription)||/-D$/i.test(p.sapArticle))continue;
    const vas=classifyVasProduct(p.sapArticle,p.brand,p.sapDescription,p.category);
    const category=vas?.category==="PROVIDER"?"Provider":vas||isAppleCareProduct(p.brand,p.sapDescription,p.category)?"Protection":"Accessories";
-   if(p.activePrice>0)add({id:"A:"+p.sapArticle,sku:p.sapArticle,name:p.sapDescription,brand:p.brand,category,price:p.activePrice,barcodes:p.barcodes,mapArticle:p.articleMapemall,catalogCategory:p.category});
+   const lob=category==="Accessories"?firstPartyAccessoryLob(p):"";
+   const meta=lob?parsePromoSku({sapArticle:p.sapArticle,sapDescription:p.sapDescription,category:p.category,section:lob,normalPrice:p.currentSrpCash,promotionPrice:p.activePrice,savingAmount:0,discountPercentage:0,remarks:p.remarks,promotionInstallmentBundling:null,promotionCashBundling:null,brZout:p.brZout,eolStatus:"",promoStartDate:null,promoEndDate:null,promoPeriodType:"FURTHER_NOTICE",promoStatus:"FURTHER_NOTICE",daysRemaining:null}):undefined;
+   if(p.activePrice>0)add({id:"A:"+p.sapArticle,sku:p.sapArticle,name:p.sapDescription,brand:p.brand,category,price:p.activePrice,barcodes:p.barcodes,mapArticle:p.articleMapemall,catalogCategory:p.category,supplier:p.supplier,...(meta?{lob:meta.lob,deviceMeta:meta}:{})});
   }
   for(const r of other[0]??[]){const [brand,sku,name,cat,,group]=r.map(clean);const vas=classifyVasProduct(sku,brand,name,cat);if(vas&&group.toUpperCase()==="VAS")add({id:"V:"+sku,sku,name,brand,category:vas.category==="PROVIDER"?"Provider":"Protection",price:qoalaRegularPremium(sku),catalogCategory:cat})}
   const aliases:Record<string,string>={};for(const r of other[1]??[]){const [code,sku]=r.map(clean);if(/^\d{8}$|^\d{12,14}$/.test(code)&&sku)aliases[code]=sku}

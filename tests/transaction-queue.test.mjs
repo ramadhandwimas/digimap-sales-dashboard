@@ -37,3 +37,18 @@ test("device recommendations distinguish Pro and Pro Max, never automatically ad
  const wrong=demoCatalog.find(p=>p.sku==="KLADIAMOND(24-25)");assert.throws(()=>validateQoalaAttachment(addLine(addLine([],pm),wrong)));
  assert.equal(qoalaRecommendation({...pm,name:"AirPods 5",price:3059000},demoCatalog),null);
 });
+test("device picker uses model, capacity, color and price per exact article; ambiguous SKU requires selection",()=>{
+ const {pickerView,pickerMeta}=load("transaction-device-picker");
+ const burgundy=pickerView(demoCatalog,{lob:"iPhone",model:"iPhone 18 Pro Max",fields:{capacity:"256GB",color:"Burgundy"}});
+ assert.equal(burgundy.selected.sku,"TEST-IP18PM-BG");assert.equal(burgundy.selected.price,29499000);
+ const black=pickerView(demoCatalog,{lob:"iPhone",model:"iPhone 18 Pro Max",fields:{capacity:"256GB",color:"Black"}});
+ assert.equal(black.selected.price,26999000);
+ const bigger=pickerView(demoCatalog,{lob:"iPhone",model:"iPhone 18 Pro Max",fields:{capacity:"512GB",color:"Burgundy"}});
+ assert.equal(bigger.selected.price,34499000);
+ const duplicate={...burgundy.selected,id:"D:OTHER",sku:"OTHER",price:29999000};
+ assert.equal(pickerView([...demoCatalog,duplicate],{lob:"iPhone",model:"iPhone 18 Pro Max",fields:{capacity:"256GB",color:"Burgundy"}}).selected,undefined);
+ assert.equal(pickerView([...demoCatalog,duplicate],{lob:"iPhone",model:"iPhone 18 Pro Max",fields:{capacity:"256GB",color:"Burgundy"},skuId:"D:OTHER"}).selected.price,29999000);
+ const ap=pickerView(demoCatalog,{lob:"AirPods",model:"AirPods 5",fields:{variant:"WC"}});assert.equal(ap.selected.price,3059000);
+ assert.equal(pickerMeta({...ap.selected,sku:"APPMKFU4ID/A",deviceMeta:{lob:"AirPods",model:"AirPods 5"}}).variant,"Biasa");
+ const mac=pickerView(demoCatalog,{lob:"Mac"});assert.equal(mac.selected.deviceMeta.chip,"M5");
+});
