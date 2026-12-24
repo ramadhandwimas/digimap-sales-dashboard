@@ -40,25 +40,26 @@ export function paintStaffComparison(ctx:CanvasRenderingContext2D,data:TargetPro
  const boxes=[["TARGET ALOKASI",money(summary.target)],["AKTUAL STAFF",money(summary.actual)],["ACHIEVEMENT",pct(summary.ach)],["SISA TARGET",money(summary.gap)]];
  const bw=(w-2*p-24*3)/4;
  boxes.forEach(([label,value],i)=>{const x=p+i*(bw+24);rect(x,112,bw,92,i===0?"#214c9b":"#ffffff");write(label,x+16,137,18,i===0?"#cfddff":muted);write(value,x+16,174,30,i===0?"#ffffff":i===3&&summary.gap!==null&&summary.gap>0?red:ink,"left",bw-32,800)});
- write(`${comparisonLabels[mode]} · ${staff.length} staff · ${data.asOf?`Aktual s.d. ${dateLabel(data.asOf)}${data.live?" (termasuk SPW aktif)":""}`:"Aktual belum tersedia"}${combined?" · Aktual/target Rp juta":""}`,p,232,23,muted,"left",w-2*p,600);
+ write(`${comparisonLabels[mode]} · ${staff.length} staff · ${data.asOf?`Aktual s.d. ${dateLabel(data.asOf)}${data.live?" (termasuk SPW aktif)":""}`:"Aktual belum tersedia"}${combined?" · Urut %Ach Total":""}`,p,232,23,muted,"left",w-2*p,600);
  if(combined){
-  const nameW=330,cols=(w-2*p-nameW)/4;
-  const million=(n:number|null)=>n===null?"—":n!==0&&Math.abs(n)<100000?(n<0?"-<0,1":"<0,1"):(n/1000000).toLocaleString("id-ID",{maximumFractionDigits:1});
+  const widths=[300,250,250,180,172,172,172],xs=widths.map((_,i)=>p+widths.slice(0,i).reduce((a,b)=>a+b,0));
+  const rateColor=(n:number|null)=>n===null?{fg:muted,bg:"#e8edf4"}:n>=100?{fg:"#08785a",bg:"#dff3e9"}:n>=80?{fg:"#9b6409",bg:"#fff2d6"}:{fg:"#b52343",bg:"#fce7ec"};
+  const ranked=[...staff].sort((a,b)=>(targetProgressMetric(b,"amount").ach??-Infinity)-(targetProgressMetric(a,"amount").ach??-Infinity)||a.name.localeCompare(b.name,"id"));
+  const ordered=[total,...ranked];
   rect(p,255,w-2*p,45,"#1c3d75");
-  write("STAFF",p+16,278,22,"#ffffff");
-  TEAM_TARGET_KEYS.forEach((k,i)=>write(comparisonLabels[k].toUpperCase(),p+nameW+(i+.5)*cols,278,22,"#ffffff","center",cols-20));
+  ["STAFF","AKTUAL TOTAL","TARGET TOTAL","ACH TOTAL","DEVICE","ACC","VAS"].forEach((label,i)=>write(label,i===0?xs[i]+16:xs[i]+widths[i]/2,278,21,"#ffffff",i===0?"left":"center",widths[i]-22));
   const top=300;
-  rows.forEach((r,i)=>{
-   const y=top+i*h;
+  ordered.forEach((r,i)=>{
+   const y=top+i*h,v=targetProgressMetric(r,"amount");
    rect(p,y,w-2*p,h-2,i===0?"#dfebff":i%2?"#ffffff":"#f8fafd");
-   write(r.name,p+16,y+h/2-(r.targetExempt?11:0),25,ink,"left",nameW-30,800);
-   if(r.targetExempt)write("Tanpa target",p+16,y+h/2+17,19,muted,"left",nameW-30,500);
+   write(r.name,p+14,y+h/2-(r.targetExempt?11:0),25,ink,"left",widths[0]-26,800);
+   if(r.targetExempt)write("Tanpa target",p+14,y+h/2+17,19,muted,"left",widths[0]-26,500);
+   write(money(v.actual),xs[1]+widths[1]-14,y+h/2,24,ink,"right",widths[1]-20,700);
+   write(r.targetExempt?"Tanpa target":money(v.target),xs[2]+widths[2]-14,y+h/2,24,muted,"right",widths[2]-20,600);
    TEAM_TARGET_KEYS.forEach((k,j)=>{
-    const v=targetProgressMetric(r,k),x=p+nameW+j*cols;
-    rect(x,y+9,1,h-18,"#d8e1ee");
-    const color=v.ach===null?muted:v.ach>=100?green:red;
-    write(pct(v.ach),x+cols/2,y+26,30,color,"center",cols-18,800);
-    write(`${million(v.actual)} / ${million(v.target)}`,x+cols/2,y+59,23,ink,"center",cols-18,600);
+    const metric=targetProgressMetric(r,k),x=xs[j+3],ww=widths[j+3],tone=rateColor(metric.ach);
+    rect(x+9,y+11,ww-18,h-24,tone.bg);
+    write(pct(metric.ach),x+ww/2,y+h/2,30,tone.fg,"center",ww-24,800);
    });
   });
  }else{
@@ -72,7 +73,7 @@ export function paintStaffComparison(ctx:CanvasRenderingContext2D,data:TargetPro
   });
  }
  const bottom=(combined?300:299)+rows.length*h;
- write(combined?"Tiap kolom: %Ach · aktual / target (Rp juta, dibulatkan). Gap nominal tersedia pada pilihan per kategori.":"Gap = sisa target (minimum Rp0) · Staff tanpa target tetap menampilkan aktual.",p,bottom+27,19,muted,"left",w-2*p,500);
+ write(combined?"Hijau ≥100% · Kuning 80–<100% · Merah <80% · — tanpa target/data. Nominal per kategori tersedia terpisah.":"Gap = sisa target (minimum Rp0) · Staff tanpa target tetap menampilkan aktual.",p,bottom+27,19,muted,"left",w-2*p,500);
  let note="Target mengikuti alokasi %T Config; seluruh staff terdaftar ditampilkan.";
  if(data.missingDates.length)note=`${data.missingDates.length} hari belum tercatat; aktual/gap masih sementara. `+note;
  if(Math.abs(data.shareTotal-1)>1e-7)note+=" Bobot staff belum 100%.";
