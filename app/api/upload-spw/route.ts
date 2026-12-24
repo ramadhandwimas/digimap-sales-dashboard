@@ -6,7 +6,7 @@ import {checkSpwSnapshot,combineSpw,isSpwStore,spwReviewId,spwSheet} from "@/lib
 import {acquireSpwLock,releaseSpwLock,replaceSpwRanges,SpwWriteError} from "@/lib/spw-store";
 import {parseSpwWorkbook} from "@/lib/spw-upload";
 import {aggregateDaily,buildClassificationMap,mergeMasterClassifications,cacheHeaders,cacheValues,classificationHeaders,classificationMapFromValues,classificationValues,normalizedHeaders,normalizedValues,parseSpwToNormalized,rowClass,type FastSalesRow} from "@/lib/m238-fast-sales";
-import {buildSummaryFromFastSales,upsertDailySummaryRows} from "@/lib/m238-daily-summary-cache";
+import {buildSummaryFromFastSales,prepareDailySummaryReplacement,rememberDailySummaryReplacement} from "@/lib/m238-daily-summary-cache";
 
 const MASTER_ID="1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk",SOURCE_ID="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
 const NORMALIZED="SALES DASHBOARD DATA",CACHE="DAILY SALES CACHE",CLASS_CACHE="FAST SALES CLASSIFICATION";
@@ -62,11 +62,12 @@ export async function POST(req:NextRequest){
 
    const replacements=[{title:spwSheet("M238"),startRow:1,width:3,values:snapshots.M238},{title:spwSheet("M996"),startRow:1,width:3,values:snapshots.M996},{title:"SPW",startRow:0,width:3,values:combined.raw},{title:NORMALIZED,startRow:1,width:17,values:combined.rows.map(normalizedValues)},{title:CACHE,startRow:1,width:26,values:cache.map(cacheValues)}];
    if(classificationRefreshed)replacements.push({title:CLASS_CACHE,startRow:1,width:9,values:classificationValues(classMap)});
-   t=Date.now();await replaceSpwRanges(credentials,replacements);timing.write=Date.now()-t;
-   let summaryWarning="";t=Date.now();try{const summary=await buildSummaryFromFastSales(netRows,{email,key},"SPW",false);await upsertDailySummaryRows(summary,{email,key},true)}catch(error){summaryWarning=error instanceof Error?error.message:"Daily Summary cache gagal diperbarui";console.warn("M238_PERF",{op:"upload-spw-summary-cache",error:summaryWarning})}timing.summary=Date.now()-t;
+   t=Date.now();const summary=await buildSummaryFromFastSales(netRows,{email,key},"SPW",false);const summaryPlan=await prepareDailySummaryReplacement(summary,credentials,true);timing.summary=Date.now()-t;
+   t=Date.now();await replaceSpwRanges(credentials,[...replacements,...summaryPlan.replacements],lockOwner);locked=false;timing.write=Date.now()-t;
+   rememberDailySummaryReplacement(summaryPlan);
    timing.total=Date.now()-started;const apiRequests=getGoogleSheetRequestCount()-apiStart;console.info("M238_PERF",{op:"upload-spw",timing,apiRequests,rows:report.rows.length,processed:parsed.rows.length,validation});
    const warning=validation==="MISMATCH"?"Fast processing mismatch detected":validation==="PENDING_CLASSIFICATION"?`${combined.unknownClassification} article belum memiliki mapping classification existing`:null;
-   return NextResponse.json({ok:true,store,sources:combined.sources,combinedRows:combined.rows.length,combinedAmount:netRows.reduce((sum,row)=>sum+row.amount,0),fast:{ok:true,validation,warning},dailySummaryCache:{ok:!summaryWarning,warning:summaryWarning||null},rows:report.rows.length,processedRows:parsed.rows.length,newRows:parsed.rows.length,updatedRows:0,duplicateSkipped:parsed.duplicateSkipped,processingMs:timing.total,masterSales,debug,performance:{...timing,apiRequests},message:"SPW berhasil diupload dan Daily Sales sudah diperbarui."},{headers:{"cache-control":"no-store"}})
+   return NextResponse.json({ok:true,store,sources:combined.sources,combinedRows:combined.rows.length,combinedAmount:netRows.reduce((sum,row)=>sum+row.amount,0),fast:{ok:true,validation,warning},dailySummaryCache:{ok:true,warning:null},rows:report.rows.length,processedRows:parsed.rows.length,newRows:parsed.rows.length,updatedRows:0,duplicateSkipped:parsed.duplicateSkipped,processingMs:timing.total,masterSales,debug,performance:{...timing,apiRequests},message:"SPW berhasil diupload dan Daily Sales sudah diperbarui."},{headers:{"cache-control":"no-store"}})
   }catch(fastError){
    if(fastError instanceof SpwWriteError&&!fastError.safeToUnlock)locked=false;
    const message=friendly(fastError);return NextResponse.json({error:message,ok:false,rows:reportRows},{status:fastError instanceof SpwWriteError?fastError.status:500});

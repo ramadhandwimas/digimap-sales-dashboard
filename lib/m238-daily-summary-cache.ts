@@ -5,7 +5,9 @@ import {
   batchWriteRanges,
   ensureSheets,
   getSheetRanges,
+  getSheetRangesFresh,
 } from "@/lib/google-sheets";
+import { acquireSpwLock, releaseSpwLock, replaceSpwRanges, SpwWriteError, type SpwReplacement } from "./spw-store";
 import { sourceInvoiceKey, type FastSalesRow } from "@/lib/m238-fast-sales";
 
 const SOURCE_ID = "160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
@@ -417,23 +419,30 @@ export async function readCachedSummaryPeriods(
   };
 }
 
-export async function upsertDailySummaryRows(
+// Prepare from a fresh snapshot under the same SPW lock as upload/clear.
+// No cache rows are cleared before the replacement is accepted.
+export async function prepareDailySummaryReplacement(
   incoming: DailySummaryCacheRow[],
   credentials: Credentials,
   replaceActiveSpw = false,
 ) {
-  if (!incoming.length) return;
   await ensureCacheSheets(credentials);
-  const [storedValues] = await getSheetRanges(
+  const [storedValues] = await getSheetRangesFresh(
     MASTER_ID,
-    [`'${CACHE_SHEET}'!A2:AB${CACHE_LIMIT}`],
+    [`'${CACHE_SHEET}'!A2:AB`],
     credentials.email,
     credentials.key,
   );
   const map = new Map<string, DailySummaryCacheRow>();
   for (const values of storedValues ?? []) {
     const row = cacheRowFromValues(values);
-    if (row.date && !(replaceActiveSpw && row.store === STORE && row.source === "SPW")) map.set(rowKey(row), row);
+    if(!row.date){
+      if(values.some(value=>value!==null&&value!==undefined&&value!==""))
+        throw new Error("Data Daily Summary Cache tidak valid. Data lama dipertahankan.");
+      continue;
+    }
+    if(map.has(rowKey(row)))throw new Error("Data Daily Summary Cache duplikat. Data lama dipertahankan.");
+    if (!(replaceActiveSpw && row.store === STORE && row.source === "SPW")) map.set(rowKey(row), row);
   }
   for (const row of incoming) {
     const existing = map.get(rowKey(row));
@@ -444,82 +453,45 @@ export async function upsertDailySummaryRows(
     (a, b) => a.store.localeCompare(b.store) || a.date.localeCompare(b.date),
   );
   const indexes = buildCacheIndex(rows);
-  await batchClearRanges(
-    MASTER_ID,
-    [
-      `'${CACHE_SHEET}'!A2:AB${CACHE_LIMIT}`,
-      `'${CACHE_INDEX_SHEET}'!A2:E${INDEX_LIMIT}`,
-    ],
-    credentials.email,
-    credentials.key,
-  );
-  await batchWriteRanges(
-    MASTER_ID,
-    [
-      { range: `'${CACHE_SHEET}'!A2`, values: rows.map(cacheRowValues) },
-      {
-        range: `'${CACHE_INDEX_SHEET}'!A2`,
-        values: indexes.map((entry) => [
-          entry.store,
-          entry.period,
-          entry.startRow,
-          entry.endRow,
-          entry.updatedAt,
-        ]),
-      },
-    ],
-    credentials.email,
-    credentials.key,
-    "RAW",
-  );
+  // Keep within the cache reader's existing supported range. Do not silently
+  // truncate historical rows if the cache ever reaches that limit.
+  if(rows.length >= CACHE_LIMIT || indexes.length >= INDEX_LIMIT)
+    throw new Error("Kapasitas Daily Summary Cache perlu diperluas sebelum menyimpan.");
+  const replacements: SpwReplacement[] = [
+    {title:CACHE_SHEET,startRow:1,width:28,values:rows.map(cacheRowValues)},
+    {title:CACHE_INDEX_SHEET,startRow:1,width:5,values:indexes.map(entry=>[entry.store,entry.period,entry.startRow,entry.endRow,entry.updatedAt])},
+  ];
+  return {replacements,rows};
+}
+
+export function rememberDailySummaryReplacement(plan: Awaited<ReturnType<typeof prepareDailySummaryReplacement>>) {
   serverCache.clear();
-  rememberRows(rows);
+  rememberRows(plan.rows);
+}
+
+export async function upsertDailySummaryRows(
+  incoming: DailySummaryCacheRow[],
+  credentials: Credentials,
+  replaceActiveSpw = false,
+) {
+  if (!incoming.length && !replaceActiveSpw) return;
+  const owner=await acquireSpwLock(credentials);
+  let safeToUnlock=true;
+  try {
+    const plan=await prepareDailySummaryReplacement(incoming,credentials,replaceActiveSpw);
+    await replaceSpwRanges(credentials,plan.replacements,owner);
+    safeToUnlock=false; // already released atomically with the write
+    rememberDailySummaryReplacement(plan);
+  } catch(error) {
+    if(error instanceof SpwWriteError&&!error.safeToUnlock)safeToUnlock=false;
+    throw error;
+  } finally {
+    if(safeToUnlock)await releaseSpwLock(credentials,owner);
+  }
 }
 
 export async function clearActiveSpwSummaryRows(credentials: Credentials) {
-  await ensureCacheSheets(credentials);
-  const [storedValues] = await getSheetRanges(
-    MASTER_ID,
-    [`'${CACHE_SHEET}'!A2:AB${CACHE_LIMIT}`],
-    credentials.email,
-    credentials.key,
-  );
-  const rows = (storedValues ?? [])
-    .map(cacheRowFromValues)
-    .filter(
-      (row) => row.date && !(row.store === STORE && row.source === "SPW"),
-    );
-  const indexes = buildCacheIndex(rows);
-  await batchClearRanges(
-    MASTER_ID,
-    [
-      `'${CACHE_SHEET}'!A2:AB${CACHE_LIMIT}`,
-      `'${CACHE_INDEX_SHEET}'!A2:E${INDEX_LIMIT}`,
-    ],
-    credentials.email,
-    credentials.key,
-  );
-  await batchWriteRanges(
-    MASTER_ID,
-    [
-      { range: `'${CACHE_SHEET}'!A2`, values: rows.map(cacheRowValues) },
-      {
-        range: `'${CACHE_INDEX_SHEET}'!A2`,
-        values: indexes.map((entry) => [
-          entry.store,
-          entry.period,
-          entry.startRow,
-          entry.endRow,
-          entry.updatedAt,
-        ]),
-      },
-    ],
-    credentials.email,
-    credentials.key,
-    "RAW",
-  );
-  serverCache.clear();
-  rememberRows(rows);
+  return upsertDailySummaryRows([], credentials, true);
 }
 
 function rawToFast(values: unknown[], year: number): FastSalesRow {
