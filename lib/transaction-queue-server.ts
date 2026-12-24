@@ -10,7 +10,7 @@ import type {QueueProduct,QueueActor} from "./transaction-queue";
 import {TransactionQueueStore,type QueueBlobStore} from "./transaction-queue-store";
 function creds(){const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;if(!email||!key)throw Error("Koneksi katalog belum tersedia.");return {email,key}}
 export function queueStore(host:string){
- if(host!=="m238.netlify.app"||process.env.M238_NETLIFY_RELEASE_READY!=="1"||process.env.CONTEXT!=="production")throw Error("Penyimpanan antrean hanya tersedia pada Netlify production yang disetujui.");
+ if(host!=="m238.netlify.app"||process.env.M238_NETLIFY_RELEASE_READY!=="1"||(process.env.CONTEXT&&process.env.CONTEXT!=="production"))throw Error("Penyimpanan antrean hanya tersedia pada Netlify production yang disetujui.");
  return new TransactionQueueStore(getStore({name:"m238-transaction-queue-v1",region:"ap-southeast-1",consistency:"strong"}) as unknown as QueueBlobStore);
 }
 const clean=(v:unknown)=>String(v??"").trim();
