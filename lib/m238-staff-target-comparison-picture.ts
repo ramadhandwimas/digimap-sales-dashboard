@@ -47,15 +47,15 @@ export function paintStaffComparison(ctx:CanvasRenderingContext2D,data:TargetPro
   const ranked=[...staff].sort((a,b)=>(targetProgressMetric(b,"amount").ach??-Infinity)-(targetProgressMetric(a,"amount").ach??-Infinity)||a.name.localeCompare(b.name,"id"));
   const ordered:TargetProgressRow[]=[total,...ranked];
   rect(p,255,w-2*p,45,"#1c3d75");
-  ["STAFF","AKTUAL TOTAL","TARGET TOTAL","ACH TOTAL","DEVICE","ACC","VAS"].forEach((label,i)=>write(label,i===0?xs[i]+16:xs[i]+widths[i]/2,278,21,"#ffffff",i===0?"left":"center",widths[i]-22));
+  ["STAFF","TARGET TOTAL","AKTUAL TOTAL","ACH TOTAL","DEVICE","ACC","VAS"].forEach((label,i)=>write(label,i===0?xs[i]+16:xs[i]+widths[i]/2,278,21,"#ffffff",i===0?"left":"center",widths[i]-22));
   const top=300;
   ordered.forEach((r,i)=>{
    const y=top+i*h,v=targetProgressMetric(r,"amount");
    rect(p,y,w-2*p,h-2,i===0?"#dfebff":i%2?"#ffffff":"#f8fafd");
    write(r.name,p+14,y+h/2-(r.targetExempt?11:0),25,ink,"left",widths[0]-26,800);
    if(r.targetExempt)write("Tanpa target",p+14,y+h/2+17,19,muted,"left",widths[0]-26,500);
-   write(money(v.actual),xs[1]+widths[1]-14,y+h/2,24,ink,"right",widths[1]-20,700);
-   write(r.targetExempt?"Tanpa target":money(v.target),xs[2]+widths[2]-14,y+h/2,24,muted,"right",widths[2]-20,600);
+   write(money(v.actual),xs[2]+widths[2]-14,y+h/2,24,ink,"right",widths[2]-20,700);
+   write(r.targetExempt?"Tanpa target":money(v.target),xs[1]+widths[1]-14,y+h/2,24,muted,"right",widths[1]-20,600);
    TEAM_TARGET_KEYS.forEach((k,j)=>{
     const metric=targetProgressMetric(r,k),x=xs[j+3],ww=widths[j+3],tone=rateColor(metric.ach);
     rect(x+9,y+11,ww-18,h-24,tone.bg);

@@ -23,7 +23,7 @@ test("combined and each single category print staff and all comparison metrics",
   const strings=[];const ctx={fillRect(){},measureText(s){return{width:s.length*10}},fillText(s){strings.push(s)}};
   paintStaffComparison(ctx,r,mode,"2026-12-24T16:35:00Z");
   for(const part of ["COMPARISON TARGET STAFF","TOTAL ALOKASI STAFF","A","B","Tanpa target"])assert.ok(strings.some(s=>s.includes(part)),part);
-  if(mode==="combined"){for(const x of ["STAFF","AKTUAL TOTAL","TARGET TOTAL","ACH TOTAL","DEVICE","ACC","VAS","90%"])assert.ok(strings.includes(x),x)}
+  if(mode==="combined"){for(const x of ["STAFF","TARGET TOTAL","AKTUAL TOTAL","ACH TOTAL","DEVICE","ACC","VAS","90%"])assert.ok(strings.includes(x),x)}
   else for(const x of ["STAFF","TARGET","AKTUAL","ACH","GAP"])assert.ok(strings.includes(x),x);
   assert.ok(staffComparisonSize(r,mode).height>0);
  }
@@ -35,3 +35,5 @@ test("fresh monthly data follows selected month, direct and header share are wir
  const mobile=read("components/mobile-dashboard-app.tsx");assert.match(mobile,/snap\?<StaffTargetComparisonShare period=\{period\}/);assert.match(mobile,/tab==="team"&&teamView==="target"\?<StaffTargetComparisonShare/);
  const ui=read("components/staff-target-comparison-share.tsx");assert.match(ui,/navigator.share\(\{files/);assert.match(ui,/m238:data-activity/);assert.match(ui,/download=\{photo.file.name\}/);
 });
+
+test("combined table puts target before actual in headers and cells",()=>{const calls=[];const ctx={fillRect(){},measureText(s){return{width:s.length*10}},fillText(s,x,y){calls.push({s,x,y})}};paintStaffComparison(ctx,r,"combined","2026-12-24T16:35:00Z");const header=calls.filter(x=>x.y===278);assert.ok(header.find(x=>x.s==="TARGET TOTAL").x<header.find(x=>x.s==="AKTUAL TOTAL").x);const target=calls.find(x=>x.s==="Rp 1.000"&&x.y>380);const actual=calls.find(x=>x.s==="Rp 900"&&x.y>380);assert.equal(target.y,actual.y);assert.ok(target.x<actual.x)});
