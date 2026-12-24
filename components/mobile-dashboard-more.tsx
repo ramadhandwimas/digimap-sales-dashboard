@@ -40,6 +40,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
  const pageHeader=(fallback:Screen)=>{const back=trail.at(-1)||fallback;return <header className="m238-settings-heading"><button type="button" disabled={busy} onClick={()=>goBack(fallback)} aria-label={`Kembali ke ${titles[back]}`}><ChevronLeft size={20}/></button><div><h1 ref={headingRef} tabIndex={-1}>{titles[screen]}</h1><p>{subheading[screen]}</p></div></header>};
  const openAction=(action:string)=>{
   if(busy)return;
+  if(action==="transaction-queue"){window.location.assign("/transaction-queue");return}
   if(action==="price-ticket"){window.location.assign("/price-ticket");return}
   if(action==="price-promo"){window.dispatchEvent(new CustomEvent("m238:promo-open"));return}
   if(Object.hasOwn(titles,action))navigate(action as Screen);else onAction(action)
@@ -96,6 +97,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
  } as const;
  const cashierGroups=[
   ["Penjualan",[
+   ["transaction-queue","Antrean Transaksi","Scan belanja customer dan kirim ke kasir",ReceiptText],
    ["daily-sales","Daily Sales","Lihat penjualan harian",ReceiptText],
    ["mading","Mading","Performa toko, jadwal staff dan PIC O2O",CalendarCheck],
    ["sales-tools","Data Penjualan","Upload SPW, cut off, exchange, compile M996 dan BNPL",CalendarCheck],
