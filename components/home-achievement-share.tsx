@@ -46,7 +46,7 @@ export default function HomeAchievementShare(){
  }
  return <div data-home-achievement-share className="space-y-2">
   <button type="button" className="flex w-full items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-3 text-sm font-bold text-blue-800 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-200" disabled={busy} onClick={()=>void prepare()}><Share2 size={18}/>{busy?"Menyiapkan data terbaru…":"Daily Achievement · Bulan berjalan"}</button>
-  <p className="px-1 text-xs text-slate-500 dark:text-slate-300">MTD, target, estimasi, variance dan Point Store 60/30/10.</p>
+  <p className="px-1 text-xs text-slate-500 dark:text-slate-300">Sales terakhir, MTD, gap, estimasi, target per hari tersisa dan Point Store 60/30/10.</p>
   {photo&&!expired(photo)?<div className="space-y-2 rounded-xl border bg-white p-3 dark:bg-slate-950">
    <img className="w-full rounded-lg border" src={photo.url} alt="Preview Daily Achievement M238"/>
    <button type="button" className="flex w-full items-center gap-2 rounded-lg bg-blue-700 px-3 py-3 font-bold text-white" onClick={()=>void share()}><Share2 size={17}/>Share foto ke WhatsApp</button>
