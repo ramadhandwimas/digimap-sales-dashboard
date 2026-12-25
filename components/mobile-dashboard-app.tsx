@@ -11,11 +11,10 @@ import TransactionQueueShortcut from "@/components/transaction-queue-shortcut";
 import dynamic from "next/dynamic";
 import type {ReportMode} from "@/components/mobile-dashboard-report";
 import {
-  Activity,Bell,Box,Briefcase,CalendarDays,ChevronRight,ClipboardCheck,Copy,CreditCard,FileDown,
+  Activity,Bell,Box,Briefcase,CalendarDays,ChevronRight,ClipboardCheck,CreditCard,FileDown,
   FileSpreadsheet,Ghost,Home,Lightbulb,LogOut,MessageCircle,MoreHorizontal,Moon,
   PackageSearch,RefreshCw,Settings,Share2,Sun,Tag,Target,TrendingUp,Users,WalletCards,X,Cpu,Shield,Zap
 } from "lucide-react";
-import {exportReportPdf,exportReportPng,exportReportXlsx} from "@/lib/dashboard-export";
 import type {MonthlyTeamTargets,TeamTargetKind} from "@/lib/m238-team-monthly-targets";
 import {shareWasCancelled} from "@/lib/m238-share-cancelled";
 import {cachedJson,swrJson,peekJsonCache,prefetchJson,abortCacheScope,clearExpiredLocalCache,getM238PerfStats} from "@/lib/m238-client-cache";
@@ -176,7 +175,7 @@ export default function MobileDashboardApp(){
   const[overviewResult,setOverviewResult]=useState<{url:string;data:Overview}|null>(null),[fullOverviewResult,setFullOverviewResult]=useState<{period:string;data:Overview}|null>(null),[trafficResult,setTrafficResult]=useState<{url:string;data:Traffic}|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summary,setSummary]=useState<DailySummary|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
   const[homeMode,setHomeMode]=useState<HomeMode>("monthly"),[salesMode,setSalesMode]=useState<SalesMode>("daily"),[reportMode,setReportMode]=useState<ReportMode>("weekly"),[teamFilter,setTeamFilter]=useState("all"),[adminStart,setAdminStart]=useState<"soh"|"bnpl">("soh"),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(""),[dark,setDark]=useState(false),[themePreset,setThemePreset]=useState<ThemePreset>("classic"),[motionPreset,setMotionPreset]=useState<MotionPreset>("smooth"),[motionStyle,setMotionStyle]=useState<MotionStyle>("clean"),[fontPreset,setFontPreset]=useState<FontPreset>("system");
   const[dailyError,setDailyError]=useState(""),[summaryError,setSummaryError]=useState("");
-  const rootRef=useRef<HTMLDivElement>(null),touchStart=useRef<number|null>(null);
+  const touchStart=useRef<number|null>(null);
 
   const activeDates=useMemo(()=>{
     const monthlyFrom=`${period}-01`,monthlyTo=period===periodNow()?today():`${period}-${String(new Date(Number(period.slice(0,4)),Number(period.slice(5,7)),0).getDate()).padStart(2,"0")}`;
@@ -413,7 +412,7 @@ export default function MobileDashboardApp(){
     setPeriodMode("month");setActiveRange(null);setSelectedWeek("");setPeriod(draftPeriod);setSummary(null);setWeeklySummary(null);setFeedback(null);setCx(null);setSheet(null);
   };
   const shareText=`M238 PIM 2 • ${overview?.label||monthLabel(period)}\nSales ${money.format(overview?.summary.amount||0)}\nAchievement ${pct(achievement)}\nUPT ${(overview?.summary.upt||0).toFixed(1)}`;
-  const doShare=async(kind:string)=>{if(!overview&&(kind==="wa"||kind==="copy"||kind==="xlsx"||tab==="home"||tab==="team"))return;if(kind==="wa")window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`,"_blank");else if(kind==="copy")await navigator.clipboard.writeText(shareText);else if(rootRef.current&&kind==="png")await exportReportPng(rootRef.current,`M238-${period}`);else if(rootRef.current&&kind==="pdf")await exportReportPdf(rootRef.current,`M238-${period}`);else if(kind==="xlsx"&&overview)await exportReportXlsx([{name:"Overview",rows:[["Periode",overview.label],["Sales",overview.summary.amount],["Target",overview.target.amount],["Achievement",achievement],["UPT",overview.summary.upt],[],["Staff","Sales","Achievement"],...overview.staff.map(s=>[s.name,s.amount,s.achievement??0])]}],`M238-${period}`);setSheet(null)};
+  const shareWhatsAppSummary=()=>{if(!overview)return;window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`,"_blank");setSheet(null)};
 
   const handleMore=async(action:string)=>{
     if(action==="daily-sales"){setSalesMode("daily");setTab("sales");setSheet(null);return}
@@ -505,7 +504,7 @@ export default function MobileDashboardApp(){
 
   const touchMove=(e:React.TouchEvent)=>{if(touchStart.current==null||window.scrollY>0)return;const delta=e.touches[0].clientY-touchStart.current;if(delta>90&&!refreshing){touchStart.current=null;clearDailyPhoto();void refresh()}};
 
-  return <div ref={rootRef} className="m238m-app" data-theme={themePreset} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset} onTouchStart={e=>{if(window.scrollY===0)touchStart.current=e.touches[0].clientY}} onTouchMove={touchMove} onTouchEnd={()=>{touchStart.current=null}}>
+  return <div className="m238m-app" data-theme={themePreset} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset} onTouchStart={e=>{if(window.scrollY===0)touchStart.current=e.touches[0].clientY}} onTouchMove={touchMove} onTouchEnd={()=>{touchStart.current=null}}>
     <header className="m238m-header">
       <div style={{minWidth:0}}><span>M238 Dashboard</span><strong>Digimap PIM 2</strong></div>
       <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}><TransactionQueueShortcut/><button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button><button onClick={()=>{clearDailyPhoto();void refresh()}} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
@@ -580,11 +579,7 @@ export default function MobileDashboardApp(){
         </div>:null}
         {dailyPhotoError?<p role="status" className="p-2 text-xs font-semibold text-amber-700">{dailyPhotoError}</p>:null}
         <button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("lob")}><Share2/>LOB Daily</button><button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("vas")}><Share2/>VAS Daily</button></>:null}
-        <button disabled={!overview} onClick={()=>void doShare("wa")}><MessageCircle/>WhatsApp Summary</button>
-        <button disabled={!overview} onClick={()=>void doShare("copy")}><Copy/>Copy Summary</button>
-        <button disabled={!overview&&(tab==="home"||tab==="team")} onClick={()=>void doShare("png")}><Share2/>Download Picture</button>
-        <button disabled={!overview&&(tab==="home"||tab==="team")} onClick={()=>void doShare("pdf")}><FileDown/>Download PDF</button>
-        <button disabled={!overview} onClick={()=>void doShare("xlsx")}><FileSpreadsheet/>Download Excel</button>
+        <button disabled={!overview} onClick={shareWhatsAppSummary}><MessageCircle/>WhatsApp Summary</button>
       </div>
       <button className="m238m-cancel" onClick={()=>setSheet(null)}>Cancel</button>
     </Sheet>
