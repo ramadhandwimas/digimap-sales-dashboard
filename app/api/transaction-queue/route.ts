@@ -1,7 +1,9 @@
 import {NextRequest,NextResponse} from "next/server";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
-import {queueActor,queueCatalog,queueStore} from "@/lib/transaction-queue-server";
-import {jakartaDay,maskMember,validateDraft,transition,type QueueActor,type QueueOrder,type QueueLine,type QueueStatus} from "@/lib/transaction-queue";
+import {queueActor,queueCatalog,queueStock,queueStore} from "@/lib/transaction-queue-server";
+import {jakartaDay,maskMember,validateDraft,transition,assertStockQty,isStockTracked,type QueueActor,type QueueOrder,type QueueLine,type QueueStatus} from "@/lib/transaction-queue";
+import {promoStockKey} from "@/lib/promo-board-catalog";
+import {applyQueueStock} from "@/lib/transaction-queue-stock";
 import {queueSummary} from "@/lib/m238-home-operations";
 import {validateQoalaAttachment} from "@/lib/transaction-queue-recommendations";
 export const runtime="nodejs";
@@ -41,6 +43,8 @@ export async function POST(req:NextRequest){
   const store=queueStore(req.nextUrl.hostname),actor=await queueActor(session),body=await req.json(),day=jakartaDay(),now=new Date().toISOString();
   if(body.action==="create"){
    if(typeof body.id!=="string"||!/^[A-Za-z0-9-]{16,80}$/.test(body.id)||!Array.isArray(body.lines)||body.lines.length>100)return json({error:"Keranjang tidak valid."},400);
+   const prior=(await store.read(day)).queue.orders.find(o=>o.id===body.id);
+   if(prior){if(prior.createdBy!==actor.id)throw Error("ID antrean telah digunakan.");return json({order:visible(prior,actor)})}
    const {products,staff}=await queueCatalog(),selected=staff.find(s=>s.id===String(body.salesCode??"")&&s.name===body.salesName);
    if(!selected)return json({error:"Pilih staff M238 dari daftar."},400);
    const byId=new Map(products.map(p=>[p.id,p]));const lines:QueueLine[]=body.lines.map((l:{id:string;qty:number;unitPrice:number})=>{
@@ -50,10 +54,15 @@ export async function POST(req:NextRequest){
    });
    validateQoalaAttachment(lines);
    const draft=validateDraft({salesName:selected.name,salesCode:selected.id,member:String(body.member??""),lines});
+   const stock=lines.some(l=>isStockTracked(l.product))?await queueStock():{rows:[]};
    const order=await store.update(day,q=>{
     const existing=q.orders.find(o=>o.id===body.id);if(existing){if(existing.createdBy!==actor.id)throw Error("ID antrean telah digunakan.");return existing}
+    const available=applyQueueStock(lines.map(l=>l.product),stock.rows,q.orders);
+    const quantities=new Map<string,number>();
+    for(const l of lines)if(isStockTracked(l.product)){const sku=promoStockKey(l.product.sku);quantities.set(sku,(quantities.get(sku)||0)+l.qty)}
+    const checkedLines=lines.map((l,i)=>{assertStockQty(available[i],quantities.get(promoStockKey(l.product.sku))??l.qty);return {...l,product:available[i]}});
     if(q.orders.length>=500)throw Error("Antrean harian mencapai batas.");
-    const o:QueueOrder={id:body.id,number:"A-"+String(q.next++).padStart(3,"0"),createdAt:now,updatedAt:now,createdBy:actor.id,status:"waiting",revision:1,...draft};q.orders.push(o);return o
+    const o:QueueOrder={id:body.id,number:"A-"+String(q.next++).padStart(3,"0"),createdAt:now,updatedAt:now,createdBy:actor.id,status:"waiting",revision:1,...draft,lines:checkedLines};q.orders.push(o);return o
    });
    return json({order:visible(order,actor)});
   }

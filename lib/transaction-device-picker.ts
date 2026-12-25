@@ -1,4 +1,4 @@
-import type {QueueDeviceMeta,QueueProduct} from "./transaction-queue";
+import {stockLimit,type QueueDeviceMeta,type QueueProduct} from "./transaction-queue";
 export const variantFields=["chip","size","ram","capacity","connectivity","configuration","variant","color"] as const;
 export type VariantField=typeof variantFields[number];
 export const variantLabels:Record<VariantField,string>={chip:"Chip",size:"Ukuran",ram:"RAM",capacity:"Kapasitas",connectivity:"Konektivitas",configuration:"Konfigurasi",variant:"Varian",color:"Warna"};
@@ -14,6 +14,10 @@ export function pickerMeta(p:QueueProduct):QueueDeviceMeta{
 }
 const rank=(x:string)=>{const m=x.match(/^(\d+(?:\.\d+)?)\s*(GB|TB)$/i);return m?Number(m[1])*(m[2].toUpperCase()==="TB"?1024:1):null};
 const sorted=(values:string[])=>[...new Set(values.filter(Boolean))].sort((a,b)=>{const x=rank(a),y=rank(b);return x!==null&&y!==null?x-y:a.localeCompare(b,"id",{numeric:true})});
+function optionStock(products:QueueProduct[]){
+ const known=products.filter(p=>p.availableStock!=null);
+ return {available:known.reduce((n,p)=>n+(p.availableStock??0),0),unknown:known.length!==products.length,canChoose:products.some(p=>stockLimit(p)>0)};
+}
 export function pickerView(products:QueueProduct[],selection:{lob?:string;model?:string;fields?:Partial<Record<VariantField,string>>;skuId?:string}={}){
  const rows=products.filter(p=>p.category==="Device"||p.category==="Accessories"&&Boolean(p.deviceMeta)).map(p=>({p,meta:pickerMeta(p)}));
  const lobs=[...new Set(rows.map(r=>r.meta.lob))].sort((a,b)=>{const i=bucketOrder.indexOf(a),j=bucketOrder.indexOf(b);return (i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});
@@ -22,14 +26,15 @@ export function pickerView(products:QueueProduct[],selection:{lob?:string;model?
  const models=[...new Set(lobRows.map(r=>r.meta.model))];
  const model=selection.model&&models.includes(selection.model)?selection.model:models[0]??"";
  let matching=lobRows.filter(r=>r.meta.model===model);
- const fields: {key:VariantField;options:string[];value:string}[]=[];
+ const fields: {key:VariantField;options:string[];value:string;stock:Record<string,ReturnType<typeof optionStock>>}[]=[];
  for(const field of variantFields){
   // Unknown fields stay selectable as "Periksa detail" and never collapse into a known variant.
   const present=matching.some(r=>known(r.meta[field]));if(!present)continue;
   const get=(r:typeof rows[number])=>known(r.meta[field])||"Periksa detail";
   const options=sorted(matching.map(get)),requested=selection.fields?.[field];
-  const value=requested&&options.includes(requested)?requested:options[0];
-  fields.push({key:field,options,value});matching=matching.filter(r=>get(r)===value)
+  const stock=Object.fromEntries(options.map(option=>[option,optionStock(matching.filter(r=>get(r)===option).map(r=>r.p))]));
+  const value=requested&&options.includes(requested)?requested:options.find(option=>stock[option].canChoose)??options[0];
+  fields.push({key:field,options,value,stock});matching=matching.filter(r=>get(r)===value)
  }
  const candidates=matching.map(r=>r.p);
  const selected=candidates.length===1?candidates[0]:candidates.find(p=>p.id===selection.skuId);

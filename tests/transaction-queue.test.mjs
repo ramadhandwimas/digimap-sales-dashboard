@@ -52,3 +52,21 @@ test("device picker uses model, capacity, color and price per exact article; amb
  assert.equal(pickerMeta({...ap.selected,sku:"APPMKFU4ID/A",deviceMeta:{lob:"AirPods",model:"AirPods 5"}}).variant,"Biasa");
  const mac=pickerView(demoCatalog,{lob:"Mac"});assert.equal(mac.selected.deviceMeta.chip,"M5");
 });
+
+test("SOH is per exact SKU, unknown and zero are distinct, reserved units excluded from available",()=>{
+ const {applyQueueStock}=load("transaction-queue-stock"),{stockLimit,stockLabel}=load("transaction-queue");
+ const p=demoCatalog[0],other={...p,id:"D:OTHER",sku:"OTHER"};
+ const rows=[{article:p.sku.replaceAll("-",""),qty:2,description:p.name,category:"IPHONE",soldQty:0}];
+ const active={status:"waiting",lines:[{product:p,qty:1}]};
+ const [available,unknown]=applyQueueStock([p,other],rows,[active]);
+ assert.equal(available.soh,2);assert.equal(available.availableStock,1);assert.equal(unknown.soh,null);
+ assert.equal(stockLimit(unknown),0);assert.match(stockLabel(unknown),/belum terbaca/);
+ assert.throws(()=>addLine([],unknown));
+ const cart=addLine([],available);assert.throws(()=>addLine(cart,available),/Stok tersedia 1/);
+ const soldOut={...p,soh:0,availableStock:0};assert.throws(()=>addLine([],soldOut),/Stok tersedia 0/);
+ const [cancelled]=applyQueueStock([p],rows,[{...active,status:"cancelled"}]);assert.equal(cancelled.availableStock,2);
+ const [ambiguous]=applyQueueStock([p],[...rows,{...rows[0],qty:3}]);assert.equal(ambiguous.soh,null);
+ const {pickerView}=load("transaction-device-picker");
+ const view=pickerView(demoCatalog,{lob:"iPhone",model:"iPhone 18 Pro Max",fields:{capacity:"256GB"}});
+ const colors=view.fields.find(f=>f.key==="color");assert.equal(colors.stock.Black.canChoose,false);assert.equal(colors.stock.Silver.unknown,true);assert.equal(colors.stock.Glacier.available,1);
+});
