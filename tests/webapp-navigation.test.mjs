@@ -20,7 +20,7 @@ test("every dedicated dashboard route has a working direct return without browse
  assert(paths.length>=13);
  for(const pathname of paths){
    const nav=route(pathname);
-   if(["/login","/price-ticket","/promo-board"].includes(pathname)){assert.equal(nav,null);continue;}
+   if(["/login","/price-ticket","/promo-board","/transaction-queue","/price-upload","/workspace-preview"].includes(pathname)){assert.equal(nav,null);continue;}
    assert.equal(nav.type,"nav",pathname);
    assert.equal(nav.props.children.type,"a",pathname);
    assert.equal(nav.props.children.props.href,"/",pathname);
@@ -28,6 +28,8 @@ test("every dedicated dashboard route has a working direct return without browse
  assert.equal(route("/"),null);
  assert.match(read("components/price-ticket-workspace.tsx"),/<a href="\/" className=\{styles\.back\}/);
  assert.match(read("components/promo-board-v9.tsx"),/<a href="\/" className="inline-flex/);
+ assert.match(read("components/transaction-queue.tsx"),/href=\{demo\?"\/workspace-preview":"\/"\}/);
+ assert.match(read("app/promo-board/page.tsx"),/redirect\("\/transaction-queue\?view=pricelist"\)/);
 });
 test("standalone mode is detected before stored theme and route navigation is mounted globally",()=>{
  assert.match(layout,/navigator\.standalone === true \|\| window\.matchMedia\("\(display-mode: standalone\)"\)\.matches/);

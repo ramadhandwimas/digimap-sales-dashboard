@@ -43,7 +43,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
   if(busy)return;
   if(action==="transaction-queue"){window.location.assign("/transaction-queue");return}
   if(action==="price-ticket"){window.location.assign("/price-ticket");return}
-  if(action==="price-promo"){window.dispatchEvent(new CustomEvent("m238:promo-open"));return}
+  if(action==="price-upload"){window.location.href="/price-upload";return}
   if(Object.hasOwn(titles,action))navigate(action as Screen);else onAction(action)
  };
 
@@ -103,8 +103,8 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
    ["mading","Mading","Performa toko, jadwal staff dan PIC O2O",CalendarCheck],
    ["sales-tools","Data Penjualan","Upload SPW, cut off, exchange, compile M996 dan BNPL",CalendarCheck],
   ]],
-  ["Harga & Promo",[
-   ["price-promo","Price List & Promo","Lihat dan kelola harga serta promo aktif",Smartphone],
+  ["Upload Harga Jual",[
+   ["price-upload","Upload Data","Pricelist Device & ACC · update harga jual",Upload],
   ]],
   ["Data Master — bukan harga jual",[
    ["device-pricelist","Perbarui Master Device","Tambah artikel dan koreksi klasifikasi device",Upload],

@@ -5,6 +5,7 @@ let clientId="",inflight=false,lastVisibleAt=0;
 export default function DashboardPresenceTracker(){
  const path=usePathname();
  useEffect(()=>{
+  if(path==="/login-preview"||path==="/workspace-preview")return;
   if(path==="/login"){clientId="";lastVisibleAt=0;return}if(!clientId)clientId=crypto.randomUUID();let stopped=false;
   const send=async(visible:boolean)=>{if(stopped)return;if(visible&&(inflight||Date.now()-lastVisibleAt<45_000))return;
    if(visible)inflight=true;

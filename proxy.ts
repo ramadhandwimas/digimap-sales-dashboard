@@ -9,7 +9,7 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (
     publicPaths.has(pathname) ||
-    (pathname === "/login-preview" && isLoginDesignPreview()) ||
+    ((pathname === "/login-preview" || pathname === "/workspace-preview") && isLoginDesignPreview()) ||
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.svg"
   )

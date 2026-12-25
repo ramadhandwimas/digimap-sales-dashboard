@@ -217,7 +217,7 @@ test('desktop Settings no longer contains upload or label shortcuts; each reloca
  assert.doesNotMatch(settings,/AccessoryPricelistUpload|DataCopasRepair|VasPricelistUpload/);
  const dashboard=read('components/dashboard-v3.tsx');
  const nav=dashboard.slice(dashboard.indexOf('navGroups = ['),dashboard.indexOf('sidebarGroupIconColor ='));
- for(const label of ['Upload SPW','Perbarui Master Device','Perbarui Master Aksesoris','Perbarui Master VAS','Perbaiki Data Copas','Tom & Jerry','SOH','BNPL & Trade-In','Price List & Promo','Clear SPW (Admin)','Clear SOH (Admin)','Upload SOH','Stock Request MD','Mading'])assert.equal(nav.split('label: "'+label+'"').length-1,1,label);
+ for(const label of ['Upload SPW','Perbarui Master Device','Perbarui Master Aksesoris','Perbarui Master VAS','Perbaiki Data Copas','Tom & Jerry','SOH','BNPL & Trade-In','Upload Data','Clear SPW (Admin)','Clear SOH (Admin)','Upload SOH','Stock Request MD','Mading'])assert.equal(nav.split('label: "'+label+'"').length-1,1,label);
  assert.doesNotMatch(nav,/label: "Data Upload"|label: "Promo Board"/);
  assert.ok(nav.indexOf('label: "Kasir"') < nav.indexOf('label: "Mading"') && nav.indexOf('label: "Mading"') < nav.indexOf('label: "Stok Toko"'));
  assert.ok(nav.indexOf('label: "Perbarui Master VAS"') < nav.indexOf('label: "Perbaiki Data Copas"'));

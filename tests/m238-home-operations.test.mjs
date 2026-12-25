@@ -39,10 +39,11 @@ test("Home operations uses one compact collapsed panel; only expanded details lo
  }finally{if(view)await act(async()=>view.unmount())}
 });
 
-test("Home preserves price list and overview before the supporting controls and uses only cart badge",()=>{
+test("Home moves pricelist to cart and keeps overview before collapsed supporting controls",()=>{
  const mobile=src("components/mobile-dashboard-app.tsx"),home=src("components/home-operational-insights.tsx");
- assert.ok(mobile.indexOf('<button className="m238m-promo-entry"')<mobile.indexOf('{category==="amount"?operational:null}'));
- assert.ok(mobile.indexOf('m238m-home-kpis')<mobile.indexOf('{category==="amount"?operational:null}'));
+ assert.doesNotMatch(mobile,/<button className="m238m-promo-entry"/);
+ assert.match(src("components/transaction-queue.tsx"),/aria-pressed=\{tab==="pricelist"\}/);
+ assert.ok(mobile.indexOf('m238m-home-kpis')<mobile.indexOf('<summary>Status data &amp; fokus staff</summary>'));
  assert.doesNotMatch(home,/Antrean Kasir/);assert.match(mobile,/homeQueue.waiting\+homeQueue.checking/);
  assert.match(home,/document.hidden/);assert.match(home,/failures\?300000:120000/);
 });

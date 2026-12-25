@@ -510,15 +510,15 @@ export default function MobileDashboardApp(){
   return <div className="m238m-app" data-theme={themePreset} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset} onTouchStart={e=>{if(window.scrollY===0)touchStart.current=e.touches[0].clientY}} onTouchMove={touchMove} onTouchEnd={()=>{touchStart.current=null}}>
     <header className="m238m-header">
       <div style={{minWidth:0}}><span>M238 Dashboard</span><strong>Digimap PIM 2</strong></div>
-      <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}><TransactionQueueShortcut count={homeQueue?homeQueue.waiting+homeQueue.checking:undefined}/><button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button><button onClick={()=>{clearDailyPhoto();void refresh()}} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
+      <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}>{tab==="home"?<HomeClosingReminder onOpen={()=>{setSalesMode("champion");setTab("sales");window.scrollTo(0,0)}}/>:null}<TransactionQueueShortcut count={homeQueue?homeQueue.waiting+homeQueue.checking:undefined}/>{tab!=="home"?<button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button>:null}<button onClick={()=>{clearDailyPhoto();void refresh()}} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
     </header>
     <main className="m238m-content">
-      {tab==="sales"&&salesMode==="champion"?null:<button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(weekly?.labelB||"Week berjalan")}</small><ChevronRight size={15}/></button>}
-      {tab==="home"?<HomeClosingReminder onOpen={()=>{setSalesMode("champion");setTab("sales");window.scrollTo(0,0)}}/>:null}
+      {tab==="sales"&&salesMode==="champion"?null:<div className="m238m-period-row"><button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(weekly?.labelB||"Week berjalan")}</small><ChevronRight size={15}/></button>{tab==="home"?<button className="m238m-period-share" onClick={()=>setSheet("share")} aria-label="Share Daily Achievement"><Share2 size={18}/></button>:null}</div>}
+
       {refreshing?<div className="m238m-refreshing"><RefreshCw size={14} className="spin"/> Memperbarui data…</div>:null}
       {error&&(tab==="home"||tab==="team"||tab==="report")?<Card className="m238m-error">{error}</Card>:null}
       {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
-      {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenPromo={()=>window.dispatchEvent(new CustomEvent("m238:promo-open"))} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
+      {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
       {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily?.date===today()?daily:null} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob")).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day")}} onShare={()=>setSheet("share")}/>:null}
       {tab==="team"&&overview?<TeamScreen view={teamView} setView={setTeamView} incentiveDates={activeDates} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
       {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly} weeklySummary={weeklySummary} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
@@ -598,13 +598,13 @@ export default function MobileDashboardApp(){
       {dayDetail?<DailyDetail row={dayDetail}/>:<Skeleton/>}
     </Sheet>
     <Sheet open={sheet==="more"} onClose={()=>setSheet(null)} title={moreKind==="incentive"?"Estimasi Incentive":moreKind==="bnpl"?"BNPL & Trade-In":moreKind==="soh"?"Stock On Hand":moreKind==="stokan"?"Stokan":moreKind==="mading"?"Mading Performance":moreKind==="checklist"?"Checklist Store":moreKind==="add-feedback"?"Tambah Feedback":moreKind==="add-cx"?"Input CX & Member":"Detail"}>
-      {moreBusy?<Skeleton/>:<MoreDetail kind={moreKind} data={moreData} period={period}/>} 
+      {moreBusy?<Skeleton/>:<MoreDetail kind={moreKind} data={moreData} period={period}/>}
     </Sheet>
   </div>
 }
 
 
-function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,periodMode,fullLoading,operational,onOpenPromo,onOpenSalesDetail,onGoSales,onGoTeam,onGoReport,onShare}:{mode:HomeMode;setMode:(v:HomeMode)=>void;overview:Overview;traffic:Traffic|null;cvr:number;achievement:number;periodMode:"month"|"week";fullLoading:boolean;operational:ReactNode;onOpenPromo:()=>void;onOpenSalesDetail:()=>void;onGoSales:()=>void;onGoTeam:()=>void;onGoReport:()=>void;onShare:()=>void}){
+export function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,periodMode,fullLoading,operational,onOpenSalesDetail,onGoSales,onGoTeam,onGoReport,onShare}:{mode:HomeMode;setMode:(v:HomeMode)=>void;overview:Overview;traffic:Traffic|null;cvr:number;achievement:number;periodMode:"month"|"week";fullLoading:boolean;operational:ReactNode;onOpenSalesDetail:()=>void;onGoSales:()=>void;onGoTeam:()=>void;onGoReport:()=>void;onShare:()=>void}){
  const[category,setCategory]=useState<"amount"|"device"|"accessories"|"vas">("amount");
  const categoryTabs=[{key:"amount",label:"Total Sales"},{key:"device",label:"Device"},{key:"accessories",label:"ACC"},{key:"vas",label:"VAS"}] as const;
  const categoryLabel=categoryTabs.find(x=>x.key===category)!.label;
@@ -635,11 +635,6 @@ function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,periodMode,fu
  const lobQty=staffRows.reduce((a,s)=>({iphone:a.iphone+Number(s.lob?.iphone||0),ipad:a.ipad+Number(s.lob?.ipad||0),mac:a.mac+Number(s.lob?.mac||0),watch:a.watch+Number(s.lob?.watch||0),airpods:a.airpods+Number(s.lob?.airpods||0)}),{iphone:0,ipad:0,mac:0,watch:0,airpods:0});
  const lobRows=[["iPhone",lobQty.iphone],["iPad",lobQty.ipad],["MacBook",lobQty.mac],["Apple Watch",lobQty.watch],["AirPods",lobQty.airpods]].sort((a,b)=>Number(b[1])-Number(a[1]));
  return <div className="m238m-stack m238m-enter">
-  <button className="m238m-promo-entry" onClick={onOpenPromo} aria-label="Buka Price List dan Promo">
-    <span className="m238m-promo-entry-icon"><Tag size={23}/></span>
-    <span className="m238m-promo-entry-copy"><strong>Price List &amp; Promo</strong><small>Harga dan promo device terbaru</small></span>
-    <ChevronRight size={21}/>
-  </button>
   <div className="m238m-home-tabs">
     <button className={mode==="monthly"?"active":""} onClick={()=>setMode("monthly")}>Overview Bulanan</button>
     <button className={mode==="ytd"?"active":""} onClick={()=>setMode("ytd")}>YTD Overview</button>
@@ -647,15 +642,18 @@ function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,periodMode,fu
   </div>
 
   {fullLoading?<Skeleton/>:mode==="monthly"?<>
-    <div className="m238m-category-menu" role="group" aria-label="Menu overview penjualan">{categoryTabs.map(tab=><button key={tab.key} type="button" aria-pressed={category===tab.key} className={category===tab.key?"active":""} onClick={()=>setCategory(tab.key)}>{tab.label}</button>)}</div>
+    <div className="m238m-section-head"><h2>Store Performance</h2>{category!=="amount"?<button className="m238m-link-button" onClick={()=>setCategory("amount")}>Total Sales</button>:null}</div>
     <div className="m238m-stack" key={category}>
     <Card className={`m238m-hero m238m-home-hero m238m-category-hero-${category}`}>
      <div className="m238m-hero-title"><span>{categoryLabel}</span>{category==="amount"?<button type="button" className="m238m-hero-detail" onClick={onOpenSalesDetail} aria-label="Lihat detail Total Sales"><ChevronRight size={18}/></button>:null}</div>
      <strong>{money.format(categorySales)}</strong><p>{hasCategoryTarget?`${pct(categoryAchievement)} dari Target`:"Target belum diisi"}</p><Progress value={categoryAchievement}/>
      <div className="m238m-hero-meta"><span>Target <b>{hasCategoryTarget?money.format(categoryTarget):"Belum diisi"}</b></span><span>{periodMode==="month"?(category==="amount"?"Point Store":`Point ${categoryLabel}`):"Periode"} <b>{periodMode==="month"?categoryPoint.toFixed(1):overview.label}</b></span></div>
     </Card>
+    <div className="m238m-home-category-tiles" role="group" aria-label="Kategori penjualan">{categoryTabs.slice(1).map(t=><button key={t.key} aria-pressed={category===t.key} onClick={()=>setCategory(category===t.key?"amount":t.key)}><span>{t.label}</span><strong>{money.format(overview.summary[t.key])}</strong><small>{overview.target[t.key]>0?pct(overview.summary[t.key]/overview.target[t.key]*100):"—"}</small></button>)}</div>
+    {category==="amount"?<div className="m238m-home-category-tiles m238m-home-gap"><div><span>Estimasi</span><strong>{money.format(overview.summary.estimate.amount)}</strong></div><div><span>Sisa Target</span><strong>{hasCategoryTarget?money.format(categoryGap):"—"}</strong></div></div>:null}
     <div className="m238m-grid m238m-home-kpis"><Metric label={`Achievement${category==="amount"?"":` ${categoryLabel}`}`} value={hasCategoryTarget?pct(categoryAchievement):"—"} sub={!hasCategoryTarget?"Target belum diisi":categoryAchievement>=100?"Target tercapai":"Need Push"}/><Metric label={`Gap${category==="amount"?" ke Target":` ${categoryLabel}`}`} value={hasCategoryTarget?money.format(categoryGap):"—"} sub={!hasCategoryTarget?"Target belum diisi":categoryGap>0?"Sisa ke target":"Target tercapai"}/>{category==="amount"?<><Metric label="CVR" value={pct(cvr)} sub="Traffic → transaksi"/><Metric label="UPT" value={overview.summary.upt.toFixed(1)} sub="Unit per transaksi"/></>:<><Metric label={`Qty ${categoryLabel}`} value={categoryDetail?num.format(categoryDetail.qty):"—"} sub={category==="device"?"Unit device terjual":"Qty terjual"}/><Metric label={`Invoice ${categoryLabel}`} value={categoryDetail?num.format(categoryDetail.invoices):"—"} sub="Invoice berisi kategori ini"/></>}</div>
-    {category==="amount"?operational:null}
+    {category==="amount"&&salesRows.length>1?<Card className="m238m-home-trend"><div className="m238m-section-head"><h2>Sales Trend</h2><span>7 hari terakhir</span></div><div className="m238m-trend-bars">{salesRows.slice(-7).map(row=><div key={row.date}><div title={money.format(row.amount)} style={{height:`${Math.max(2,row.amount/Math.max(1,...salesRows.slice(-7).map(r=>r.amount))*70)}px`}}/><small>{row.date.slice(-2)}</small></div>)}</div><small>Terakhir {salesDateLabel(latestDataDate)} · {money.format(latestSales)}</small></Card>:null}
+    {category==="amount"?<details className="m238m-home-fold"><summary>Status data &amp; fokus staff</summary>{operational}</details>:null}
     <TargetRecoveryPanel plan={overview.targetRecovery} category={category}/>
     {category!=="amount"?<>
      <div className="m238m-section-head"><h2>{category==="device"?"Penjualan per Device":category==="accessories"?"Rincian Accessories":"Qoala & Provider"}</h2><span>{overview.label}</span></div>
@@ -663,7 +661,7 @@ function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,periodMode,fu
      <div className="m238m-section-head"><h2>Penjualan {categoryLabel} per Staff</h2><span>{categoryStaff.length} staff</span></div>
      <div className="m238m-list">{categoryStaff.map(person=><Card key={person.id} className="m238m-product-detail-row"><div><strong>{person.name}</strong></div><b>{money.format(person[category])}</b></Card>)}{!categoryStaff.length?<Card className="m238m-empty">Belum ada penjualan {categoryLabel} staff.</Card>:null}</div>
     </>:<>
-    <ClosingNeeds overview={overview}/>
+    <details className="m238m-home-fold"><summary>Closing &amp; notifikasi penting</summary><ClosingNeeds overview={overview}/>
     <div className="m238m-section-head"><h2>Notifikasi Penting</h2><span>{homeAlerts.length+categoryAttention.length+(followStaff?1:0)} item</span></div>
     {homeAlerts.length?<div className="m238m-home-alerts">{homeAlerts.map(alert=><Card key={alert.key} className="m238m-home-alert"><Bell size={18}/><div><strong>{alert.title}</strong><small>{alert.detail}</small></div></Card>)}</div>:null}
     <div className="m238m-attention-grid">
@@ -672,6 +670,7 @@ function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,periodMode,fu
       {!homeAlerts.length&&!categoryAttention.length&&!followStaff?<Card className="m238m-attention-ok"><Target size={18}/><div><strong>Tidak ada warning utama</strong><small>Target kategori dan staff berada di jalur yang baik.</small></div></Card>:null}
     </div>
 
+    </details>
     <div className="m238m-section-head"><h2>LOB Performance</h2><button className="m238m-link-button" onClick={onGoSales}>Lihat Semua</button></div>
     <div className="m238m-lob-strip">{lobRows.map(([label,value])=><Card key={String(label)} className="m238m-lob-mini"><span>{label}</span><strong>{num.format(Number(value))} unit</strong></Card>)}</div>
 

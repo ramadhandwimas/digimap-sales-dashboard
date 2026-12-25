@@ -8,7 +8,7 @@ import {ArrowLeft} from "lucide-react";
 // real link back home, including when they were opened with no back history.
 export default function WebAppRouteNavigation(){
   const path=usePathname();
-  if(!path || path==="/" || path==="/login" || path==="/price-ticket" || path==="/promo-board")return null;
+  if(!path || path==="/" || path==="/login" || path==="/price-ticket" || path==="/promo-board" || path==="/transaction-queue" || path==="/price-upload" || path==="/workspace-preview")return null;
   return <nav className="m238-webapp-route-nav no-print" aria-label="Navigasi aplikasi">
     <a href="/" aria-label="Kembali ke Dashboard"><ArrowLeft size={19} aria-hidden="true"/> Dashboard</a>
   </nav>;
