@@ -33,8 +33,8 @@ export async function GET(req:NextRequest){
   if(years.has("2025"))sourceRanges.push("'Data Copas Archive 2025'!A2:S32755");
   sourceRanges.push("Config!A1:AZ120");
   const[sourceValues,[trafficRows]]=await Promise.all([
-   getSheetRanges(SOURCE_ID,sourceRanges,email,key),
-   getSheetRanges(MASTER_ID,["'Traffic'!A2:B1000"],email,key)
+   getSheetRanges(SOURCE_ID,sourceRanges,email,key,false,true),
+   getSheetRanges(MASTER_ID,["'Traffic'!A2:B1000"],email,key,false,true)
   ]);
   let sourceIndex=0;
   const dataRows=years.has("2026")?(sourceValues[sourceIndex++]||[]):[],archive2025Rows=years.has("2025")?(sourceValues[sourceIndex++]||[]):[],config=sourceValues[sourceIndex]||[];
@@ -56,5 +56,5 @@ export async function GET(req:NextRequest){
   const period=from.slice(0,7),monthTargetRow=config.find(r=>s(r[16]).toLowerCase()===new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${period}-01T00:00:00Z`)).toLowerCase()),monthlyTarget=n(monthTargetRow?.[17]),summaryTarget=viewMode==="monthly"&&from.slice(0,7)===to.slice(0,7)?monthlyTarget:totals.target;const summary={totalSales:totals.amount,target:summaryTarget,achievementPct:summaryTarget?totals.amount/summaryTarget*100:0,transaction:totals.invoices,invoice:totals.invoices,qty:totals.qty,upt,atv,traffic:totals.traffic,cvr,bestDay:best?{date:best.date,amount:best.amount}:null,lowestDay:lowest?{date:lowest.date,amount:lowest.amount}:null,previousTotal,growthPct};
   const performance={googleSheetRequests:getGoogleSheetRequestCount()-apiStarted,rawRowsFetched:parsed.length,rowsReturned:dailyRows.length,totalLoad:Date.now()-started};
   return NextResponse.json({from,to,summary,previous:{totalSales:previousTotal,growthPct},breakdown:{device:totals.device,accessories:totals.accessories,vas:totals.vas,lob:{iphone:totals.iphone,macbook:totals.mac,ipad:totals.ipad,appleWatch:totals.watch,airpods:totals.airpods}},lobFocus:focus.data,focusWarning:focusWarning||undefined,dailyRows,generatedAt:new Date().toISOString(),source:`${years.has("2026")?"Data Copas 2026":""}${years.size>1?" + ":""}${years.has("2025")?"Data Copas Archive 2025":""} + Config + Traffic`,cache:{summary:"LIVE",focus:focus.data.cache},performance},{headers:{"cache-control":"no-store"}})
- }catch(error){console.warn("M238_DAILY_SUMMARY_LIVE_ERROR",{from,to,error:error instanceof Error?error.message:"Unknown error"});return NextResponse.json({error:"Daily Summary belum berhasil diperbarui."},{status:500,headers:{"cache-control":"no-store"}})}
+ }catch(error){console.warn("M238_DAILY_SUMMARY_LIVE_ERROR",{from,to,error:error instanceof Error?error.message:"Unknown error"});const busy=/\(429\)/.test(error instanceof Error?error.message:"");return NextResponse.json({error:busy?"Sumber data sedang sibuk. Coba lagi setelah beberapa saat.":"Daily Summary belum berhasil diperbarui."},{status:busy?503:500,headers:{"cache-control":"no-store",...(busy?{"retry-after":"12"}:{})}})}
 }

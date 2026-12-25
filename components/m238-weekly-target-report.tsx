@@ -1,7 +1,7 @@
 "use client";
 
-import {useEffect,useRef,useState} from "react";
-import {FileDown,Share2,Target,X} from "lucide-react";
+import {useEffect,useId,useRef,useState,type ButtonHTMLAttributes,type PointerEvent,type ReactNode} from "react";
+import {ChevronRight,FileDown,Share2,Target,X} from "lucide-react";
 import {TARGET_LABELS,targetProgressMetric,type TargetMode,type TargetProgress,type TargetProgressRow} from "@/lib/m238-target-progress";
 import {appleWeeksInMonth,appleWeekOption,type WeekPeriod} from "@/lib/m238-week-periods";
 import {TEAM_TARGET_KEYS,type TeamTargetKind} from "@/lib/m238-team-monthly-targets";
@@ -13,6 +13,28 @@ const monthName=(period:string)=>new Date(period+"-01T00:00:00Z").toLocaleDateSt
 type Photo={file:File;url:string;key:string};
 type TargetView="combined"|"category";
 const photoDialogFallback="m238m-target-photo-fallback";
+type Tap={id:number;x:number;y:number;scroll:number;blocked:boolean};
+const scrollPosition=()=>typeof window==="undefined"?0:window.scrollY;
+function TargetTapButton({onPress,children,...props}:Omit<ButtonHTMLAttributes<HTMLButtonElement>,"onClick">&{onPress:()=>void}){
+ const gesture=useRef<Tap|null>(null);
+ function update(e:PointerEvent<HTMLButtonElement>){
+  const g=gesture.current;if(!g||g.id!==e.pointerId)return;
+  if(Math.hypot(e.clientX-g.x,e.clientY-g.y)>10||Math.abs(scrollPosition()-g.scroll)>6)g.blocked=true;
+ }
+ return <button {...props} type="button"
+  onPointerDown={e=>{gesture.current={id:e.pointerId,x:e.clientX,y:e.clientY,scroll:scrollPosition(),blocked:false}}}
+  onPointerMove={update} onPointerUp={update}
+  onPointerCancel={e=>{if(gesture.current?.id===e.pointerId)gesture.current.blocked=true}}
+  onClick={e=>{const g=gesture.current;if(e.detail!==0&&g&&(g.blocked||Math.abs(scrollPosition()-g.scroll)>6))return;onPress()}}>{children}</button>
+}
+function StaffTargetAccordion({name,label,open,onToggle,children}:{name:string;label:string;open:boolean;onToggle:()=>void;children:ReactNode}){
+ const id=useId();
+ return <div className="m238m-target-combined-person">
+  <TargetTapButton className="m238m-target-staff-toggle" aria-expanded={open} aria-controls={id} onPress={onToggle}><ChevronRight size={16} aria-hidden="true"/><strong>{name}</strong><span>{label}</span></TargetTapButton>
+  <div id={id} hidden={!open}>{open?children:null}</div>
+ </div>;
+}
+
 function PhotoPreview({photo,label,close,share,download,error}:{photo:Photo;label:string;close:()=>void;share:()=>void;download:()=>void;error:string}){
  const ref=useRef<HTMLDialogElement>(null);
  useEffect(()=>{
@@ -31,6 +53,7 @@ function PhotoPreview({photo,label,close,share,download,error}:{photo:Photo;labe
 export default function WeeklyTargetReport({period,anchor,anchorLabel,selected,weekPeriods=[]}:{period:string;anchor?:string;anchorLabel?:string;selected?:string;weekPeriods?:WeekPeriod[]}){
  const [expanded,setExpanded]=useState(false),[mode,setMode]=useState<TargetMode>("weekly"),[week,setWeek]=useState(""),[category,setCategory]=useState<TeamTargetKind>("amount");
  const [view,setView]=useState<TargetView>("combined");
+ const [openedStaff,setOpenedStaff]=useState<{scope:string;rows:Record<string,boolean>}>({scope:"",rows:{}});
  const [results,setResults]=useState<Record<string,{key:string;data:TargetProgress}>>({}),[loadError,setLoadError]=useState<{key:string;text:string}|null>(null),[retry,setRetry]=useState(0);
  const photoEpoch=useRef(0), objectURL=useRef<string|null>(null);
  const [photo,setPhoto]=useState<Photo|null>(null),[photoBusy,setPhotoBusy]=useState(false),[photoError,setPhotoError]=useState("");
@@ -40,6 +63,9 @@ export default function WeeklyTargetReport({period,anchor,anchorLabel,selected,w
  const title=mode==="monthly"?monthName(period):weekLabel;
  const url=`/api/report-target-progress?period=${period}&mode=${mode}${mode==="weekly"?`&week=${active.from}`:""}`;
  const imageMode=view==="combined"?"combined":category;
+ const staffOpen=(key:string)=>openedStaff.scope===url&&!!openedStaff.rows[key];
+ const toggleStaff=(key:string)=>setOpenedStaff(previous=>{const rows=previous.scope===url?previous.rows:{};return {scope:url,rows:{...rows,[key]:!rows[key]}}});
+ const closeAllStaff=()=>setOpenedStaff({scope:"",rows:{}});
  const requestKey=`${url}:${retry}`,photoKey=`${requestKey}:${imageMode}:${title}`,shownPhoto=photo?.key===photoKey?photo:null;
  const item=results[url],data=item?.data??null,updating=item?.key!==requestKey,error=loadError?.key===requestKey?loadError.text:null;
  const photoLabel=`${view==="combined"?"Gabungan":TARGET_LABELS[category]} · ${title}`;
@@ -87,15 +113,15 @@ export default function WeeklyTargetReport({period,anchor,anchorLabel,selected,w
   return <div className={`m238m-target-progress-row ${store?"store":""}`}><div><strong>{r.name}</strong><b className={v.gap===null?"":v.gap>0?"behind":"met"}>{r.targetExempt?"Tanpa target":v.gap===null?"Belum tersedia":v.gap>0?`Kurang ${targetMoney(v.gap)}`:"Target tercapai"}</b></div><dl><div><dt>Target</dt><dd>{targetMoney(v.target)}</dd></div><div><dt>Aktual</dt><dd>{targetMoney(v.actual)}</dd></div><div><dt>Ach</dt><dd>{targetPercent(v.ach)}</dd></div></dl></div>
  };
  return <section className="m238m-card m238m-target-progress" aria-label="Target dan Gap">
-  <button className="m238m-target-progress-opener" aria-expanded={expanded} onClick={()=>{if(expanded)resetPhoto();setExpanded(!expanded)}}>
+  <TargetTapButton className="m238m-target-progress-opener" aria-expanded={expanded} onPress={()=>{if(expanded)resetPhoto();setExpanded(!expanded)}}>
    <Target size={23}/><span><strong>Target &amp; Gap</strong><small>Mingguan dan bulanan · toko &amp; per staff</small></span><span>{expanded?"Tutup":"Buka"}</span>
-  </button>
+  </TargetTapButton>
   {expanded?<div className="m238m-stack">
-   <div className="m238m-segment">{(["weekly","monthly"] as const).map(m=><button key={m} className={mode===m?"active":""} aria-pressed={mode===m} onClick={()=>{if(mode!==m){resetPhoto();setMode(m)}}}>{m==="weekly"?"Mingguan":"Bulanan"}</button>)}</div>
-   {mode==="weekly"?<label className="m238m-target-progress-period">Apple Week · {monthName(period)}<select aria-label="Week target" value={active.from} onChange={e=>{setWeek(e.target.value);resetPhoto()}}>{windows.map(w=><option key={w.from} value={w.from}>{appleWeekOption(w)}</option>)}</select><small>{targetDate(active.from)} s.d. {targetDate(active.to)}</small></label>:null}
+   <div className="m238m-segment">{(["weekly","monthly"] as const).map(m=><button key={m} className={mode===m?"active":""} aria-pressed={mode===m} onClick={()=>{if(mode!==m){resetPhoto();closeAllStaff();setMode(m)}}}>{m==="weekly"?"Mingguan":"Bulanan"}</button>)}</div>
+   {mode==="weekly"?<label className="m238m-target-progress-period">Apple Week · {monthName(period)}<select aria-label="Week target" value={active.from} onChange={e=>{setWeek(e.target.value);closeAllStaff();resetPhoto()}}>{windows.map(w=><option key={w.from} value={w.from}>{appleWeekOption(w)}</option>)}</select><small>{targetDate(active.from)} s.d. {targetDate(active.to)}</small></label>:null}
    <div className="m238m-segment m238m-target-progress-view" aria-label="Model tampilan">
-    <button className={view==="combined"?"active":""} aria-pressed={view==="combined"} onClick={()=>{if(view!=="combined"){resetPhoto();setView("combined")}}}>Gabungan</button>
-    <button className={view==="category"?"active":""} aria-pressed={view==="category"} onClick={()=>{if(view!=="category"){resetPhoto();setView("category")}}}>Per kategori</button>
+    <button className={view==="combined"?"active":""} aria-pressed={view==="combined"} onClick={()=>{if(view!=="combined"){resetPhoto();closeAllStaff();setView("combined")}}}>Gabungan</button>
+    <button className={view==="category"?"active":""} aria-pressed={view==="category"} onClick={()=>{if(view!=="category"){resetPhoto();closeAllStaff();setView("category")}}}>Per kategori</button>
    </div>
    {view==="category"?<div className="m238m-segment m238m-target-progress-categories">{TEAM_TARGET_KEYS.map(k=><button key={k} className={category===k?"active":""} aria-pressed={category===k} onClick={()=>{if(category!==k){resetPhoto();setCategory(k)}}}>{TARGET_LABELS[k]}</button>)}</div>:null}
    {error?<><p role="alert" className="m238m-notice">{error}</p><button className="m238m-target-actual-toggle" onClick={()=>setRetry(v=>v+1)}>Coba lagi</button></>:null}
@@ -110,10 +136,7 @@ export default function WeeklyTargetReport({period,anchor,anchorLabel,selected,w
     {shownPhoto?<PhotoPreview photo={shownPhoto} label={photoLabel} close={resetPhoto} share={()=>void share()} download={download} error={photoError}/>:null}
     {photoError&&!shownPhoto?<p role="status" className="m238m-notice">{photoError}</p>:null}
     <div className="m238m-section-head"><h2>Per staff</h2><button className="m238m-mini-action" onClick={()=>{resetPhoto();setRetry(v=>v+1)}}>Update aktual</button></div>
-    {data.staff.map((r,i)=>view==="combined"?<details key={i} className="m238m-target-combined-person">
-     <summary><strong>{r.name}</strong><span>{r.targetExempt?"Tanpa target":`Sisa total: ${targetMoney(targetProgressMetric(r,"amount").gap)}`}</span></summary>
-     {renderCombined(r)}
-    </details>:<div key={i}>{renderRow(r)}</div>)}
+    {data.staff.map((r,i)=>{const key=JSON.stringify([r.name,data.staff.slice(0,i).filter(p=>p.name===r.name).length]);return view==="combined"?<StaffTargetAccordion key={key} name={r.name} label={r.targetExempt?"Tanpa target":`Sisa total: ${targetMoney(targetProgressMetric(r,"amount").gap)}`} open={staffOpen(key)} onToggle={()=>toggleStaff(key)}>{renderCombined(r)}</StaffTargetAccordion>:<div key={key}>{renderRow(r)}</div>})}
    </>:null}
   </div>:null}
  </section>

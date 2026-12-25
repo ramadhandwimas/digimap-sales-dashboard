@@ -423,3 +423,19 @@ test("Netlify staff can preview and activate confirmed recurring year typo, but 
  const unresolved=await route.POST(promoRequest({file:wrong}));
  assert.equal(unresolved.body.correctedCount,0);assert.equal(unresolved.body.preview.blockingErrors,1);
 }));
+
+test("Apple Watch SE2 source section resolves generation, never reads 40/44mm as generation",()=>{
+  const rows=[
+   ["SE0","APPLE WATCH SE 40 ST AL ST SB SM GPS-IND","Apple Watch SE Gen 2 New Article","Apple Watch SE 2","40mm","Starlight"],
+   ["SE1","APPLE WATCH SE 44 SI AL SB SB ML GPS-SOA","AW SE2 2025","Apple Watch SE 2","44mm","Silver"],
+   ["SE2","APPLE WATCH SE 2 44 STAR AL ST SP GPS-IND","Apple Watch SE Gen 2","Apple Watch SE 2","44mm","Starlight"],
+   ["SE3","APPLE WATCH SE 3 40 M AL N SB ML GPS 2027","Watch SE 3","Apple Watch SE 3","40mm","Midnight"],
+   ["S9","APPLE WATCH S9 45 PI AL LP SB SM GPS-IND","Watch S9","Apple Watch Series 9","45mm","Pink"],
+   ["S12","APPLE WATCH SERIES 12 46MM SPACE GRAY AL NB SB SM GPS-IND","Watch Series 12","Apple Watch Series 12","46mm","Space Gray"],
+   ["U4","APPLE WATCH ULTRA4 49 BK TI BK TML S-IND","AW ULTRA 4 2026","Apple Watch Ultra 4","49mm","Black Titanium"],
+  ];
+  for(const [sapArticle,sapDescription,section,model,size,color] of rows){
+    const result=catalogApi.parsePromoSku({sapArticle,sapDescription,section,category:"Apple Watch"});
+    assert.deepEqual([result.model,result.size,result.color],[model,size,color],sapDescription);
+  }
+});

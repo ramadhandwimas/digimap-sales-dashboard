@@ -40,6 +40,21 @@ function fmtDate(value:string|null|undefined){if(!value)return"-";const d=new Da
 function monthly(price:number,months:number){return price>0?money.format(Math.round(price/months)):"-"}
 function capacitySort(a:string,b:string){const ai=CAPACITY_ORDER.indexOf(a),bi=CAPACITY_ORDER.indexOf(b);return(ai<0?999:ai)-(bi<0?999:bi)||a.localeCompare(b,undefined,{numeric:true})}
 function modelSort(lob:string,a:string,b:string){
+  if(lob==="Mac"){
+    // Chip generations rank numerically, not by the alphabetical product name.
+    // Neo is a current 2026 family; no chip number is inferred for unknown rows.
+    const rank=(m:string)=>m==="MacBook Neo"?5:Number(m.match(/\bM(\d+)\b/i)?.[1]||0);
+    const family=(m:string)=>m.startsWith("MacBook Pro")?0:m.startsWith("MacBook Air")?1:m==="MacBook Neo"?2:m.startsWith("Mac mini")?3:m.startsWith("Mac Studio")?4:m.startsWith("iMac")?5:6;
+    return rank(b)-rank(a)||family(a)-family(b)||a.localeCompare(b,undefined,{numeric:true});
+  }
+  if(lob==="Watch"){
+    const rank=(m:string)=>{const generation=Number(m.match(/\d+$/)?.[0]||0);if(!generation)return 0;
+      if(m.includes("Series"))return generation*10+3;
+      if(m.includes("Ultra"))return(generation+8)*10+2;
+      if(m.includes(" SE"))return (generation>=3?generation+9:generation+6)*10+1;
+      return 0;};
+    return rank(b)-rank(a)||a.localeCompare(b,undefined,{numeric:true});
+  }
   if(lob!=="iPhone")return a.localeCompare(b,undefined,{numeric:true});
   const ai=IPHONE_PRIORITY.indexOf(a),bi=IPHONE_PRIORITY.indexOf(b);
   if(ai>=0||bi>=0)return(ai<0?999:ai)-(bi<0?999:bi);
@@ -108,33 +123,58 @@ function DetailSheet({choice,onClose}:{choice:DetailChoice;onClose:()=>void}){
   </div>;
 }
 
+function watchBandLabel(variant:PromoStockVariant){
+  const desc=variant.product.sapDescription.toUpperCase();
+  const tail=desc.match(/\b(?:40|41|42|44|45|46|49)(?:\s*MM)?\s+(?:[A-Z]+(?:\s+[A-Z]+)?)[\s]+(?:AL|TI|T)\s+(.+)$/)?.[1];
+  if(!tail)return variant.product.sapArticle;
+  // Retain the actual strap colour code, wrist size and edition (including
+  // 2027) so similar but distinct SAP articles are never indistinguishable.
+  return tail.replace(/\bGPS(?:\s*[+/&-]\s*CELL(?:ULAR)?)?/g,"").replace(/-(?:IND|CIT|SOA)\b/g,"").replace(/\bSB\b/g,"Sport Band").replace(/\bSL\b/g,"Sport Loop").replace(/\b(?:ALP|AL)\b/g,"Alpine Loop").replace(/\bTL\b/g,"Trail Loop").replace(/\bOB\b/g,"Ocean Band").replace(/\b(?:TML|MIL)\b|\bMI(?=\s+(?:SM|ML|S|M|L)\b)/g,"Milanese Loop").replace(/\bSM\b/g,"S/M").replace(/\bML\b/g,"M/L").replace(/\s+/g," ").trim()||variant.product.sapArticle;
+}
+function uniqueVariantChoices(items:PromoCatalogItem[]):VariantChoice[]{
+  const seen=new Set<string>(),out:VariantChoice[]=[];
+  for(const item of items)for(const variant of item.stockVariants){const key=variant.product.sapArticle.toUpperCase();if(seen.has(key))continue;seen.add(key);out.push({item,variant})}
+  return out.sort((a,b)=>a.variant.color.localeCompare(b.variant.color)||a.variant.product.sapArticle.localeCompare(b.variant.product.sapArticle));
+}
+function watchStockText(items:VariantChoice[]){
+  const total=totalStockMeta(summarizeTypeStock(items));
+  return total.value==="-"?"SOH belum terbaca":`SOH ${total.value}`;
+}
 function ProductTicket({items,onDetail}:{items:PromoCatalogItem[];onDetail:(choice:DetailChoice)=>void}){
-  const capacities=useMemo(()=>Array.from(new Set(items.map(i=>i.capacity).filter(Boolean))).sort(capacitySort),[items]);
+  const watch=items[0]?.lob==="Watch";
+  const watchSizeKey=(item:PromoCatalogItem)=>item.size||"Ukuran belum terbaca";
+  const sizes=useMemo(()=>watch?Array.from(new Set(items.map(watchSizeKey))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})):[],[items,watch]);
+  const[sizeChoice,setSizeChoice]=useState("");
+  const size=sizes.includes(sizeChoice)?sizeChoice:(sizes[0]||"");
+  const sizeItems=useMemo(()=>watch?items.filter(i=>watchSizeKey(i)===size):items,[items,watch,size]);
+  const capacities=useMemo(()=>Array.from(new Set(sizeItems.map(i=>i.capacity).filter(Boolean))).sort(capacitySort),[sizeItems]);
   const[capacity,setCapacity]=useState(capacities[0]||"");
   useEffect(()=>{if(capacities.length&&!capacities.includes(capacity))setCapacity(capacities[0]);if(!capacities.length)setCapacity("")},[capacities,capacity]);
-  const capItems=useMemo(()=>items.filter(i=>!capacity||i.capacity===capacity),[items,capacity]);
+  const capItems=useMemo(()=>sizeItems.filter(i=>!capacity||i.capacity===capacity),[sizeItems,capacity]);
   const connectivities=useMemo(()=>Array.from(new Set(capItems.map(i=>i.connectivity).filter(Boolean))),[capItems]);
   const[connectivity,setConnectivity]=useState(connectivities[0]||"");
   useEffect(()=>{if(connectivities.length&&!connectivities.includes(connectivity))setConnectivity(connectivities[0]);if(!connectivities.length)setConnectivity("")},[connectivities,connectivity]);
   const configItems=useMemo(()=>capItems.filter(i=>!connectivity||i.connectivity===connectivity),[capItems,connectivity]);
-  const variants=useMemo<VariantChoice[]>(()=>{
-    const seen=new Set<string>(),out:VariantChoice[]=[];
-    for(const item of configItems)for(const variant of item.stockVariants){const key=variant.product.sapArticle.toUpperCase();if(seen.has(key))continue;seen.add(key);out.push({item,variant})}
-    return out.sort((a,b)=>a.variant.color.localeCompare(b.variant.color));
-  },[configItems]);
+  const variants=useMemo(()=>uniqueVariantChoices(configItems),[configItems]);
   const typeStock=useMemo(()=>summarizeTypeStock(variants),[variants]);
+  const colors=useMemo(()=>watch?Array.from(new Set(variants.map(v=>v.variant.color))):[],[variants,watch]);
+  const[watchColor,setWatchColor]=useState("");
+  const color=colors.includes(watchColor)?watchColor:colors[0];
+  const shownVariants=useMemo(()=>watch?variants.filter(v=>v.variant.color===color):variants,[variants,watch,color]);
   const[selectedSap,setSelectedSap]=useState("");
-  useEffect(()=>{if(variants.length&&!variants.some(v=>v.variant.product.sapArticle===selectedSap))setSelectedSap(variants[0].variant.product.sapArticle);if(!variants.length)setSelectedSap("")},[variants,selectedSap]);
-  const choice=variants.find(v=>v.variant.product.sapArticle===selectedSap)||variants[0];
+  useEffect(()=>{if(shownVariants.length&&!shownVariants.some(v=>v.variant.product.sapArticle===selectedSap))setSelectedSap(shownVariants[0].variant.product.sapArticle);if(!shownVariants.length)setSelectedSap("")},[shownVariants,selectedSap]);
+  const choice=shownVariants.find(v=>v.variant.product.sapArticle===selectedSap)||shownVariants[0];
   if(!choice)return null;
   const {item,variant}=choice,p=variant.product,meta=promoMeta(p),variantStock=stockMeta(variant.status),totalStock=totalStockMeta(typeStock),showPromo=promoPriceIsActive(p);
   return <section className="pb-product-ticket mt-4 rounded-[28px] border bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950 sm:p-5">
     <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[.14em] text-blue-600">{lobLabel[item.lob]}</p><h2 className="mt-1 text-2xl font-black tracking-[-.03em]">{item.model}</h2></div>{meta.label!=="Tidak Ada Promo"?<span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-black ${meta.cls}`}>{meta.label}</span>:null}</div>
+    {watch?<div className="mt-4"><p className="mb-2 text-[10px] font-black uppercase tracking-[.14em] text-slate-400">Ukuran Case</p><div className="flex flex-wrap gap-2">{sizes.map(s=><button key={s} type="button" data-pb-choice aria-pressed={s===size} onClick={()=>{setSizeChoice(s);setSelectedSap("")}} className={`min-h-11 rounded-xl px-4 text-left text-sm font-black ${s===size?"bg-blue-600 text-white":"bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"}`}><span className="block">{s}</span><span className={`mt-0.5 block text-[10px] ${s===size?"text-blue-100":"text-slate-400"}`}>{watchStockText(uniqueVariantChoices(items.filter(i=>watchSizeKey(i)===s)))}</span></button>)}</div></div>:null}
     {capacities.length?<div className="mt-4"><p className="mb-2 text-[10px] font-black uppercase tracking-[.14em] text-slate-400">Kapasitas</p><div className="flex gap-2 overflow-x-auto pb-1">{capacities.map(c=><button key={c} type="button" data-pb-choice aria-pressed={capacity===c} onClick={()=>setCapacity(c)} className={`min-h-11 shrink-0 rounded-xl px-4 text-sm font-black ${capacity===c?"bg-slate-950 text-white dark:bg-white dark:text-slate-950":"bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"}`}>{c}</button>)}</div></div>:null}
     {connectivities.length>1?<div className="mt-3"><p className="mb-2 text-[10px] font-black uppercase tracking-[.14em] text-slate-400">Connectivity</p><div className="flex gap-2 overflow-x-auto pb-1">{connectivities.map(c=><button key={c} type="button" data-pb-choice aria-pressed={connectivity===c} onClick={()=>setConnectivity(c)} className={`min-h-10 shrink-0 rounded-xl border px-3 text-xs font-black ${connectivity===c?"border-blue-600 bg-blue-50 text-blue-700":"border-slate-200 text-slate-500 dark:border-slate-800"}`}>{c}</button>)}</div></div>:null}
-    <div className="mt-4"><p className="mb-2 text-[10px] font-black uppercase tracking-[.14em] text-slate-400">{item.lob==="AirPods"&&item.model==="AirPods 5"?"Varian Casing":item.lob==="Pencil"||item.lob==="Keyboard"?"Varian":"Warna"}</p><div className="flex gap-2 overflow-x-auto pb-1">{variants.map(({item:variantItem,variant:v})=>{const active=v.product.sapArticle===variant.product.sapArticle;return <button key={v.product.sapArticle} type="button" data-pb-choice aria-pressed={active} onClick={()=>setSelectedSap(v.product.sapArticle)} className={`min-h-11 shrink-0 rounded-xl px-3 text-left text-xs font-black ${active?"bg-blue-600 text-white":"bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"}`}><span className="block">{deviceVariantLabel(variantItem,v)}</span><span className={`mt-0.5 block text-[10px] ${active?"text-blue-100":"text-slate-400"}`}>{v.soh==null?"SOH belum terbaca":`SOH ${v.soh}`}</span></button>})}</div></div>
-    <div className="pb-stock-total mt-3"><div><p>Total Stok Type</p><small>{[item.model,item.capacity,item.connectivity].filter(Boolean).join(" · ")}</small></div><div><strong>{totalStock.value}</strong><span className={totalStock.cls}>{totalStock.label}</span></div></div>
-    <div className="pb-selected mt-2"><b>{[deviceVariantLabel(item,variant),item.capacity,item.connectivity].filter(Boolean).join(" · ")}<small className="mt-0.5 block font-semibold text-slate-500">{variant.product.sapArticle}</small></b><span className={variantStock.cls}>{variant.soh==null?"Stok belum terbaca":`Stok ${variant.soh}`}</span></div>
+    {watch?<><div className="mt-4"><p className="mb-2 text-[10px] font-black uppercase tracking-[.14em] text-slate-400">Warna Case</p><div className="flex flex-wrap gap-2">{colors.map(c=><button key={c} type="button" data-pb-choice aria-pressed={c===color} onClick={()=>{setWatchColor(c);setSelectedSap("")}} className={`min-h-11 rounded-xl px-3 text-left text-xs font-black ${c===color?"bg-blue-600 text-white":"bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"}`}><span className="block">{c==="Unknown Color"?"Warna belum terbaca":c}</span><span className={`mt-0.5 block text-[10px] ${c===color?"text-blue-100":"text-slate-400"}`}>{watchStockText(variants.filter(v=>v.variant.color===c))}</span></button>)}</div></div>
+    <div className="mt-4"><p className="mb-2 text-[10px] font-black uppercase tracking-[.14em] text-slate-400">Varian Strap / Ukuran Tali</p><div className="flex flex-wrap gap-2">{shownVariants.map(({variant:v})=><button key={v.product.sapArticle} type="button" data-pb-choice aria-pressed={v.product.sapArticle===variant.product.sapArticle} onClick={()=>setSelectedSap(v.product.sapArticle)} className={`min-h-11 max-w-full rounded-xl px-3 text-left text-xs font-black ${v.product.sapArticle===variant.product.sapArticle?"bg-blue-600 text-white":"bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"}`}><span className="block">{watchBandLabel(v)}</span><span className="block text-[10px]">{v.product.sapArticle}</span><span className="mt-0.5 block text-[10px]">{v.soh==null?"SOH belum terbaca":`SOH ${v.soh}`}</span></button>)}</div></div></>:<div className="mt-4"><p className="mb-2 text-[10px] font-black uppercase tracking-[.14em] text-slate-400">{item.lob==="AirPods"&&item.model==="AirPods 5"?"Varian Casing":item.lob==="Pencil"||item.lob==="Keyboard"?"Varian":"Warna"}</p><div className="flex gap-2 overflow-x-auto pb-1">{variants.map(({item:variantItem,variant:v})=>{const active=v.product.sapArticle===variant.product.sapArticle;return <button key={v.product.sapArticle} type="button" data-pb-choice aria-pressed={active} onClick={()=>setSelectedSap(v.product.sapArticle)} className={`min-h-11 shrink-0 rounded-xl px-3 text-left text-xs font-black ${active?"bg-blue-600 text-white":"bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"}`}><span className="block">{deviceVariantLabel(variantItem,v)}</span><span className={`mt-0.5 block text-[10px] ${active?"text-blue-100":"text-slate-400"}`}>{v.soh==null?"SOH belum terbaca":`SOH ${v.soh}`}</span></button>})}</div></div>}
+    <div className="pb-stock-total mt-3"><div><p>Total Stok Type</p><small>{[item.model,watch?item.size:"",item.capacity,item.connectivity].filter(Boolean).join(" · ")}</small></div><div><strong>{totalStock.value}</strong><span className={totalStock.cls}>{totalStock.label}</span></div></div>
+    <div className="pb-selected mt-2"><b>{[deviceVariantLabel(item,variant),watch?item.size:"",item.capacity,item.connectivity].filter(Boolean).join(" · ")}<small className="mt-0.5 block font-semibold text-slate-500">{variant.product.sapArticle}</small></b><span className={variantStock.cls}>{variant.soh==null?"Stok belum terbaca":`Stok ${variant.soh}`}</span></div>
     <div className="pb-price mt-4">{showPromo?<p className="mb-3 text-xs text-slate-500"><s>{money.format(p.normalPrice)}</s><b className="ml-2 text-emerald-600">Hemat {money.format(p.savingAmount)} ({p.discountPercentage.toFixed(1)}%)</b></p>:null}<QoalaBundleQuote price={meta.price} lob={item.lob}/></div>
     <button onClick={()=>onDetail({...choice,typeStock})} className="mt-4 flex min-h-12 w-full items-center justify-center gap-1 rounded-2xl bg-slate-950 text-sm font-black text-white dark:bg-white dark:text-slate-950">Lihat Detail <ChevronRight className="size-4"/></button>
   </section>;

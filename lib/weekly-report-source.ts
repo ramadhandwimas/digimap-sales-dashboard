@@ -45,7 +45,7 @@ function buildWeekEntries(items:Array<{raw:unknown[];row:ReturnType<typeof parse
 export async function loadWeeklyReportSource(email:string,key:string){
  const [[rows,feedbackRows,configRows],exchange]=await Promise.all([
   getSheetRanges(ID,["'Data Copas'!A2:S50000","'Dashboard Feedback'!A2:G5000","Config!A1:AG120"],email,key),
-  readExchangeState({email,key})
+  readExchangeState({email,key},{report:true})
  ]);
  const adjusted=adjustExchangeSales(rows.map((raw,index)=>({...parseSalesRow(raw),index})),exchange);
  return {adjusted,rows,feedbackRows,configRows};

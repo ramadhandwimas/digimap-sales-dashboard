@@ -13,7 +13,7 @@ export async function GET(req:NextRequest){
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
  if(!email||!key)return NextResponse.json({error:"Koneksi data vendor belum tersedia."},{status:503,headers});
  try{
-  const exchange=readExchangeState({email,key});void exchange.catch(()=>{});
+  const exchange=readExchangeState({email,key},{report:true});void exchange.catch(()=>{});
   let rows=await loadCurrentDayRows(email,key,date,exchange);
   await exchange;
   if(rows===null){

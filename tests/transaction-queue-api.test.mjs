@@ -7,7 +7,7 @@ const staff=[{id:"S001",name:"Sales 1"},{id:"S002",name:"Sales 2"},{id:"C001",na
 function setup(){let data=null,etag=0;const blob={async getWithMetadata(){return data?{data:structuredClone(data),etag:String(etag)}:null},async setJSON(key,newData,opt){if(opt.onlyIfNew&&data||opt.onlyIfMatch&&opt.onlyIfMatch!==String(etag))return{modified:false};data=structuredClone(newData);etag++;return{modified:true}}};
  const store=new TransactionQueueStore(blob),mocks={"@/lib/auth-session":{SESSION_COOKIE:"m238_session",verifySessionToken:t=>actors[t]?{nik:t,name:actors[t].name}:null},"@/lib/transaction-queue-server":{queueStore:host=>{if(host!=="m238.netlify.app")throw Error("wrong host");return store},queueActor:async session=>actors[session.nik],queueCatalog:async()=>({products:demoCatalog,staff})},"next/server":{NextResponse:{json:(body,opts={})=>({body,status:opts.status??200,headers:opts.headers})}}};
  const route=load("app/api/transaction-queue/route.ts",mocks);
- const request=(actor,body,origin="https://m238.netlify.app",host="m238.netlify.app")=>({cookies:{get:()=>({value:actor})},headers:{get:name=>name==="origin"?origin:null},nextUrl:{origin:"https://"+host,hostname:host},json:async()=>body});
+ const request=(actor,body,origin="https://m238.netlify.app",host="m238.netlify.app")=>({cookies:{get:()=>({value:actor})},headers:{get:name=>name==="origin"?origin:null},nextUrl:{origin:"https://"+host,hostname:host,searchParams:new URLSearchParams()},json:async()=>body});
  const post=(actor,body,origin)=>route.POST(request(actor,body,origin));const get=actor=>route.GET(request(actor));return {post,get,route,request}
 }
 const item=demoCatalog[0],draft={action:"create",id:"test-transaction-001",salesName:"Sales 1",salesCode:"S001",member:"MAP12345678",lines:[{id:item.id,qty:1,unitPrice:item.price}]};
@@ -31,4 +31,12 @@ test("separate cashier sees queued basket but masked MAP until claim; another sa
 });
 test("production excludes anonymous demo route and requires authenticated transaction API",()=>{
  const proxy=fs.readFileSync(new URL("../proxy.ts",import.meta.url),"utf8");assert.ok(!proxy.includes('pathname === "/transaction-queue-preview"'));assert.ok(!fs.existsSync(new URL("../app/transaction-queue-preview/page.tsx",import.meta.url)));
+});
+
+test("summary returns counts scoped by existing queue actor without baskets or member data",async()=>{
+ const {post,route,request}=setup();await post("S001",draft);
+ const summary=async actor=>{const r=request(actor);r.nextUrl.searchParams.set("summary","1");return route.GET(r)};
+ assert.equal((await summary("invalid")).status,401);
+ const cashier=(await summary("C001")).body;assert.equal(cashier.scope,"store");assert.equal(cashier.waiting,1);assert.equal(cashier.orders,undefined);assert.equal(JSON.stringify(cashier).includes("MAP12345678"),false);
+ assert.equal((await summary("S002")).body.waiting,0);assert.equal((await summary("S001")).body.waiting,1);
 });

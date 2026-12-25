@@ -22,7 +22,7 @@ export async function GET(req:NextRequest){
  const sourcePromise=email&&key?(async()=>{
   // Use full-source fallback only if a coherent date slice is not available.
   if(requestedDate){
-   const exchange=readExchangeState({email,key});void exchange.catch(()=>{});
+   const exchange=readExchangeState({email,key},{report:true});void exchange.catch(()=>{});
    const rows=await loadCurrentDayRows(email,key,requestedDate,exchange,force).catch(()=>null);
    if(rows!==null){await exchange;return {rows,source:null}}
   }

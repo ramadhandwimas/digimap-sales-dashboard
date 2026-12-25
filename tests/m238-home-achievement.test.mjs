@@ -81,3 +81,12 @@ test("two share formats are selectable and changing design invalidates the old p
  assert.match(ui,/Tabel Ringkas/);assert.match(ui,/Kartu Visual/);assert.match(ui,/selectDesign\(next:AchievementDesign\)\{if\(next===design\)return;reset\(\);setDesign\(next\)\}/);
  assert.match(ui,/makeHomeAchievementPicture\(report,design\)/);
 });
+
+test("Share Report removes only the four unused legacy export choices and keeps dedicated reports",()=>{
+ const mobile=read("components/mobile-dashboard-app.tsx");
+ const menu=mobile.slice(mobile.indexOf('<Sheet open={sheet==="share"}'),mobile.indexOf('<Sheet open={sheet==="home-sales"}'));
+ for(const legacy of ["Copy Summary","Download Picture","Download PDF","Download Excel"])assert.ok(!menu.includes(legacy),legacy);
+ for(const kept of ["HomeAchievementShare","StaffTargetComparisonShare","Pencapaian Staff","Daily Sales Staff + ACC Fokus & VAS","WhatsApp Summary","Cancel"])assert.ok(menu.includes(kept),kept);
+ assert.match(read("components/home-achievement-share.tsx"),/Tabel Ringkas/);
+ assert.match(read("components/home-achievement-share.tsx"),/Kartu Visual/);
+});

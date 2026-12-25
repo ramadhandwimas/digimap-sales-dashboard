@@ -12,6 +12,14 @@ let tokenCache:TokenCache|undefined
 let sheetApiRequestCount=0
 const readCache=new Map<string,ReadCache>()
 const metaCache=new Map<string,MetaCache>()
+const readGeneration=new Map<string,number>()
+const pendingReads=new Map<string,Promise<unknown[][][]>>()
+const readBackoff=new Map<string,number>()
+
+// Node/Netlify can share parsed values (not Response bodies) across concurrent
+// invocations in a warm function. Cloudflare Worker I/O remains request-local.
+export function canShareNetlifyReads(){return typeof process!=="undefined"&&(process.env.NETLIFY==="true"||process.env.M238_NETLIFY_RELEASE_READY==="1")}
+export function getSheetReadGeneration(id:string){return readGeneration.get(id)||0}
 
 export function getGoogleSheetRequestCount(){return sheetApiRequestCount}
 
@@ -19,7 +27,7 @@ function base64Url(input:string|Uint8Array){const raw=typeof input==="string"?ne
 function pemBuffer(pem:string){const clean=pem.replace(/\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");const binary=atob(clean);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return bytes.buffer}
 function sleep(ms:number){return new Promise(resolve=>setTimeout(resolve,ms))}
 function readKey(id:string,ranges:string[],email:string){return `${id}::${email}::${ranges.join("||")}`}
-function clearReadCacheForSheet(id:string){for(const key of readCache.keys())if(key.startsWith(`${id}::`))readCache.delete(key)}
+function clearReadCacheForSheet(id:string){readGeneration.set(id,getSheetReadGeneration(id)+1);for(const key of readCache.keys())if(key.startsWith(`${id}::`))readCache.delete(key);for(const key of readBackoff.keys())if(key.startsWith(`${id}::`))readBackoff.delete(key)}
 async function requestWithRetry(input:RequestInfo|URL,init?:RequestInit){let response:Response|undefined;const waits=[1000,2000,4000,8000],url=String(input);for(let attempt=0;attempt<=waits.length;attempt++){if(url.includes("sheets.googleapis.com"))sheetApiRequestCount++;response=await fetch(input,init);if(response.ok)return response;const retryable=response.status===429||response.status>=500;if(!retryable||attempt===waits.length)return response;await sleep(waits[attempt]+Math.floor(Math.random()*250))}return response!}
 
 async function requestToken(email:string,privateKey:string){const now=Math.floor(Date.now()/1000);const header=base64Url(JSON.stringify({alg:"RS256",typ:"JWT"}));const claims=base64Url(JSON.stringify({iss:email,scope:SCOPE,aud:TOKEN_URL,exp:now+3600,iat:now}));const unsigned=`${header}.${claims}`;const key=await crypto.subtle.importKey("pkcs8",pemBuffer(privateKey),{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);const signature=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(unsigned));const assertion=`${unsigned}.${base64Url(new Uint8Array(signature))}`;const response=await requestWithRetry(TOKEN_URL,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion})});if(!response.ok)throw new Error(`Google OAuth gagal (${response.status})`);return((await response.json())as{access_token:string}).access_token}
@@ -38,23 +46,40 @@ export async function streamSheetRanges(id:string,ranges:string[],email:string,p
 
 async function fetchSheetRanges(id:string,ranges:string[],email:string,privateKey:string,columns=false){const response=await streamSheetRanges(id,ranges,email,privateKey,columns);const json=await response.json()as{valueRanges?:Array<{values?:unknown[][]}>};return(json.valueRanges??[]).map(x=>x.values??[])}
 
-export async function getSheetRanges(id:string,ranges:string[],email:string,privateKey:string,columns=false){
- const key=readKey(id,ranges,email)+(columns?"::cols":""),now=Date.now(),cached=readCache.get(key);
+export async function getSheetRanges(id:string,ranges:string[],email:string,privateKey:string,columns=false,strict=false){
+ const key=readKey(id,ranges,email)+(columns?"::cols":""),now=Date.now(),cached=readCache.get(key),generation=getSheetReadGeneration(id);
  if(cached&&now-cached.at<READ_CACHE_TTL)return cached.values;
- try{
-  const values=await fetchSheetRanges(id,ranges,email,privateKey,columns);
-  readCache.set(key,{at:Date.now(),values});
-  return values;
- }catch(error){
-  const stale=readCache.get(key);
-  if(stale&&Date.now()-stale.at<STALE_CACHE_TTL)return stale.values;
-  throw error;
+ const share=canShareNetlifyReads(),flightKey=key+"::g"+generation+(strict?"::strict":"");
+ if(share){
+  const pending=pendingReads.get(flightKey);if(pending)return pending;
+  if((readBackoff.get(key)||0)>now){
+   if(!strict&&cached&&now-cached.at<STALE_CACHE_TTL)return cached.values;
+   throw new Error("Google Sheets gagal (429); tunggu sebelum mencoba lagi");
+  }
  }
+ const load=async()=>{
+  try{
+   const values=await fetchSheetRanges(id,ranges,email,privateKey,columns);
+   if(getSheetReadGeneration(id)===generation){readCache.set(key,{at:Date.now(),values});readBackoff.delete(key)}
+   return values;
+  }catch(error){
+   if(share&&getSheetReadGeneration(id)===generation&&/\(429\)/.test(error instanceof Error?error.message:"")){
+    readBackoff.set(key,Date.now()+12_000);
+    if(readBackoff.size>100){for(const[k,until]of readBackoff)if(until<=Date.now()||readBackoff.size>100)readBackoff.delete(k)}
+   }
+   const stale=readCache.get(key);
+   if(!strict&&stale&&Date.now()-stale.at<STALE_CACHE_TTL)return stale.values;
+   throw error;
+  }
+ };
+ if(!share)return load();
+ const pending=load();pendingReads.set(flightKey,pending);
+ try{return await pending}finally{if(pendingReads.get(flightKey)===pending)pendingReads.delete(flightKey)}
 }
 
 export async function getSheetColumns(id:string,ranges:string[],email:string,privateKey:string){return fetchSheetRanges(id,ranges,email,privateKey,true)}
 
-export async function getSheetRangesFresh(id:string,ranges:string[],email:string,privateKey:string,columns=false){const values=await fetchSheetRanges(id,ranges,email,privateKey,columns);readCache.set(readKey(id,ranges,email)+(columns?"::cols":""),{at:Date.now(),values});return values}
+export async function getSheetRangesFresh(id:string,ranges:string[],email:string,privateKey:string,columns=false){const generation=getSheetReadGeneration(id),values=await fetchSheetRanges(id,ranges,email,privateKey,columns);if(getSheetReadGeneration(id)===generation)readCache.set(readKey(id,ranges,email)+(columns?"::cols":""),{at:Date.now(),values});return values}
 
 export async function clearAndWrite(id:string,clearRange:string|null,writeRange:string,values:unknown[][],email:string,privateKey:string,valueInputOption:"RAW"|"USER_ENTERED"="USER_ENTERED"){const access=await token(email,privateKey),headers={authorization:`Bearer ${access}`,"content-type":"application/json"};if(clearRange){const cleared=await requestWithRetry(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(clearRange)}:clear`,{method:"POST",headers,body:"{}"});if(!cleared.ok)throw new Error(`Gagal membersihkan data lama (${cleared.status})`)}const written=await requestWithRetry(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(writeRange)}?valueInputOption=${valueInputOption}`,{method:"PUT",headers,body:JSON.stringify({range:writeRange,majorDimension:"ROWS",values})});if(!written.ok)throw new Error(`Gagal menulis Google Sheet (${written.status})`);clearReadCacheForSheet(id);return written.json()}
 
@@ -77,11 +102,13 @@ export async function ensureSheet(id:string,title:string,headers:string[],email:
 export async function sheetRequestOnce(id:string,suffix:string,email:string,privateKey:string,init:RequestInit={}){
  const access=await token(email,privateKey);
  sheetApiRequestCount++;
- const response=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}${suffix}`,{
+ const mutating=!!init.method&&init.method!=="GET";
+ // An ambiguous transport failure may still have modified Sheets: invalidate
+ // reports in this instance regardless of whether its response can be read.
+ if(mutating)clearReadCacheForSheet(id);
+ try{return await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}${suffix}`,{
   ...init,headers:{authorization:`Bearer ${access}`,"content-type":"application/json"},cache:"no-store",
- });
- if(init.method&&init.method!=="GET")clearReadCacheForSheet(id);
- return response;
+ })}finally{if(mutating)clearReadCacheForSheet(id)}
 }
 
 // Metadata reads are safe to retry; mutation callers keep sheetRequestOnce.

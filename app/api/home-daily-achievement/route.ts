@@ -15,7 +15,7 @@ export async function GET(){
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY,today=todayJakarta(),period=today.slice(0,7);
  if(!email||!key)return NextResponse.json({error:"Data penjualan belum terhubung."},{status:503,headers});
  try{
-  const exchange=readExchangeState({email,key});
+  const exchange=readExchangeState({email,key},{report:true});
   const [[config],[normalized],booked,state]=await Promise.all([
    getSheetRangesFresh(SOURCE,["Config!Q1:U120"],email,key),
    getSheetRangesFresh(MASTER,["'SALES DASHBOARD DATA'!A1:Q65537"],email,key),

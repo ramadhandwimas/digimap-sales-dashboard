@@ -2,6 +2,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {queueActor,queueCatalog,queueStore} from "@/lib/transaction-queue-server";
 import {jakartaDay,maskMember,validateDraft,transition,type QueueActor,type QueueOrder,type QueueLine,type QueueStatus} from "@/lib/transaction-queue";
+import {queueSummary} from "@/lib/m238-home-operations";
 import {validateQoalaAttachment} from "@/lib/transaction-queue-recommendations";
 export const runtime="nodejs";
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"cache-control":"private, no-store"}});
@@ -11,7 +12,7 @@ function visible(order:QueueOrder,actor:QueueActor){
 }
 export async function GET(req:NextRequest){
  const session=verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);if(!session)return json({error:"Sesi login berakhir."},401);
- try{const store=queueStore(req.nextUrl.hostname),actor=await queueActor(session),{queue}=await store.read(jakartaDay());return json({orders:queue.orders.filter(o=>actor.cashier||o.createdBy===actor.id).map(o=>visible(o,actor)),actor})}
+ try{const store=queueStore(req.nextUrl.hostname),actor=await queueActor(session),day=jakartaDay(),{queue}=await store.read(day);const orders=queue.orders.filter(o=>actor.cashier||o.createdBy===actor.id);if(req.nextUrl.searchParams?.get("summary")==="1")return json(queueSummary(orders,day,new Date().toISOString(),actor.cashier?"store":"own"));return json({orders:orders.map(o=>visible(o,actor)),actor})}
  catch{return json({error:"Antrean belum tersedia. Coba lagi."},503)}
 }
 export async function POST(req:NextRequest){

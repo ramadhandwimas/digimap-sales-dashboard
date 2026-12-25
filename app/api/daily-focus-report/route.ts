@@ -18,7 +18,7 @@ export async function GET(req:NextRequest){
  if(!/^20\d{2}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return json({error:"Tanggal report tidak valid."},400);
  if(!email||!key)return json({error:"Koneksi Google Sheets belum tersedia."},503);
  try{
-  const exchange=readExchangeState({email,key});
+  const exchange=readExchangeState({email,key},{report:true});
   const master=getSheetRanges(SOURCE,["'Master'!I1:L1000"],email,key);
   const [scoped,[vendors=[]]]=await Promise.all([loadCurrentDayRows(email,key,date,exchange,true),master,exchange]);
   let rows=scoped;
