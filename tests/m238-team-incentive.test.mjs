@@ -15,7 +15,7 @@ const code=ts.transpileModule(read('components/mobile-team-incentive.tsx'),{
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 function component(fetcher){
  const mod={exports:{}};
- new Function('require','module','exports',code)(n=>n==='@/lib/m238-client-cache'?{swrJson:fetcher}:require(n),mod,mod.exports);
+ new Function('require','module','exports',code)(n=>n==='@/lib/m238-client-cache'?{swrJson:fetcher}:n==='./incentive-picture-share'?{default:()=>null,__esModule:true}:require(n),mod,mod.exports);
  return mod.exports.default;
 }
 const first={from:'2026-12-13',to:'2026-12-19'},second={from:'2026-11-01',to:'2026-11-30'};

@@ -2,6 +2,7 @@
 
 import {useEffect,useState} from "react";
 import {swrJson} from "@/lib/m238-client-cache";
+import IncentivePictureShare from "./incentive-picture-share";
 
 const categories=[
  ["mac","Mac"],["iphone","iPhone"],["ipad","iPad"],["watch","Apple Watch"],["accessories","ACC"],["qoala","Qoala"],
@@ -41,6 +42,7 @@ export default function MobileTeamIncentive({from,to}:{from:string;to:string}){
   {error===key?<div className="m238m-card m238m-copy-card"><p role="alert">{result?"Gagal memperbarui estimasi. Menampilkan data terakhir untuk periode ini.":"Estimasi belum bisa dimuat."}</p><button type="button" className="m238m-target-actual-toggle" onClick={()=>setRetry(n=>n+1)}>Coba lagi</button></div>:null}
   {!result&&error!==key?<p role="status" className="m238m-empty">Memuat estimasi Incentive…</p>:null}
   {result&&result.rows.length===0?<p className="m238m-empty">Belum ada data staff untuk periode ini.</p>:null}
+  {result&&result.rows.length>0&&error!==key?<IncentivePictureShare key={key} data={result}/>:null}
   {result?.rows.map(row=><details key={row.id} className="m238m-card m238m-incentive-staff">
    <summary><strong>{row.name}</strong><b>{money.format(row.incentive.total)}</b></summary>
    <dl>{categories.map(([id,label])=><div key={id}><dt>{label} <small>{number.format(row.qty[id])} qty</small></dt><dd>{money.format(row.incentive[id])}</dd></div>)}</dl>
