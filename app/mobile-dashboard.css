@@ -1602,3 +1602,18 @@
 .m238m-incentive-staff dl dd{margin:0;font-weight:700}
 
 .m238m-report-segment button{min-width:0;min-height:44px;padding-inline:4px;white-space:normal;line-height:1.2}
+
+/* Compact Home operational cards: no movement, no duplicated navigation. */
+.m238m-ops-insights{gap:8px}
+.m238m-ops-card{padding:0!important;transform:none!important;animation:none!important}
+.m238m-ops-head{display:flex;width:100%;align-items:center;text-align:left;gap:10px;background:none;border:0;color:inherit;padding:12px 14px;text-decoration:none}
+.m238m-ops-head>svg:first-child{flex:none;color:var(--m238-accent,#3156e9)}
+.m238m-ops-head>span:first-of-type{display:grid;gap:3px;flex:1;min-width:0}
+.m238m-ops-head strong{font-size:14px}.m238m-ops-head small,.m238m-ops-body small{font-size:11px;opacity:.78;font-weight:500;line-height:1.4}
+.m238m-ops-head>svg:last-child{flex:none;opacity:.75}.m238m-ops-head>svg.opened{transform:rotate(180deg)}
+.m238m-ops-chip{display:inline-block;font-size:10px;font-weight:800;padding:4px 8px;white-space:nowrap;border-radius:999px}
+.m238m-ops-chip.ok{color:#176d58;background:#daf4e7}.m238m-ops-chip.warning{color:#945a13;background:#fcebcf}
+.m238m-ops-body{padding:0 14px 14px;font-size:12px}.m238m-ops-body dl{margin:0 0 8px}.m238m-ops-body dl>div{padding:8px 0;display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid color-mix(in srgb,currentColor 12%,transparent)}
+.m238m-ops-body dd{font-weight:700;text-align:right;margin:0}.m238m-ops-body dt{opacity:.78}.m238m-ops-warning{color:#a75a19;font-size:12px;font-weight:650}
+.m238m-ops-focus>div{padding:10px 0;border-top:1px solid color-mix(in srgb,currentColor 12%,transparent)}.m238m-ops-focus-row{display:flex;gap:6px;align-items:center}.m238m-ops-focus-row strong{min-width:0;flex:1;overflow-wrap:anywhere}.m238m-ops-focus-row b{white-space:nowrap;font-size:12px}
+.m238m-ops-progress{height:5px;background:#dfe4ef;border-radius:9px;margin:5px 0;overflow:hidden}.m238m-ops-progress i{height:100%;display:block;background:#3156e9;border-radius:9px}

@@ -8,6 +8,8 @@ import {isCopasActivity,thirdPartyTargets} from "@/lib/m238-third-party";
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from "react";
 import HomeClosingReminder from "@/components/home-closing-reminder";
 import TransactionQueueShortcut from "@/components/transaction-queue-shortcut";
+import HomeOperationalInsights,{useHomeQueueSummary} from "@/components/home-operational-insights";
+import type {HomeDataStatus} from "@/lib/m238-home-operations";
 import dynamic from "next/dynamic";
 import type {ReportMode} from "@/components/mobile-dashboard-report";
 import {
@@ -57,7 +59,7 @@ type Staff={
  vasDetail?:{qoala?:ProviderMetric;telkomsel?:ProviderMetric;xl?:ProviderMetric;indosat?:ProviderMetric};
 };
 type Overview={
- period:string;label:string;
+ period:string;label:string;homeDataStatus?:HomeDataStatus;
  targetRecovery?:TargetRecovery;
  categoryDetails?:Partial<Record<"device"|"accessories"|"vas",{qty:number;invoices:number;items:{label:string;qty:number;value:number}[]}>>;
  target:{amount:number;device:number;accessories:number;vas:number};
@@ -175,6 +177,7 @@ export default function MobileDashboardApp(){
   const[overviewResult,setOverviewResult]=useState<{url:string;data:Overview}|null>(null),[fullOverviewResult,setFullOverviewResult]=useState<{period:string;data:Overview}|null>(null),[trafficResult,setTrafficResult]=useState<{url:string;data:Traffic}|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summary,setSummary]=useState<DailySummary|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
   const[homeMode,setHomeMode]=useState<HomeMode>("monthly"),[salesMode,setSalesMode]=useState<SalesMode>("daily"),[reportMode,setReportMode]=useState<ReportMode>("weekly"),[teamFilter,setTeamFilter]=useState("all"),[adminStart,setAdminStart]=useState<"soh"|"bnpl">("soh"),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(""),[dark,setDark]=useState(false),[themePreset,setThemePreset]=useState<ThemePreset>("classic"),[motionPreset,setMotionPreset]=useState<MotionPreset>("smooth"),[motionStyle,setMotionStyle]=useState<MotionStyle>("clean"),[fontPreset,setFontPreset]=useState<FontPreset>("system");
   const[dailyError,setDailyError]=useState(""),[summaryError,setSummaryError]=useState("");
+  const [homeOpsRefresh,setHomeOpsRefresh]=useState(0);const homeQueue=useHomeQueueSummary(tab==="home",homeOpsRefresh);
   const touchStart=useRef<number|null>(null);
 
   const activeDates=useMemo(()=>{
@@ -330,7 +333,7 @@ export default function MobileDashboardApp(){
   const refresh=useCallback(async()=>{
     setRefreshing(true);
     try{
-      if(tab==="home"){window.dispatchEvent(new Event("m238:home-reminder-refresh"));await loadOverview(true)}
+      if(tab==="home"){setHomeOpsRefresh(v=>v+1);window.dispatchEvent(new Event("m238:home-reminder-refresh"));await loadOverview(true)}
       else if(tab==="sales"){if(salesMode==="lob")window.dispatchEvent(new CustomEvent("m238:third-party-refresh"));if(salesMode==="champion")window.dispatchEvent(new CustomEvent("m238:lob-champion-refresh"));else await (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob"))}
       else if(tab==="report"){
         if(reportMode==="weekly-reason")window.dispatchEvent(new Event("m238:weekly-reason-refresh"));
@@ -507,7 +510,7 @@ export default function MobileDashboardApp(){
   return <div className="m238m-app" data-theme={themePreset} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset} onTouchStart={e=>{if(window.scrollY===0)touchStart.current=e.touches[0].clientY}} onTouchMove={touchMove} onTouchEnd={()=>{touchStart.current=null}}>
     <header className="m238m-header">
       <div style={{minWidth:0}}><span>M238 Dashboard</span><strong>Digimap PIM 2</strong></div>
-      <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}><TransactionQueueShortcut/><button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button><button onClick={()=>{clearDailyPhoto();void refresh()}} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
+      <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}><TransactionQueueShortcut count={tab==="home"?homeQueue.snapshot?.waiting:undefined}/><button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button><button onClick={()=>{clearDailyPhoto();void refresh()}} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
     </header>
     <main className="m238m-content">
       {tab==="sales"&&salesMode==="champion"?null:<button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(weekly?.labelB||"Week berjalan")}</small><ChevronRight size={15}/></button>}
@@ -515,6 +518,7 @@ export default function MobileDashboardApp(){
       {refreshing?<div className="m238m-refreshing"><RefreshCw size={14} className="spin"/> Memperbarui data…</div>:null}
       {error&&(tab==="home"||tab==="team"||tab==="report")?<Card className="m238m-error">{error}</Card>:null}
       {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
+      {tab==="home"?<HomeOperationalInsights status={overview?.homeDataStatus} failed={!!error} refreshing={loading||refreshing} queue={homeQueue.snapshot} queueFailed={homeQueue.failed} refreshKey={homeOpsRefresh}/>:null}
       {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} onOpenPromo={()=>window.dispatchEvent(new CustomEvent("m238:promo-open"))} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
       {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily?.date===today()?daily:null} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob")).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day")}} onShare={()=>setSheet("share")}/>:null}
       {tab==="team"&&overview?<TeamScreen view={teamView} setView={setTeamView} incentiveDates={activeDates} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}

@@ -1,3 +1,5 @@
-.mobile{display:grid;place-items:center;width:42px;height:42px;flex-shrink:0;border:0;color:#fff;background:#3156e9;border-radius:50%;text-decoration:none;box-shadow:0 3px 7px #3156e926}
+.mobile{position:relative;display:grid;place-items:center;width:42px;height:42px;flex-shrink:0;border:0;color:#fff;background:#3156e9;border-radius:50%;text-decoration:none;box-shadow:0 3px 7px #3156e926}
 .mobile:hover{background:#244acb;color:#fff}.mobile:focus-visible{outline:2px solid #7b98ff;outline-offset:2px}
 @media(max-width:360px){.mobile{width:36px;height:36px}}
+
+.badge{position:absolute;right:-5px;top:-5px;min-width:18px;height:18px;border-radius:12px;border:1px solid #fff;background:#c12f43;color:#fff;font-size:10px;padding:0 3px;display:grid;place-items:center;line-height:1;font-weight:800;pointer-events:none}

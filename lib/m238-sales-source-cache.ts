@@ -5,7 +5,7 @@ import {isValidSale,parseSalesRow,type SalesRow} from "@/lib/m238-sales-sanitize
 
 const SOURCE_ID="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
 const TTL=90_000;
-type CachedSource={at:number;email:string;generation:string;dataCopas:SalesRow[];rawSales:SalesRow[];activeDates:string[]};
+type CachedSource={at:number;email:string;generation:string;dataCopas:SalesRow[];rawSales:SalesRow[];activeDates:string[];normalizedSpwDate:string|null};
 let cache:CachedSource|null=null;
 let requestSequence=0,publishedSequence=0;
 const pending=new Map<string,Promise<CachedSource>>();
@@ -30,7 +30,8 @@ export async function getCachedSalesSource(email:string,key:string,force=false){
      at:Date.now(),email,generation:version,
      dataCopas:adjustExchangeSales((dataCopasRaw||[]).map(parseSalesRow).filter(r=>isValidSale(r)),state),
      rawSales:adjustExchangeSales((activeRaw||[]).map(parseSalesRow).filter(r=>isValidSale(r,false)),state),
-     activeDates:[...new Set((activeRaw||[]).map(parseSalesRow).map(r=>r.date).filter(Boolean))]
+     activeDates:[...new Set((activeRaw||[]).map(parseSalesRow).map(r=>r.date).filter(Boolean))],
+     normalizedSpwDate:(normalized||[]).map(parseSalesRow).filter(r=>r.store==="M238"&&r.date).map(r=>r.date).sort().at(-1)||null
    };
    if(sequence>publishedSequence&&epoch===invalidation&&version===generation()){cache=next;publishedSequence=sequence;}
    return next;

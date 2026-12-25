@@ -5,7 +5,7 @@ function load(name,mocks={}){const m={exports:{}};new Function("require","module
 test("one-tap cart icon links protected transaction queue in mobile and desktop header",async()=>{
  const Icon=load("components/transaction-queue-shortcut.tsx");let view;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
  try{await act(async()=>{view=create(React.createElement(Icon))});const link=view.root.findByType("a");assert.equal(link.props.href,"/transaction-queue");assert.equal(link.props["aria-label"],"Buka Antrean Transaksi");
- assert.ok(source('components/mobile-dashboard-app.tsx').includes('><TransactionQueueShortcut/><button'));
+ assert.match(source('components/mobile-dashboard-app.tsx'),/TransactionQueueShortcut count=\{[^}]+\}\/><button/);
  assert.ok(source("components/mobile-dashboard-app.tsx").includes('aria-label="Share"'));
  assert.match(source("components/dashboard-v3.tsx"),/<TransactionQueueShortcut desktop\/>/);
  assert.match(source("components/transaction-queue-shortcut.module.css"),/\.mobile/);
