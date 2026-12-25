@@ -140,3 +140,68 @@ test('AirPods 5 casing text follows SKU, while stock total and selected price st
   assert.match(txt(root.root.findByProps({role:'dialog'})),/Wireless Charging Case.*APPMKFT4ID\/A/);
  }finally{if(root)await act(async()=>root.unmount());globalThis.window=originalWindow;globalThis.IS_REACT_ACT_ENVIRONMENT=prev}
 });
+
+test('Mac and Apple Watch default to newest generations; Watch case size, colour and strap retain exact stock/price',async()=>{
+ const prev=globalThis.IS_REACT_ACT_ENVIRONMENT,originalWindow=globalThis.window;
+ globalThis.IS_REACT_ACT_ENVIRONMENT=true;globalThis.window={setTimeout,clearTimeout};
+ const fixture=[
+  ['MAC-OLD','IMAC M3 256GB GREEN','Mac','iMac M3',900,1],
+  ['MAC-NEW','MAC MINI/M6/12CCPU/12CGPU/16GB/256GB','Mac','MAC MINI M5/M6 2026',1200,4],
+  ['MAC-M5','MBA 13 M5 256GB SILVER','Mac','MBA M5 2026',1000,2],
+  ['W-42-S','APPLE WATCH 12 42 SG AL NB SB SM GPS-IND','Apple Watch','Apple Watch 12th',700,3],
+  ['W-42-L','APPLE WATCH 12 42 SG AL NB SB ML GPS-IND','Apple Watch','Apple Watch 12th',710,2],
+  ['W-42-B','APPLE WATCH 12 42 BK AL BK SB SM GPS-IND','Apple Watch','Apple Watch 12th',720,0],
+  ['W-46-S','APPLE WATCH 12 46 SG AL NB SB SM GPS-IND','Apple Watch','Apple Watch 12th',800,7],
+  ['W-46-L','APPLE WATCH 12 46 SG AL NB SB ML GPS-IND','Apple Watch','Apple Watch 12th',810,null],
+  ['W-46-DB','APPLE WATCH 12 46 DB AL OL SB SM GPS-IND','Apple Watch','Apple Watch 12th',820,4],
+  ['W9','APPLE WATCH S9 45 PI AL LP SB SM GPS-IND','Apple Watch','Watch S9',400,1],
+  ['SE2','APPLE WATCH SE 40 ST AL ST SB SM GPS-IND','Apple Watch','Apple Watch SE Gen 2 New Article',300,1],
+  ['SE3','APPLE WATCH SE 3 44 S AL S SB SM GPS 2027','Apple Watch','Watch SE 3',350,1],
+  ['ULTRA4','APPLE WATCH ULTRA4 49 BK TI BK TML S-IND','Apple Watch','AW ULTRA 4 2026',1500,1],
+ ];
+ const products=fixture.map(([sapArticle,sapDescription,category,section,price])=>product(sapArticle,'',price,price,{sapDescription,category,section}));
+ const rows=fixture.flatMap(([article,description,category,,,qty])=>qty===null?[]:[{article,description,category,qty,soldQty:0}]);
+ const snapshot={active:{products},rows};
+ const Board=load('components/promo-board-v9.tsx',{
+  'next/dynamic':()=>()=>null,'@/lib/promo-board-client':{peekPromo:()=>snapshot,promoJson:async()=>snapshot},
+  '@/lib/promo-board-accessory-client':{},'@/lib/promo-board-insights':insights,'@/lib/promo-board-catalog':catalog,
+  '@/components/qoala-bundle-quote':({price})=>React.createElement('strong',{'data-quote-price':price},price),
+ }).default;
+ let root;
+ try {
+  await act(async()=>{root=create(React.createElement(Board))});
+  const button=(label)=>root.root.findAllByType('button').find(b=>txt(b).startsWith(label));
+  const select=()=>root.root.findByProps({id:'pb-model'});
+  const modelOrder=()=>select().findAllByType('option').map(n=>n.props.value).filter(Boolean);
+  const stockTotal=()=>txt(root.root.findAllByType('div').find(n=>n.props.className?.startsWith('pb-stock-total ')));
+  await act(async()=>button('MacBook').props.onClick());
+  assert.deepEqual(modelOrder(),['Mac mini M6','MacBook Air 13 M5','iMac M3']);
+  assert.equal(select().props.value,'Mac mini M6');
+  await act(async()=>button('Apple Watch').props.onClick());
+  assert.deepEqual(modelOrder(),['Apple Watch Series 12','Apple Watch Ultra 4','Apple Watch SE 3','Apple Watch Series 9','Apple Watch SE 2']);
+  assert.equal(select().props.value,'Apple Watch Series 12');
+  assert.match(txt(button('42mm')),/SOH 5/);
+  assert.match(txt(button('46mm')),/SOH 11\+/);
+  assert.equal(root.root.findAllByType('button').filter(b=>txt(b).startsWith('Space Gray')).length,1);
+  assert.match(txt(button('Space Gray')),/SOH 5/);
+  assert.match(txt(button('Black')),/SOH 0/);
+  await act(async()=>button('Space Gray').props.onClick());
+  const smallBand=root.root.findAllByType('button').find(b=>txt(b).includes('W-42-S'));
+  assert.match(txt(smallBand),/Sport Band S\/M.*SOH 3/);
+  await act(async()=>smallBand.props.onClick());
+  assert.equal(root.root.findAllByProps({'data-quote-price':700}).length,1);
+  assert.match(stockTotal(),/42mm.*5/);
+  await act(async()=>button('46mm').props.onClick());
+  assert.match(txt(button('Space Gray')),/SOH 7\+/);
+  assert.match(txt(button('Deep Blue')),/SOH 4/);
+  assert.ok(!root.root.findAllByType('button').some(b=>txt(b).startsWith('Black')));
+  const largeBand=root.root.findAllByType('button').find(b=>txt(b).includes('W-46-L'));
+  assert.match(txt(largeBand),/Sport Band M\/L.*SOH belum terbaca/);
+  await act(async()=>largeBand.props.onClick());
+  assert.equal(root.root.findAllByProps({'data-quote-price':810}).length,1);
+  assert.match(stockTotal(),/46mm.*11\+/);
+  await act(async()=>button('Lihat Detail').props.onClick());
+  const dialog=root.root.findByProps({role:'dialog'});
+  assert.match(txt(dialog),/W-46-L.*Size: 46mm/);
+ } finally {if(root)await act(async()=>root.unmount());globalThis.window=originalWindow;globalThis.IS_REACT_ACT_ENVIRONMENT=prev}
+});

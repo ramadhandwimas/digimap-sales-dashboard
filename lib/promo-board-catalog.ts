@@ -211,14 +211,20 @@ function parseIpadModel(product:PromoProduct){
 }
 
 function parseWatchModel(product:PromoProduct){
-  const d=upper(product.sapDescription),s=upper(product.section),text=`${d} ${s}`;
+  const d=upper(product.sapDescription),s=upper(product.section);
   const ultra=d.match(/ULTRA\s*(\d{1,2})\b/)||s.match(/ULTRA\s*(\d{1,2})\b/);
   if(ultra)return{model:`Apple Watch Ultra ${ultra[1]}`,generation:`Ultra ${ultra[1]}`};
-  const se=d.match(/APPLE WATCH\s+SE\s*(\d{1,2})?\b/)||s.match(/(?:WATCH|AW)\s*SE(?:\s*GEN)?\s*(\d{1,2})?\b/);
-  if(se){const gen=se[1]||(/GEN\s*2|SE2/.test(s)?"2":"");return{model:clean(`Apple Watch SE${gen?` ${gen}`:""}`),generation:gen?`SE ${gen}`:"SE"};}
-  const series=d.match(/APPLE WATCH\s*(\d{1,2})\b/)||s.match(/(?:APPLE WATCH|WATCH|AW)\s*(?:S)?(\d{1,2})(?:TH)?\b/);
-  if(series)return{model:`Apple Watch Series ${series[1]}`,generation:`Series ${series[1]}`};
-  if(/WATCH\s*S9|AW\s*S9/.test(s))return{model:"Apple Watch Series 9",generation:"Series 9"};
+  // SE descriptions without a generation start with the case size (40/44).
+  // Read an explicit generation only when it is not the case size, then use
+  // the committed price-list section for the omitted SE generation.
+  if(/\b(?:APPLE WATCH|WATCH|AW)\s*SE(?=\s|[1-9]|$)/.test(d+" "+s)){
+    const explicit=d.match(/APPLE WATCH\s+SE\s*(?:GEN\s*)?([1-9])\b/);
+    const section=s.match(/(?:WATCH|AW)\s*SE\s*(?:GEN\s*)?([1-9])\b/);
+    const gen=explicit?.[1]||section?.[1]||"";
+    return{model:clean(`Apple Watch SE${gen?` ${gen}`:""}`),generation:gen?`SE ${gen}`:"SE"};
+  }
+  const series=d.match(/APPLE WATCH\s*(?:SERIES\s*|S\s*)?(\d{1,2})(?:TH)?\b/)||s.match(/(?:APPLE WATCH|WATCH|AW)\s*(?:SERIES\s*|S\s*)?(\d{1,2})(?:TH)?\b/);
+  if(series&&Number(series[1])<40)return{model:`Apple Watch Series ${series[1]}`,generation:`Series ${series[1]}`};
   return{model:"Apple Watch",generation:""};
 }
 
@@ -276,14 +282,18 @@ function watchColorOf(value:string){
   const text=upper(value);
   if(/\b(?:NT\s+TI|N\s+T(?:\s+B\/BB)?|NATURAL\s+TI|NATURAL TITANIUM)\b/.test(text))return"Natural Titanium";
   if(/\b(?:BLACK\s+TI|BK\s+TI|BLACK TITANIUM)\b/.test(text))return"Black Titanium";
-  const sizeIndex=text.search(/\b(?:40|41|42|44|45|46|49)\b/);
-  const tail=sizeIndex>=0?text.slice(sizeIndex).replace(/^\d+\s*/,""):text;
+  const sizeIndex=text.search(/\b(?:40|41|42|44|45|46|49)(?:\s*MM)?\b/);
+  const tail=sizeIndex>=0?text.slice(sizeIndex).replace(/^\d+(?:\s*MM)?\s*/,""):text;
+  const fullCase:[[RegExp,string],[RegExp,string],[RegExp,string],[RegExp,string],[RegExp,string]]=[
+    [/^JET BLACK\b/,"Jet Black"],[/^SPACE GR[AE]Y\b/,"Space Gray"],[/^ROSE GOLD\b/,"Rose Gold"],[/^LIGHT GOLD\b/,"Light Gold"],[/^DEEP BLUE\b/,"Deep Blue"],
+  ];
+  const full=fullCase.find(([pattern])=>pattern.test(tail));if(full)return full[1];
   const token=tail.split(/[\s/]+/).filter(Boolean)[0]||"";
   // The first token after the case size is the case/chassis colour. Tokens
   // after it belong to the band and must not overwrite the case colour.
   const map:Record<string,string>={
-    JB:"Jet Black",SG:"Space Gray",RG:"Rose Gold",SI:"Silver",
-    ST:"Starlight",S:"Starlight",MI:"Midnight",M:"Midnight",
+    JB:"Jet Black",SG:"Space Gray",RG:"Rose Gold",SI:"Silver",SILVER:"Silver",
+    ST:"Starlight",STAR:"Starlight",STARLIGHT:"Starlight",S:"Starlight",MI:"Midnight",MIDNIGHT:"Midnight",M:"Midnight",
     BK:"Black",BLACK:"Black",LG:"Light Gold",DB:"Deep Blue",
     PI:"Pink",PINK:"Pink",RD:"Red",RED:"Red",
     NT:"Natural Titanium",N:"Natural Titanium",TI:"Titanium",
@@ -374,7 +384,7 @@ export function mergeFirstPartyAccessoryProducts(deviceProducts:PromoProduct[],a
 }
 
 function friendlyName(meta:PromoSkuMeta){
-  const config=[meta.capacity,meta.connectivity,meta.ram,meta.configuration].filter(Boolean).join(" • ");
+  const config=[meta.lob==="Watch"?meta.size:"",meta.capacity,meta.connectivity,meta.ram,meta.configuration].filter(Boolean).join(" • ");
   const displayModel=meta.model==="MacBook Neo"&&meta.size?`${meta.model} ${meta.size}`:meta.model;
   return clean(`${displayModel}${config?` • ${config}`:""}`);
 }
