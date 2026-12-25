@@ -19,3 +19,8 @@ test("home preview cart opens the actual transaction demo via hash navigation",a
  let view;try{await act(async()=>{view=create(React.createElement(Page))});assert.equal(view.root.findByProps({"aria-label":"Buka Antrean Transaksi"}).props.href,"#antrean");globalThis.location.hash="#antrean";await act(async()=>handlers.get("hashchange")());assert.ok(view.root.findByProps({"data-test":"queue-demo"}));globalThis.location.hash="";await act(async()=>handlers.get("hashchange")());assert.ok(view.root.findByProps({"aria-label":"Buka Antrean Transaksi"}))}
  finally{if(view)await act(async()=>view.unmount());globalThis.location=oldLocation;globalThis.window=oldWindow}
 });
+
+test("cart shows active queue count only when positive and opens queue detail when tapped",async()=>{
+ const Icon=load("components/transaction-queue-shortcut.tsx");let view;
+ try{await act(async()=>{view=create(React.createElement(Icon,{count:2}))});const link=view.root.findByType("a");assert.equal(link.props.href,"/transaction-queue?view=queue");assert.match(link.props["aria-label"],/2 antrean aktif/);assert.equal(view.root.findByType("span").props.children[0],2);await act(async()=>view.update(React.createElement(Icon,{count:0})));assert.equal(view.root.findByType("a").props.href,"/transaction-queue");assert.equal(view.root.findAllByType("span").length,0)}finally{if(view)await act(async()=>view.unmount())}
+});
