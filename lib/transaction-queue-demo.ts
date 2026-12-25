@@ -1,6 +1,6 @@
 import type {QueueProduct} from "./transaction-queue";
 import {QOALA_24_TIERS} from "./qoala-24";
-export const demoCatalog:QueueProduct[]=[
+const examples:QueueProduct[]=[
  {id:"D:TEST-IP18PM-BG",sku:"TEST-IP18PM-BG",name:"iPhone 18 Pro Max · Burgundy",brand:"APPLE",category:"Device",price:29499000,barcodes:["100000000001"],deviceMeta:{lob:"iPhone",model:"iPhone 18 Pro Max",capacity:"256GB",color:"Burgundy"}},
  {id:"D:TEST-IP18P-GL",sku:"TEST-IP18P-GL",name:"iPhone 18 Pro · Glacier",brand:"APPLE",category:"Device",price:27749000,barcodes:["100000000002"],deviceMeta:{lob:"iPhone",model:"iPhone 18 Pro",capacity:"256GB",color:"Glacier"}},
  {id:"A:T0RRIPH1863PBK1",sku:"T0RRIPH1863PBK1",name:"TORRAS Q3air iPhone 18 Pro Black",brand:"TORRAS",category:"Accessories",price:1279000,barcodes:["8992765524148"]},
@@ -30,3 +30,10 @@ export const demoCatalog:QueueProduct[]=[
  {id:"D:TEST-MKFU4",sku:"TEST-MKFU4",name:"AirPods 5 Biasa (contoh)",brand:"APPLE",category:"Device",price:2499000,deviceMeta:{lob:"AirPods",model:"AirPods 5",variant:"Biasa"}},
  ...QOALA_24_TIERS.map(t=>{const suffix={Bronze:3,Silver:5,Gold:10,Emerald:20,Diamond:25,Platinum:35,Titanium:50,VVIP:65}[t.name];const sku="KLA"+t.name.toUpperCase()+"(24-"+suffix+")";return {id:"V:"+sku,sku,name:"Qoala "+t.name+" · 24 bulan reguler",brand:"QOALA",category:"Protection" as const,price:t.premium}}),
 ];
+
+// Synthetic quantities only; never copy live customer or SOH data into preview.
+export const demoCatalog:QueueProduct[]=examples.map(p=>{
+ if(p.category!=="Device")return p;
+ const soh=p.sku==="TEST-IP18PM-BK"?0:p.sku==="TEST-IP18PM-SL"?null:p.sku==="TEST-IP18PM-GL"?1:5;
+ return {...p,soh,availableStock:soh};
+});

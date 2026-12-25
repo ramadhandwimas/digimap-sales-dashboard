@@ -1,4 +1,5 @@
 import {getStore} from "@netlify/blobs";
+import {readPromoSoh} from "./promo-board-soh";
 import {getSheetRanges} from "./google-sheets";
 import {MASTER_ID} from "./accessory-pricelist-store";
 import {readActivePromoCatalog} from "./promo-board-store";
@@ -56,3 +57,5 @@ export async function queueCatalog():Promise<Catalog>{
  })().finally(()=>{inflight=undefined});
  return inflight;
 }
+
+export async function queueStock(){const {email,key}=creds();return readPromoSoh(email,key,true)}
