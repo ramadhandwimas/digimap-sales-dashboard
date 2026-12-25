@@ -1,4 +1,6 @@
 import {getStore} from "@netlify/blobs";
+import {readPromoSoh} from "./promo-board-soh";
+import {sharedStorageEnabled,sharedStorageReady,sharedStore,sharedProductionHosts} from "./m238-shared-blob-store";
 import {getSheetRanges} from "./google-sheets";
 import {MASTER_ID} from "./accessory-pricelist-store";
 import {readActivePromoCatalog} from "./promo-board-store";
@@ -11,8 +13,13 @@ import type {SessionPayload} from "./auth-session";
 import type {QueueProduct,QueueActor} from "./transaction-queue";
 import {TransactionQueueStore,type QueueBlobStore} from "./transaction-queue-store";
 function creds(){const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;if(!email||!key)throw Error("Koneksi katalog belum tersedia.");return {email,key}}
+export function queueStorageReady(host:string){
+ if(sharedStorageEnabled())return sharedProductionHosts.has(host)&&sharedStorageReady();
+ return host==="m238.netlify.app"&&process.env.M238_NETLIFY_RELEASE_READY==="1"&&(!process.env.CONTEXT||process.env.CONTEXT==="production");
+}
 export function queueStore(host:string){
- if(host!=="m238.netlify.app"||process.env.M238_NETLIFY_RELEASE_READY!=="1"||(process.env.CONTEXT&&process.env.CONTEXT!=="production"))throw Error("Penyimpanan antrean hanya tersedia pada Netlify production yang disetujui.");
+ if(!queueStorageReady(host))throw Error("Penyimpanan antrean belum diaktifkan pada hosting ini.");
+ if(sharedStorageEnabled())return new TransactionQueueStore(sharedStore("queue"));
  return new TransactionQueueStore(getStore({name:"m238-transaction-queue-v1",region:"ap-southeast-1",consistency:"strong"}) as unknown as QueueBlobStore);
 }
 const clean=(v:unknown)=>String(v??"").trim();
@@ -56,3 +63,5 @@ export async function queueCatalog():Promise<Catalog>{
  })().finally(()=>{inflight=undefined});
  return inflight;
 }
+
+export async function queueStock(){const {email,key}=creds();return readPromoSoh(email,key,true)}

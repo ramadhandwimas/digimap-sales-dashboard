@@ -1,5 +1,5 @@
 // A hosted preview must never inherit credentials for the real store.
-const keys=["GOOGLE_SERVICE_ACCOUNT_EMAIL","GOOGLE_PRIVATE_KEY","CLOUDFLARE_D1_TOKEN","DASHBOARD_AUTH_SECRET"];
+const keys=["GOOGLE_SERVICE_ACCOUNT_EMAIL","GOOGLE_PRIVATE_KEY","CLOUDFLARE_D1_TOKEN","DASHBOARD_AUTH_SECRET","M238_SHARED_STORAGE_TOKEN","M238_SHARED_STORAGE_RELEASE_READY"];
 if(process.env.NETLIFY==="true"){
  const context=process.env.CONTEXT;
  if(context!=="production"){
