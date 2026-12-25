@@ -9,7 +9,8 @@ test("SPV menu can render from the signed session without a Google Sheet access 
     read("app/spv/page.tsx"),read("components/spv-workspace.tsx"),read("lib/auth-session.ts"),read("app/api/auth/login/route.ts"),
   ]);
   assert.match(session,/isSpv\?: boolean/);
-  assert.match(login,/createSessionToken\([\s\S]*member\[3\]/);
+  assert.match(login,/const isSpv = [^;]*member\[3\]/);
+  assert.match(login,/createSessionToken\(\s*nik,\s*name,\s*isSpv,/);
   assert.match(page,/initialAllowed=\{Boolean\(session\?\.isSpv\)\}/);
   assert.match(workspace,/if\(initialAllowed\).*return/s);
 });

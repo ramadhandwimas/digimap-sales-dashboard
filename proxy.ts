@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth-session";
 
+import { isLoginDesignPreview } from "@/lib/m238-login-preview";
+
 const publicPaths = new Set(["/login", "/api/auth/login", "/manifest.webmanifest"]);
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (
     publicPaths.has(pathname) ||
+    (pathname === "/login-preview" && isLoginDesignPreview()) ||
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.svg"
   )

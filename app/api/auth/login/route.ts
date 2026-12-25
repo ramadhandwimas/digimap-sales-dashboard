@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { after, NextRequest, NextResponse } from "next/server";
 import { appendSheetValues, getSheetRanges } from "@/lib/google-sheets";
+import { dailyMotivation } from "@/lib/m238-daily-motivation";
 import {
   createSessionToken,
   SESSION_COOKIE,
@@ -204,13 +205,21 @@ export async function POST(request: NextRequest) {
       );
     } catch {}
   });
-  const response = NextResponse.json({ ok: true, name },{headers:{"cache-control":"private, no-store"}});
+  const isSpv = /\bSPV\b|SUPERVISOR/i.test(text(member[3]));
+  const role = isSpv ? "Supervisor" : text(member[3]) || "Staff";
+  const activeNiks = rows.filter((row) =>
+    text(row[0]).toUpperCase() === STORE && text(row[1]) &&
+    text(row[2]) && !/ONLINE/i.test(text(row[3]))
+  ).map(row => text(row[1]));
+  const motivation = dailyMotivation(nik, activeNiks);
+  // Greeting is returned only after the same successful authentication as the cookie.
+  const response = NextResponse.json({ ok: true, name, role, motivation },{headers:{"cache-control":"private, no-store"}});
   response.cookies.set(
     SESSION_COOKIE,
     createSessionToken(
       nik,
       name,
-      /\bSPV\b|SUPERVISOR/i.test(text(member[3])),
+      isSpv,
     ),
     sessionCookieOptions,
   );

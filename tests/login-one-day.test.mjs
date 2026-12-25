@@ -36,7 +36,8 @@ test("session check reuses the signed cookie without rolling expiry, exposing st
  const route=load("app/api/auth/login/route.ts",{
   "next/server":{NextResponse},"next/cache":{unstable_cache:fn=>fn},
   "@/lib/google-sheets":{getSheetRanges:async()=>{warmed++;throw Error("unexpected")}},
-  "@/lib/auth-session":auth
+  "@/lib/auth-session":auth,
+  "@/lib/m238-daily-motivation":load("lib/m238-daily-motivation.ts")
  });
  const token=auth.createSessionToken("fixture","Synthetic",true);
  const result=await route.GET({cookies:{get:()=>({value:token})}});

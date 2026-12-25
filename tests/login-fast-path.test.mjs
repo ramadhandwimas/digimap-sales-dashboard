@@ -6,6 +6,11 @@ import ts from "typescript";
 
 const require = createRequire(import.meta.url);
 
+const motivationMod = { exports: {} };
+new Function("module", "exports", ts.transpileModule(
+  fs.readFileSync(new URL("../lib/m238-daily-motivation.ts", import.meta.url), "utf8"),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+).outputText)(motivationMod, motivationMod.exports);
 const code = ts.transpileModule(
   fs.readFileSync(new URL("../app/api/auth/login/route.ts", import.meta.url), "utf8"),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
@@ -27,6 +32,7 @@ test("successful login returns before activity history is appended", async () =>
       after: (task) => deferred.push(task),
       NextResponse: Response,
     },
+    "@/lib/m238-daily-motivation": motivationMod.exports,
     "@/lib/google-sheets": {
       getSheetRanges: async () => [[
         ["M238", "12345", "Test Staff", "Sales Assistant"],
@@ -55,6 +61,9 @@ test("successful login returns before activity history is appended", async () =>
     });
     assert.equal(result.status, 200);
     assert.equal(result.body.ok, true);
+    assert.equal(result.body.name, "Test Staff");
+    assert.equal(result.body.role, "Sales Assistant");
+    assert.ok(result.body.motivation.text);
     assert.equal(result.cookie[0], "session");
     assert.equal(writes.length, 0);
     assert.equal(deferred.length, 1);
@@ -82,6 +91,7 @@ test("login warmup loads the cached staff list without exposing it", async () =>
   const mocks = {
     "next/cache": { unstable_cache: (fn) => fn },
     "next/server": { after: () => {}, NextResponse: Response },
+    "@/lib/m238-daily-motivation": motivationMod.exports,
     "@/lib/google-sheets": {
       getSheetRanges: async () => {
         reads += 1;
@@ -116,11 +126,13 @@ test("login warmup loads the cached staff list without exposing it", async () =>
   }
 });
 
-test("login page does not add artificial success delays", () => {
-  const source = fs.readFileSync(new URL("../app/login/page.tsx", import.meta.url), "utf8");
+test("login page retains the immediate fallback and offers a skippable greeting", () => {
+  const source = fs.readFileSync(new URL("../app/login/login-experience.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(source, /elapsed\s*<\s*1450/);
   assert.match(source, /fetch\("\/api\/auth\/login"/);
   assert.match(source, /window\.setTimeout\(goToDashboard,120\)/);
+  assert.match(source, /Lanjut sekarang/);
+  assert.match(source, /window\.setTimeout\(goToDashboard,2400\)/);
 });
 
 test("Google service account token exchange uses the supported grant once", () => {
