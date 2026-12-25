@@ -23,3 +23,19 @@ test("synthetic preview route is isolated from production and tracking writes",(
  assert.match(read("components/dashboard-access-tracker.tsx"),/path==="\/workspace-preview"\)return/);
  assert.match(read("components/dashboard-presence-tracker.tsx"),/path==="\/workspace-preview"\)return/);
 });
+test("actual Jualan screen and demo share POS tools, cart and explicit review",()=>{
+ const p=read("components/transaction-queue.tsx"),css=read("components/transaction-queue.module.css");
+ assert.match(read("app/transaction-queue/page.tsx"),/<TransactionQueue\/>/);
+ assert.match(p,/aria-label="Barcode atau SAP"/);
+ assert.match(p,/aria-label="Cari produk"/);
+ assert.match(p,/aria-label="Kategori barang"/);
+ assert.match(p,/aria-labelledby="m238-pos-cart"/);
+ assert.match(p,/styles\.customerMini/);
+ assert.ok(p.indexOf("m238-pos-tools")<p.indexOf("m238-pos-cart"),"scan/search precede cart");
+ assert.match(p,/styles\.saleDock/);
+ assert.match(css,/\.saleDock\{position:fixed/);
+ assert.match(p,/<dialog ref=\{reviewRef\}/);
+ assert.match(p,/dialog\.showModal\(\)/);
+ assert.match(p,/stockError=lines\.some/);
+ assert.match(p,/if\(demo\)\{const existing=readDemo\(\)/);
+});

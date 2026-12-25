@@ -1,6 +1,6 @@
 "use client";
-import {useEffect,useState} from "react";
-import {BellRing} from "lucide-react";
+import {useEffect,useId,useRef,useState} from "react";
+import {BellRing,X} from "lucide-react";
 import {getMonitor} from "@/lib/lob-monitor-client";
 import {missingLobReports,reminderWindow,type RosterDays} from "@/lib/lob-report-reminders";
 
@@ -9,9 +9,14 @@ const monthFmt=new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",time
 let saved:{key:string;at:number;value:Summary}|null=null;
 const cacheMs=3*60_000;
 
-export default function HomeClosingReminder({onOpen}:{onOpen:()=>void}){
+export default function HomeClosingReminder({onOpen,demo=false}:{onOpen?:()=>void;demo?:boolean}){
   const [result,setResult]=useState<Summary>(null),[error,setError]=useState(false);
+  const dialog=useRef<HTMLDialogElement>(null),closeButton=useRef<HTMLButtonElement>(null),triggerRef=useRef<HTMLButtonElement>(null);
+  const id=useId(),[isOpen,setIsOpen]=useState(false);
+  const open=()=>{const node=dialog.current;if(!node||node.open)return;node.showModal();setIsOpen(true);closeButton.current?.focus()};
+  const close=()=>dialog.current?.close();
   useEffect(()=>{
+    if(demo)return;
     let active=true,busy=false,triesAt=0,rosterController:AbortController|undefined;
     const check=async(force=false)=>{
       const now=new Date(),{from,date}=reminderWindow(now),key=from+":"+date;
@@ -47,34 +52,51 @@ export default function HomeClosingReminder({onOpen}:{onOpen:()=>void}){
       document.removeEventListener("visibilitychange",normal);
       window.removeEventListener("m238:home-reminder-refresh",force);
     };
-  },[]);
+  },[demo]);
 
-  const count=result?.rows.reduce((n,r)=>n+r.on.length+r.cover.length+r.unknown.length,0)??0;
-  return <details className="m238m-home-reminder">
-    <summary aria-label="Reminder LOB Champion"><BellRing size={19} aria-hidden="true"/>{count||error?<span className="reminder-badge">{error?"!":count}</span>:null}</summary>
-    <div className="reminder-body"><strong>Reminder LOB Champion</strong><p>{error?"Status belum bisa dicek":result?count+" laporan belum masuk":"Status sedang dimuat atau belum ada periode laporan."}</p>
-    {result?.rows.length?<><p>{monthFmt.format(new Date(result.date+"T00:00:00Z"))} · s.d. tanggal {Number(result.date.slice(-2))}</p>
-    <ul>{result.rows.map(r=><li key={r.label}><strong>{r.name}</strong><small>{r.label}</small>
-      {r.on.length?<div><b>Belum report:</b> {r.on.join(", ")}</div>:null}
-      {r.cover.length?<div><b>Belum report Store (Champion OFF):</b> {r.cover.join(", ")}</div>:null}
-      {r.unknown.length?<div><b>Belum report (jadwal belum terverifikasi):</b> {r.unknown.join(", ")}</div>:null}
-    </li>)}</ul></>:<p>{error?"Data Trainer belum bisa diverifikasi. Ini bukan berarti laporannya belum masuk.":result?"Tidak ada laporan yang tertunda.":"Status belum tersedia."}</p>}
-    <button type="button" onClick={e=>{e.currentTarget.closest("details")?.removeAttribute("open");onOpen()}}>Buka status per hari</button>
-    </div>
+  const example:{from:string;date:string;rows:{name:string;label:string;on:number[];cover:number[];unknown:number[]}[]}={from:"2026-12-01",date:"2026-12-25",rows:[
+    {name:"Staff contoh A",label:"Mac",on:[23],cover:[24],unknown:[]},
+    {name:"Staff contoh B",label:"iPad",on:[25],cover:[],unknown:[]},
+    {name:"Staff contoh C",label:"Apple Watch",on:[24,25],cover:[],unknown:[]},
+  ]};
+  const visible=demo?example:result;
+  const count=visible?.rows.reduce((n,r)=>n+r.on.length+r.cover.length+r.unknown.length,0)??0;
+  return <div className="m238m-home-reminder">
+    <button type="button" className="reminder-trigger" ref={triggerRef} aria-label="Reminder LOB Champion" aria-haspopup="dialog" aria-expanded={isOpen} aria-controls={id} onClick={open}><BellRing size={19} aria-hidden="true"/>{count||error?<span className="reminder-badge">{error?"!":count}</span>:null}</button>
+    <dialog id={id} ref={dialog} className="m238m-lob-notice" aria-labelledby={id+"-title"} onClose={()=>{setIsOpen(false);triggerRef.current?.focus({preventScroll:true})}} onClick={e=>{if(e.target===e.currentTarget)close()}}>
+      <div className="reminder-body">
+      <div className="reminder-heading"><div><small>NOTIFIKASI</small><h2 id={id+"-title"}>Reminder LOB Champion</h2></div><button type="button" className="reminder-close" aria-label="Tutup notifikasi" ref={closeButton} onClick={close}><X size={21} aria-hidden="true"/></button></div>
+      <p className="reminder-status">{demo?count+" laporan contoh belum masuk":error?"Status belum bisa dicek":visible?count+" laporan belum masuk":"Status sedang dimuat atau belum ada periode laporan."}</p>
+      {demo?<p className="demo-text">Data contoh · tidak terhubung ke toko.</p>:null}
+      {visible?.rows.length?<><p className="reminder-date">{monthFmt.format(new Date(visible.date+"T00:00:00Z"))} · s.d. tanggal {Number(visible.date.slice(-2))}</p>
+      <ul>{visible.rows.map(r=><li key={r.label}><div className="row-heading"><strong>{r.name}</strong><small>{r.label}</small></div>
+        {r.on.length?<div><b>Belum report:</b> {r.on.join(", ")}</div>:null}
+        {r.cover.length?<div><b>Belum report Store (Champion OFF):</b> {r.cover.join(", ")}</div>:null}
+        {r.unknown.length?<div><b>Belum report (jadwal belum terverifikasi):</b> {r.unknown.join(", ")}</div>:null}
+      </li>)}</ul></>:<p>{error?"Data Trainer belum bisa diverifikasi. Ini bukan berarti laporannya belum masuk.":visible?"Tidak ada laporan yang tertunda.":"Status belum tersedia."}</p>}
+      {!demo&&onOpen?<button type="button" className="reminder-action" onClick={()=>{close();onOpen()}}>Buka status per hari</button>:null}
+      </div>
+    </dialog>
     <style jsx>{`
       .m238m-home-reminder{position:relative;flex:none;color:inherit}
-      summary{position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:14px;background:var(--m-surface,#fff);border:1px solid #dce3ed;cursor:pointer;list-style:none;color:#755016}
-      summary::-webkit-details-marker{display:none}
+      .m238m-home-reminder .reminder-trigger{position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:14px;background:var(--m-surface,#fff);border:1px solid #dce3ed;cursor:pointer;color:#755016}
       .reminder-badge{position:absolute;top:-5px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:99px;background:#ba4b17;color:white;font-size:10px;font-weight:900;display:grid;place-items:center}
-      .reminder-body{position:fixed;z-index:120;top:calc(env(safe-area-inset-top) + 65px);right:12px;left:12px;max-width:420px;margin-left:auto;max-height:55vh;overflow:auto;border:1px solid #f1cb75;border-radius:18px;background:#fffaec;color:#623709;padding:14px;font-size:13px;box-shadow:0 12px 35px #18234544}
-      .reminder-body>strong{display:block;font-size:15px;margin-bottom:5px}
-      small{font-size:12px;line-height:1.35}
+      .m238m-lob-notice{position:fixed;inset:0;margin:auto;width:min(420px,calc(100% - 32px));max-width:none;max-height:calc(100% - 32px);padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid #e3e8ef;border-radius:24px;background:#fff;color:#253146;font-size:14px;box-shadow:0 20px 60px #18234566}
+      .m238m-lob-notice::backdrop{background:rgba(15,23,42,.54)}
+      .reminder-body{padding:20px}
+      .reminder-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:15px}
+      .reminder-heading small{font-size:10px;letter-spacing:.1em;font-weight:800;color:#8d6516}
+      .reminder-heading h2{font-size:18px;font-weight:850;line-height:1.25;margin:3px 0 0}
+      .reminder-heading .reminder-close{width:40px;height:40px;flex:none;display:grid;place-items:center;border:1px solid #e0e6ef;border-radius:13px;background:#f5f7fb;color:#43536a;cursor:pointer;padding:0}
+      .reminder-status{margin:0 0 10px;font-size:15px;font-weight:750;color:#855308}
+      .demo-text,.reminder-date{color:#64748b;font-size:12px;margin:0 0 10px}
+      ul{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}
+      li{background:#fffaf0;border:1px solid #f0e3c6;border-radius:13px;padding:12px;line-height:1.6;font-size:13px}
+      .row-heading{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:3px}
+      .row-heading small{font-size:11px;color:#64748b;font-weight:700}
       p{margin:0 0 8px}
-      ul{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
-      li{border-top:1px solid currentColor;padding-top:6px}
-      li small{margin-left:6px}
-      button{background:none;border:0;color:inherit;font:inherit;font-weight:750;text-decoration:underline;cursor:pointer}
-      :global(.dark) .m238m-home-reminder{background:#34270f;border-color:#775617;color:#ffe4a8}
+      .reminder-body .reminder-action{width:100%;background:#2563eb;color:white;font-weight:750;border:0;border-radius:12px;padding:12px;cursor:pointer}
+      :global(body:has(.m238m-lob-notice[open])){overflow:hidden}
     `}</style>
-  </details>;
+  </div>;
 }
