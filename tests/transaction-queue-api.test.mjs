@@ -33,10 +33,10 @@ test("production excludes anonymous demo route and requires authenticated transa
  const proxy=fs.readFileSync(new URL("../proxy.ts",import.meta.url),"utf8");assert.ok(!proxy.includes('pathname === "/transaction-queue-preview"'));assert.ok(!fs.existsSync(new URL("../app/transaction-queue-preview/page.tsx",import.meta.url)));
 });
 
-test("summary returns counts scoped by existing queue actor without baskets or member data",async()=>{
+test("summary returns anonymous store count to signed-in M238 accounts without order detail",async()=>{
  const {post,route,request}=setup();await post("S001",draft);
  const summary=async actor=>{const r=request(actor);r.nextUrl.searchParams.set("summary","1");return route.GET(r)};
  assert.equal((await summary("invalid")).status,401);
  const cashier=(await summary("C001")).body;assert.equal(cashier.scope,"store");assert.equal(cashier.waiting,1);assert.equal(cashier.orders,undefined);assert.equal(JSON.stringify(cashier).includes("MAP12345678"),false);
- assert.equal((await summary("S002")).body.waiting,0);assert.equal((await summary("S001")).body.waiting,1);
+ assert.equal((await summary("S002")).body.waiting,1);assert.equal((await summary("S001")).body.waiting,1);assert.equal(cashier.oldest,null);assert.equal(JSON.stringify(cashier).includes("A-001"),false);
 });

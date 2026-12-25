@@ -1617,3 +1617,11 @@
 .m238m-ops-body dd{font-weight:700;text-align:right;margin:0}.m238m-ops-body dt{opacity:.78}.m238m-ops-warning{color:#a75a19;font-size:12px;font-weight:650}
 .m238m-ops-focus>div{padding:10px 0;border-top:1px solid color-mix(in srgb,currentColor 12%,transparent)}.m238m-ops-focus-row{display:flex;gap:6px;align-items:center}.m238m-ops-focus-row strong{min-width:0;flex:1;overflow-wrap:anywhere}.m238m-ops-focus-row b{white-space:nowrap;font-size:12px}
 .m238m-ops-progress{height:5px;background:#dfe4ef;border-radius:9px;margin:5px 0;overflow:hidden}.m238m-ops-progress i{height:100%;display:block;background:#3156e9;border-radius:9px}
+
+/* Home keeps its original header/PL/overview sequence. These two small
+   controls live together below Total Sales, never above the hero. */
+.m238m-ops-switches{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0}
+.m238m-ops-switches .m238m-ops-head{padding:10px 9px;gap:6px;min-width:0;min-height:54px}
+.m238m-ops-switches .m238m-ops-head+.m238m-ops-head{border-left:1px solid rgba(128,128,128,.18)}
+.m238m-ops-switches .m238m-ops-head strong{font-size:12px;line-height:1.25}.m238m-ops-switches .m238m-ops-head small{font-size:10px;line-height:1.25}
+.m238m-ops-switches .m238m-ops-head>span{overflow-wrap:anywhere}

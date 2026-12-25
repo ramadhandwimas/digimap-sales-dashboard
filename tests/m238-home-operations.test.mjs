@@ -29,12 +29,38 @@ test("queue aggregate keeps only operational fields, excludes cancelled and comp
  const q=model.queueSummary([{number:"A-003",status:"waiting",createdAt:"2026-12-25T05:25:00Z",member:"private"},{number:"A-001",status:"waiting",createdAt:"2026-12-25T05:20:00Z",member:"private"},{number:"A-002",status:"checking",createdAt:"2026-12-25T05:15:00Z"},{number:"A-004",status:"completed",createdAt:"2026-12-25T04:00:00Z"}],day,new Date(now).toISOString(),"store");
  assert.equal(q.waiting,2);assert.equal(q.checking,1);assert.equal(q.oldest.number,"A-001");assert.equal(JSON.stringify(q).includes("private"),false);
 });
-test("Home operations card is collapsed and only loads Daily Sales when opened; no periodic polling",async()=>{
+test("Home operations uses one compact collapsed panel; only expanded details load Daily Sales",async()=>{
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;let calls=0,view;
  const Component=load("components/home-operational-insights.tsx",{"@/lib/m238-home-operations":model,"@/lib/m238-client-cache":{cachedJson:async()=>{calls++;return{date:model.jakartaDay(),staff:[],validationStatus:"MATCH",fastSource:"primary"}}}}).default;
  try{await act(async()=>{view=create(React.createElement(Component,{status:{snapshotAt:new Date().toISOString(),spwDate:model.jakartaDay(),cutoffDate:model.jakartaDay()},queue:null,queueFailed:false,refreshKey:0,failed:false,refreshing:false}))});assert.equal(calls,0);
  const buttons=view.root.findAllByType("button");assert.equal(buttons.length,2);assert.equal(buttons[1].props["aria-expanded"],false);
  await act(async()=>{buttons[1].props.onClick()});assert.equal(calls,1);assert.equal(view.root.findAllByType("button")[1].props["aria-expanded"],true);
- await act(async()=>{view.root.findAllByType("button")[0].props.onClick()});assert.equal(calls,1);
+ await act(async()=>{view.root.findAllByType("button")[0].props.onClick()});assert.equal(calls,1);assert.equal(view.root.findAllByType("button")[1].props["aria-expanded"],false);assert.equal(view.root.findAllByType("a").length,0);
  }finally{if(view)await act(async()=>view.unmount())}
+});
+
+test("Home preserves price list and overview before the supporting controls and uses only cart badge",()=>{
+ const mobile=src("components/mobile-dashboard-app.tsx"),home=src("components/home-operational-insights.tsx");
+ assert.ok(mobile.indexOf('<button className="m238m-promo-entry"')<mobile.indexOf('{category==="amount"?operational:null}'));
+ assert.ok(mobile.indexOf('m238m-home-kpis')<mobile.indexOf('{category==="amount"?operational:null}'));
+ assert.doesNotMatch(home,/Antrean Kasir/);assert.match(mobile,/homeQueue.waiting\+homeQueue.checking/);
+ assert.match(home,/document.hidden/);assert.match(home,/failures\?300000:120000/);
+});
+test("visible cart badge refreshes active count 0→1→2→0; hidden tabs and server errors do not hammer the API",async()=>{
+ const before={window:globalThis.window,document:globalThis.document,fetch:globalThis.fetch};
+ const handlers=new Map(),timers=new Map();let seq=0,calls=0,count=0,fail=false,view,observed=null;
+ globalThis.window={setTimeout:(fn,delay)=>{timers.set(++seq,{fn,delay});return seq},clearTimeout:id=>timers.delete(id),addEventListener:(k,f)=>handlers.set(k,f),removeEventListener:k=>handlers.delete(k)};
+ globalThis.document={hidden:false,addEventListener:(k,f)=>handlers.set(k,f),removeEventListener:k=>handlers.delete(k)};
+ globalThis.fetch=async()=>{calls++;return {ok:!fail,status:fail?503:200,json:async()=>({date:model.jakartaDay(),waiting:count,checking:0})}};
+ const {useHomeQueueSummary}=load("components/home-operational-insights.tsx",{"@/lib/m238-home-operations":model,"@/lib/m238-client-cache":{}});
+ function Badge(){observed=useHomeQueueSummary(true,0);return React.createElement("span",null,observed?.waiting??"—")}
+ const fire=async delay=>{const [key,entry]=[...timers].find(([,v])=>v.delay===delay)||[];assert.ok(entry,"timer "+delay);timers.delete(key);await act(async()=>entry.fn())};
+ try{
+ await act(async()=>{view=create(React.createElement(Badge))});await fire(800);assert.equal(observed.waiting,0);
+ count=1;await fire(120000);assert.equal(observed.waiting,1);
+ count=2;await fire(120000);assert.equal(observed.waiting,2);
+ count=0;await fire(120000);assert.equal(observed.waiting,0);
+ globalThis.document.hidden=true;await act(async()=>handlers.get("visibilitychange")());assert.equal([...timers.values()].some(v=>v.delay===120000),false);assert.equal(calls,4);
+ globalThis.document.hidden=false;await act(async()=>handlers.get("visibilitychange")());fail=true;await fire(120000);assert.equal(observed,null);assert.ok([...timers.values()].some(v=>v.delay===300000));assert.equal(calls,5);
+ }finally{if(view)await act(async()=>view.unmount());Object.assign(globalThis,before)}
 });

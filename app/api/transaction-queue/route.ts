@@ -12,8 +12,26 @@ function visible(order:QueueOrder,actor:QueueActor){
 }
 export async function GET(req:NextRequest){
  const session=verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);if(!session)return json({error:"Sesi login berakhir."},401);
- try{const store=queueStore(req.nextUrl.hostname),actor=await queueActor(session),day=jakartaDay(),{queue}=await store.read(day);const orders=queue.orders.filter(o=>actor.cashier||o.createdBy===actor.id);if(req.nextUrl.searchParams?.get("summary")==="1")return json(queueSummary(orders,day,new Date().toISOString(),actor.cashier?"store":"own"));return json({orders:orders.map(o=>visible(o,actor)),actor})}
- catch{return json({error:"Antrean belum tersedia. Coba lagi."},503)}
+ const summary=req.nextUrl.searchParams?.get("summary")==="1";
+ let phase="storage";
+ try{
+  const store=queueStore(req.nextUrl.hostname),day=jakartaDay();
+  // The dashboard login already validates M238 membership. All team members
+  // may see an anonymous total badge, but no order identifier or member data.
+  if(summary){
+   phase="aggregate-read";const {queue}=await store.read(day);
+   const aggregate=queueSummary(queue.orders,day,new Date().toISOString(),"store");
+   return json({...aggregate,oldest:null});
+  }
+  phase="roster";const actor=await queueActor(session);
+  phase="queue-read";const {queue}=await store.read(day);
+  const orders=queue.orders.filter(o=>actor.cashier||o.createdBy===actor.id);
+  return json({orders:orders.map(o=>visible(o,actor)),actor});
+ }catch(e){
+  const code=e instanceof Error?e.message.match(/\b(400|401|403|404|429|500|502|503|504)\b/)?.[1]:undefined;
+  console.warn("M238_QUEUE_READ_UNAVAILABLE",{phase,code:code||null,summary});
+  return json({error:"Antrean belum tersedia. Coba lagi."},503)
+ }
 }
 export async function POST(req:NextRequest){
  const session=verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);if(!session)return json({error:"Sesi login berakhir."},401);
