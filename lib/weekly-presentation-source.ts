@@ -23,7 +23,7 @@ export async function enrichWeeklyPresentation(data:WeeklyPresentationData,optio
   if(options?.source){const{adjusted,feedbackRows,configRows}=options.source;return{adjusted,feedback:feedbackRows,positions:configRows.slice(27,60).map(row=>row.slice(7,12))}}
   const [[raw,feedback,positions=[]],exchange]=await Promise.all([
    getSheetRanges(ID,["'Data Copas'!A2:S50000","'Dashboard Feedback'!A2:G5000","Config!H28:L60"],email,key),
-   readExchangeState({email,key})
+   readExchangeState({email,key},{report:true})
   ]);
   return{adjusted:adjustExchangeSales(raw.map(parseSalesRow),exchange),feedback,positions};
  };

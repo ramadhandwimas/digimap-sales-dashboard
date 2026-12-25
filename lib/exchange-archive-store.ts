@@ -2,9 +2,10 @@ import {randomInt} from "node:crypto";
 import {getSheetRangesFresh,sheetRequestOnce,sheetReadRequest} from "./google-sheets";
 import {COPAS_ID,CopasInvoiceError,type CopasCredentials} from "./copas-invoice-store";
 import {EXCHANGE_ARCHIVE,EXCHANGE_HEADERS,planExchangeArchive} from "./exchange-archive";
+export {EXCHANGE_ARCHIVE,EXCHANGE_HEADERS};
 type Sheet={sheetId:number;title:string;gridProperties:{rowCount:number;columnCount:number}};
 const MASTER="1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk";
-export async function readExchangeHistory(c:CopasCredentials){
+export async function readExchangeSheetMetadata(c:CopasCredentials){
  const response=await sheetReadRequest(COPAS_ID,"?fields=sheets.properties",c.email,c.key);
  if(!response.ok){
   console.warn("exchange-archive-read",{status:response.status});
@@ -12,6 +13,10 @@ export async function readExchangeHistory(c:CopasCredentials){
   throw new CopasInvoiceError(`${message} (Google Sheets ${response.status})`,503);
  }
  const sheets=((await response.json()) as {sheets:Array<{properties:Sheet}>}).sheets.map(s=>s.properties),archive=sheets.find(s=>s.title===EXCHANGE_ARCHIVE);
+ return{sheets,archive};
+}
+export async function readExchangeHistory(c:CopasCredentials){
+ const {sheets,archive}=await readExchangeSheetMetadata(c);
  if(!archive)return{sheets,archive,history:[] as unknown[][]};
  const [values]=await getSheetRangesFresh(COPAS_ID,[`'${EXCHANGE_ARCHIVE}'!A1:D${archive.gridProperties.rowCount}`],c.email,c.key);
  if(!EXCHANGE_HEADERS.every((v,i)=>values?.[0]?.[i]===v))throw new CopasInvoiceError("Struktur arsip exchange berubah. Proses dihentikan.",409);

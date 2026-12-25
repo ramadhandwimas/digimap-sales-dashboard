@@ -190,13 +190,16 @@ export default function MobileDashboardApp(){
   const fullOverview=fullOverviewResult?.period===period?fullOverviewResult.data:null;
   const traffic=trafficResult?.url===trafficUrl?trafficResult.data:null;
   const overviewRequest=useRef(0),fullOverviewRequest=useRef(0);
+  const dirtyViews=useRef({overview:false,daily:false,summary:false});
   const loadOverview=useCallback(async(force=false)=>{
+    force=force||dirtyViews.current.overview;dirtyViews.current.overview=false;
     const sequence=++overviewRequest.current,isCurrent=()=>sequence===overviewRequest.current;
     setError("");
     let hasMatchingData=!!peekJsonCache<Overview>(overviewUrl);
     if(!hasMatchingData)setLoading(true);else setRefreshing(true);
     const warning=(e:Error)=>{
       if(!isCurrent())return;
+      dirtyViews.current.overview=true;
       const lead=e.message==="OFFLINE"?"Koneksi offline.":"Periode ini belum berhasil dimuat.";
       setError(hasMatchingData?lead+" Menampilkan data terakhir untuk periode ini.":lead+" Tekan Refresh untuk mencoba lagi.");
     };
@@ -257,21 +260,23 @@ export default function MobileDashboardApp(){
   },[]);
 
   const loadDaily=useCallback(async(force=false)=>{
+    force=force||dirtyViews.current.daily;dirtyViews.current.daily=false;
     const date=today(),url=`/api/daily-fast?date=${date}${force?"&refresh=1":""}`;
     setDailyError("");
-    const warn=()=>setDailyError("Daily Sales belum bisa diperbarui.");
+    const warn=()=>{dirtyViews.current.daily=true;setDailyError("Daily Sales belum bisa diperbarui.")};
     try{return await swrJson<Daily>(url,60000,setDaily,{force,scope:"daily",timeoutMs:12000,retries:0,onRefreshError:warn})}
     catch(e){warn();throw e}
   },[]);
   const summaryRequest=useRef(0);
   const loadSummary=useCallback(async(force=false,includeFocus=false)=>{
+    force=force||dirtyViews.current.summary;dirtyViews.current.summary=false;
     const sequence=++summaryRequest.current,isCurrent=()=>sequence===summaryRequest.current;
     const mode=periodMode==="week"&&activeRange?"range":"monthly",archiveRevision=activeDates.from<"2026-01-01"?"&archiveRev=20251024d":"",baseUrl=`/api/daily-summary-fast?from=${activeDates.from}&to=${activeDates.to}&mode=${mode}${archiveRevision}`;
     const url=includeFocus?baseUrl:`${baseUrl}&focus=0`;
     const previous=peekJsonCache<DailySummary>(url)||(!includeFocus?peekJsonCache<DailySummary>(baseUrl):null);
     setSummary(previous?.data??null);setSummaryError(previous?.data?.staleWarning||"");
-    const warn=()=>{if(isCurrent())setSummaryError("Sumber data sedang sibuk. Ringkasan Sales belum bisa diperbarui.")};
-    try{return await swrJson<DailySummary>(force?`${url}&refresh=1`:url,180000,(data)=>{if(isCurrent()){setSummary(data);setSummaryError(data.staleWarning||(includeFocus?data.focusWarning:"")||"")}}, {force,scope:"summary",timeoutMs:30000,retries:0,onRefreshError:warn})}
+    const warn=()=>{if(isCurrent()){dirtyViews.current.summary=true;setSummaryError("Sumber data sedang sibuk. Ringkasan Sales belum bisa diperbarui.")}};
+    try{return await swrJson<DailySummary>(force?`${url}&refresh=1`:url,180000,(data,meta)=>{if(isCurrent()){setSummary(data);if(data.staleWarning)dirtyViews.current.summary=true;setSummaryError(data.staleWarning||(meta.stale?"Menampilkan data terakhir sementara sinkronisasi berjalan.":includeFocus?data.focusWarning:"")||"")}}, {force,scope:"summary",timeoutMs:30000,retries:0,onRefreshError:warn})}
     catch(e){warn();throw e}
   },[periodMode,activeRange,activeDates]);
   const loadWeekly=useCallback(async(force=false)=>{
@@ -337,9 +342,11 @@ export default function MobileDashboardApp(){
   },[tab,salesMode,reportMode,loadOverview,loadDaily,loadSummary,loadWeekly,loadFeedback,loadCx]);
 
   const refreshSettingsData=useCallback(async()=>{
-    const results=await Promise.allSettled([loadDaily(true),loadOverview(true),loadSummary(true)]);
-    if(results.some(result=>result.status==="rejected"))setError("Data tersimpan. Sebagian tampilan belum diperbarui; tekan Refresh untuk mencoba lagi.");
-  },[loadDaily,loadOverview,loadSummary]);
+    // The operator is in More; reload each report when opened, rather than
+    // hitting three large Sheets reads immediately after a successful write.
+    dirtyViews.current={daily:true,overview:true,summary:true};
+    setFullOverviewResult(null);
+  },[]);
 
   const openStaff=async(staff:Staff,mode:"daily"|"monthly"="monthly")=>{
     setStaffDetailMode(mode);setStaffDetail(staff);setSheet("staff");if(mode==="daily")return;

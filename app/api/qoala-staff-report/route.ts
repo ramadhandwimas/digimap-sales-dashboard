@@ -14,7 +14,7 @@ export async function GET(req:NextRequest){
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;if(!email||!key)return NextResponse.json({error:"Google Sheets belum dikonfigurasi."},{status:503});
  try{
   const range=from.startsWith("2025")?"'Data Copas Archive 2025'!A2:S32755":"'Data Copas'!A2:S50000";
-  const [[raw,config],state]=await Promise.all([getSheetRanges(SOURCE,[range,"Config!H1:L120"],email,key),readExchangeState({email,key})]);
+  const [[raw,config],state]=await Promise.all([getSheetRanges(SOURCE,[range,"Config!H1:L120"],email,key),readExchangeState({email,key},{report:true})]);
   const sales=adjustExchangeSales(raw.map(parseSalesRow),state);
   return NextResponse.json({...buildQoalaStaffReport(config,sales,from,to,provider as VasReportProvider),provider,providerLabel:VAS_REPORT_LABELS[provider as VasReportProvider],source:"Data Copas bersih · M238 · tanpa SPV",generatedAt:new Date().toISOString()},{headers:{"Cache-Control":"no-store"}});
  }catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Report VAS belum dapat dimuat."},{status:500})}

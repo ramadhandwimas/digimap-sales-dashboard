@@ -14,7 +14,7 @@ export async function GET(req:NextRequest){
   const period=String(req.nextUrl.searchParams.get("period")||"").trim();
   if(period&&!/^20\d{2}-\d{2}$/.test(period))return NextResponse.json({error:"Periode M996 tidak valid."},{status:400});
   const [values,spwRows]=await getSheetRanges(MASTER_ID,["'SALES DASHBOARD DATA'!A2:Q65537","'SPW M996'!A2:C65537"],email,key);
-  const state=await readExchangeState({email,key}),selectedPeriod=period||values.map(r=>String(r[0]||"").slice(0,7)).filter(p=>/^20\d{2}-\d{2}$/.test(p)).sort().at(-1)||"";
+  const state=await readExchangeState({email,key},{report:true}),selectedPeriod=period||values.map(r=>String(r[0]||"").slice(0,7)).filter(p=>/^20\d{2}-\d{2}$/.test(p)).sort().at(-1)||"";
   const overrides=m996QuantityOverrides(spwRows||[]),gross=(values||[]).map(m996SaleFromValues).filter((r):r is NonNullable<typeof r>=>Boolean(r)).map(r=>({...r,store:"M238",qty:overrides.get(r.sourceKey)||r.qty}));
   const adjusted=adjustExchangeSales(gross,state),asValues=(rows:typeof gross)=>rows.map(r=>[r.date,r.staffId,r.staffName,r.invoice,r.article,r.description,r.type,r.qty,r.amount,r.category,r.brand,r.core,r.scheme,r.vendor,r.week,"M238",r.sourceKey]);
   const before=compileM996(asValues(gross),selectedPeriod),result=compileM996(asValues(adjusted),selectedPeriod);

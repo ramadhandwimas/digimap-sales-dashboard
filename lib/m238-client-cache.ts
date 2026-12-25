@@ -188,7 +188,11 @@ async function networkJson<T>(key:string,url:string,ttl:number,force:boolean,opt
     for(let attempt=0;attempt<=retries;attempt++){
       try{
         const data=await fetchOnce<T>(url,controller,timeoutMs,opts.signal);
-        save(key,url,data,ttl,opts.persist!==false);
+        // A server fallback is already old; do not extend its freshness to the
+        // normal browser TTL or replace a newer verified snapshot with it.
+        const stale=typeof data==="object"&&data!==null&&"staleWarning" in data&&typeof data.staleWarning==="string"&&!!data.staleWarning;
+        if(!stale)save(key,url,data,ttl,opts.persist!==false);
+        else if(!peekJsonCache<T>(key))save(key,url,data,Math.min(ttl,10_000),opts.persist!==false);
         return data;
       }catch(e){
         last=e;

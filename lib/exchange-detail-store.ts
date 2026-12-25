@@ -1,16 +1,37 @@
 import {randomUUID} from "node:crypto";
-import {getSheetRangesFresh,sheetRequestOnce} from "./google-sheets";
+import {canShareNetlifyReads,getSheetReadGeneration,getSheetRangesFresh,sheetRequestOnce} from "./google-sheets";
 import {COPAS_ID,CopasInvoiceError,type CopasCredentials} from "./copas-invoice-store";
-import {readExchangeHistory} from "./exchange-archive-store";
+import {readExchangeHistory,readExchangeSheetMetadata,EXCHANGE_ARCHIVE,EXCHANGE_HEADERS} from "./exchange-archive-store";
 import {DETAIL_SHEET,AUDIT_SHEET,GROSS_SHEET,DETAIL_HEADERS,buildExchangePlan,confirmExchangeSelection,type ExchangeSale,type ExchangeState} from "./exchange-detail";
 import {copasDate} from "./copas-invoices";
 const MASTER="1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk";
-export async function readExchangeState(c:CopasCredentials):Promise<ExchangeState>{
- const meta=await readExchangeHistory(c),detail=meta.sheets.find(s=>s.title===DETAIL_SHEET),raw=meta.sheets.find(s=>s.title==="RAW SalesPerson");
- const ranges=[`'RAW SalesPerson'!Y2:Y${raw?.gridProperties.rowCount||65536}`];if(detail)ranges.push(`'${DETAIL_SHEET}'!A1:Q${detail.gridProperties.rowCount}`);
- const [legacy,values]=await getSheetRangesFresh(COPAS_ID,ranges,c.email,c.key);
+// Report readers may reuse a recent fully verified exchange ledger. Strict
+// mutation/preflight readers never use this snapshot or a pending report read.
+const reportExchange=new Map<string,{generation:number;at:number;value:ExchangeState}>();
+const reportPending=new Map<string,Promise<ExchangeState>>();
+const reportBackoff=new Map<string,number>();
+async function readExchangeStateFresh(c:CopasCredentials):Promise<ExchangeState>{
+ const meta=await readExchangeSheetMetadata(c),detail=meta.sheets.find(s=>s.title===DETAIL_SHEET),raw=meta.sheets.find(s=>s.title==="RAW SalesPerson"),archive=meta.archive;
+ const ranges=[`'RAW SalesPerson'!Y2:Y${raw?.gridProperties.rowCount||65536}`];
+ const detailIndex=detail?ranges.push(`'${DETAIL_SHEET}'!A1:Q${detail.gridProperties.rowCount}`)-1:-1;
+ const archiveIndex=archive?ranges.push(`'${EXCHANGE_ARCHIVE}'!A1:D${archive.gridProperties.rowCount}`)-1:-1;
+ const blocks=await getSheetRangesFresh(COPAS_ID,ranges,c.email,c.key);
+ const legacy=blocks[0],values=detailIndex>=0?blocks[detailIndex]:[],history=archiveIndex>=0?blocks[archiveIndex]:[];
  if(detail&&!DETAIL_HEADERS.every((h,i)=>values?.[0]?.[i]===h))throw new Error("Struktur Detail Exchange berubah. Perhitungan dihentikan.");
- return{history:meta.history,details:(values||[]).slice(1),legacy:(legacy||[]).map(r=>String(r[0]??"").trim()).filter(Boolean)};
+ if(archive&&!EXCHANGE_HEADERS.every((h,i)=>history?.[0]?.[i]===h))throw new CopasInvoiceError("Struktur arsip exchange berubah. Proses dihentikan.",409);
+ return{history:(history||[]).slice(1),details:(values||[]).slice(1),legacy:(legacy||[]).map(r=>String(r[0]??"").trim()).filter(Boolean)};
+}
+export async function readExchangeState(c:CopasCredentials,options:{report?:boolean;refresh?:boolean}={}):Promise<ExchangeState>{
+ if(!options.report||!canShareNetlifyReads?.())return readExchangeStateFresh(c);
+ const generation=getSheetReadGeneration(COPAS_ID),cacheKey=c.email,flightKey=cacheKey+":"+generation;
+ const cached=reportExchange.get(cacheKey);
+ if(!options.refresh&&cached&&cached.generation===generation&&Date.now()-cached.at<30_000)return cached.value;
+ const active=reportPending.get(flightKey);if(active)return active;
+ if((reportBackoff.get(flightKey)||0)>Date.now())throw new CopasInvoiceError("Sumber data exchange sedang sibuk. Coba lagi nanti (Google Sheets 429)",503);
+ const task=readExchangeStateFresh(c);reportPending.set(flightKey,task);
+ try{const value=await task;if(generation===getSheetReadGeneration(COPAS_ID)){reportExchange.set(cacheKey,{generation,at:Date.now(),value});reportBackoff.delete(flightKey);}return value}
+ catch(error){if(/429/.test(error instanceof Error?error.message:"")){reportBackoff.set(flightKey,Date.now()+12_000);for(const[k,until]of reportBackoff)if(until<Date.now()||reportBackoff.size>32)reportBackoff.delete(k)}throw error}
+ finally{if(reportPending.get(flightKey)===task)reportPending.delete(flightKey)}
 }
 export async function readInvoiceExchangePlan(c:CopasCredentials,invoice:string,store:string){
  const meta=await readExchangeHistory(c),detail=meta.sheets.find(s=>s.title===DETAIL_SHEET),audit=meta.sheets.find(s=>s.title===AUDIT_SHEET),copas=meta.sheets.find(s=>s.title==="Data Copas"),raw=meta.sheets.find(s=>s.title==="RAW SalesPerson"),gross=meta.sheets.find(s=>s.title===GROSS_SHEET);

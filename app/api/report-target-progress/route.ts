@@ -18,7 +18,7 @@ export async function GET(req:NextRequest){
  if(!email||!key)return json({error:"Koneksi Google Sheets belum tersedia."},503);
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta"}).format(new Date()),end=range.to<today?range.to:today;
  try{
-  const exchange=range.from<=end?readExchangeState({email,key}):null;
+  const exchange=range.from<=end?readExchangeState({email,key},{report:true}):null;
   const [[config=[],roster=[],dated=[]],booked]=await Promise.all([
    getSheetRanges(ID,withDatedTargetRange(["Config!A1:Z120","Config!H28:L55"],range.to.slice(0,7)),email,key),
    exchange?loadTargetBookedRows(email,key,range.from,end,exchange):Promise.resolve([]),
