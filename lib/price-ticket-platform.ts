@@ -12,9 +12,10 @@ export interface TicketDatabase{
  prepare(sql:string):TicketStatement;
  batch(statements:TicketStatement[]):Promise<{meta:{changes:number}}[]>;
 }
-type PriceTicketEnv={PRICE_TICKET_DB?:TicketDatabase;ASSETS?:{fetch(request:Request):Response|Promise<Response>}};
+type PriceTicketEnv={requestHostname?:string;PRICE_TICKET_DB?:TicketDatabase;ASSETS?:{fetch(request:Request):Response|Promise<Response>}};
 export const ticketPlatform=new AsyncLocalStorage<PriceTicketEnv>();
 export const priceTicketDatabase=()=>ticketPlatform.getStore()?.PRICE_TICKET_DB;
+export const priceTicketRequestHostname=()=>ticketPlatform.getStore()?.requestHostname;
 
 export async function readOriginalTicket(folder:"master"|"pdf",name:string):Promise<Buffer>{
  if(!/^[a-z0-9-]+\.(?:docx|pdf)$/.test(name))throw new Error("File master tidak valid.");
