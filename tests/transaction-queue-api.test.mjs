@@ -4,11 +4,11 @@ function load(path,mocks={}){const m={exports:{}};const raw=fs.readFileSync(new 
 function lib(name){if(mods.has(name))return mods.get(name);const mod=load("lib/"+name+".ts");mods.set(name,mod);return mod}
 const {TransactionQueueStore}=lib("transaction-queue-store"),{demoCatalog}=lib("transaction-queue-demo"),{jakartaDay}=lib("transaction-queue");
 const staff=[{id:"S001",name:"Sales 1"},{id:"S002",name:"Sales 2"},{id:"C001",name:"Kasir 1"},{id:"C002",name:"Kasir 2"}],actors=Object.fromEntries(staff.map(s=>[s.id,{...s,cashier:s.id.startsWith("C")}]));
-function setup(stockRows=demoCatalog.filter(p=>p.soh!=null).map(p=>({article:p.sku,description:p.name,qty:p.soh,soldQty:0,category:p.category}))){let data=null,etag=0;const blob={async getWithMetadata(){return data?{data:structuredClone(data),etag:String(etag)}:null},async setJSON(key,newData,opt){if(opt.onlyIfNew&&data||opt.onlyIfMatch&&opt.onlyIfMatch!==String(etag))return{modified:false};data=structuredClone(newData);etag++;return{modified:true}}};
- const store=new TransactionQueueStore(blob),mocks={"@/lib/auth-session":{SESSION_COOKIE:"m238_session",verifySessionToken:t=>actors[t]?{nik:t,name:actors[t].name}:null},"@/lib/transaction-queue-server":{queueStore:host=>{if(host!=="m238.netlify.app")throw Error("wrong host");return store},queueActor:async session=>actors[session.nik],queueCatalog:async()=>({products:demoCatalog,staff}),queueStock:async()=>({rows:stockRows,updated:jakartaDay().split("-").reverse().join("-")})},"next/server":{NextResponse:{json:(body,opts={})=>({body,status:opts.status??200,headers:opts.headers})}}};
- const route=load("app/api/transaction-queue/route.ts",mocks);
+function setup(stockRows=demoCatalog.filter(p=>p.soh!=null).map(p=>({article:p.sku,description:p.name,qty:p.soh,soldQty:0,category:p.category})),allowedHosts=["m238.netlify.app"]){let data=null,etag=0;const blob={async getWithMetadata(){return data?{data:structuredClone(data),etag:String(etag)}:null},async setJSON(key,newData,opt){if(opt.onlyIfNew&&data||opt.onlyIfMatch&&opt.onlyIfMatch!==String(etag))return{modified:false};data=structuredClone(newData);etag++;return{modified:true}}};
+ const store=new TransactionQueueStore(blob),mocks={"@/lib/auth-session":{SESSION_COOKIE:"m238_session",verifySessionToken:t=>actors[t]?{nik:t,name:actors[t].name}:null},"@/lib/transaction-queue-server":{queueStorageReady:host=>allowedHosts.includes(host),queueStore:host=>{if(!allowedHosts.includes(host))throw Error("wrong host");return store},queueActor:async session=>actors[session.nik],queueCatalog:async()=>({products:demoCatalog,staff}),queueStock:async()=>({rows:stockRows,updated:jakartaDay().split("-").reverse().join("-")})},"next/server":{NextResponse:{json:(body,opts={})=>({body,status:opts.status??200,headers:opts.headers})}}};
+ const route=load("app/api/transaction-queue/route.ts",mocks),catalogRoute=load("app/api/transaction-queue/catalog/route.ts",mocks);
  const request=(actor,body,origin="https://m238.netlify.app",host="m238.netlify.app")=>({cookies:{get:()=>({value:actor})},headers:{get:name=>name==="origin"?origin:null},nextUrl:{origin:"https://"+host,hostname:host,searchParams:new URLSearchParams()},json:async()=>body});
- const post=(actor,body,origin)=>route.POST(request(actor,body,origin));const get=actor=>route.GET(request(actor));return {post,get,route,request}
+ const post=(actor,body,origin)=>route.POST(request(actor,body,origin));const get=actor=>route.GET(request(actor));return {post,get,route,request,catalogRoute}
 }
 const item=demoCatalog[0],draft={action:"create",id:"test-transaction-001",salesName:"Sales 1",salesCode:"S001",member:"MAP12345678",lines:[{id:item.id,qty:1,unitPrice:item.price}]};
 test("queue API checks auth, cross-origin, matching Sales ID/name and authoritative price",async()=>{
@@ -71,4 +71,24 @@ test("completing the sale must not make the last unit selectable against unchang
  const duplicate=await post("S002",second);
  assert.equal(duplicate.status,409);assert.match(duplicate.body.error,/verifikasi stok POS/);
  rows[0]={...row,qty:0};assert.equal((await post("S002",second)).status,409);
+});
+
+test("portable release preserves authenticated stock catalog and shared last-unit check; previews denied",async()=>{
+ const stockRows=[{article:item.sku,description:item.name,qty:1,soldQty:0,category:"IPHONE"}];
+ const netlify="m238.netlify.app",vercel="m238-dashboard.vercel.app",preview="preview.example.test";
+ const {route,request,catalogRoute}=setup(stockRows,[netlify,vercel]);
+ const catalog=(actor,host)=>catalogRoute.GET(request(actor,{}, "https://"+host,host));
+ const post=(actor,body,host)=>route.POST(request(actor,body,"https://"+host,host));
+ assert.equal((await catalog("invalid",vercel)).status,401);
+ assert.equal((await catalog("S001",preview)).status,403);
+ const read=(r)=>r.body.products.find(p=>p.id===item.id);
+ assert.equal(read(await catalog("S001",vercel)).availableStock,1);
+ const created=await post("S001",draft,vercel);assert.equal(created.status,200);
+ assert.equal(read(await catalog("S002",netlify)).availableStock,0);
+ const order=created.body.order;
+ assert.equal((await post("C001",{action:"status",id:order.id,status:"checking",revision:1},netlify)).status,200);
+ assert.equal((await post("C001",{action:"status",id:order.id,status:"completed",revision:2,checked:[item.id]},netlify)).status,200);
+ const pending=read(await catalog("S001",vercel));assert.equal(pending.soh,1);assert.equal(pending.availableStock,0);assert.equal(pending.stockPendingCheck,1);
+ const second={...draft,id:"test-transaction-002",salesName:"Sales 2",salesCode:"S002"};
+ assert.equal((await post("S002",second,vercel)).status,409);
 });

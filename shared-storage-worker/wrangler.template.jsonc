@@ -1,0 +1,10 @@
+{
+  "name": "m238-shared-storage",
+  "main": "./index.ts",
+  "compatibility_date": "2026-09-19",
+  "workers_dev": true,
+  "d1_databases": [
+    { "binding": "M238_SHARED_DB", "database_name": "m238-shared-storage", "database_id": "REPLACE_WITH_NEW_ISOLATED_D1_DATABASE_ID" }
+  ],
+  "vars": { "M238_SHARED_WRITES": "0" }
+}

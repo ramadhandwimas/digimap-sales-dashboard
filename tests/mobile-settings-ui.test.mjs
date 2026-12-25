@@ -191,7 +191,7 @@ test('Kasir/Settings/Stok have one menu location for operational tools; routes a
  try{
   await act(async()=>button(view,'Settings').props.onClick());
   for(const label of ['Master Device','Master Aksesoris','Master VAS','Tom & Jerry','Perbaiki Data Copas','Clear SPW','Clear SOH','Upload SOH'])assert.equal(button(view,label),undefined,label);
-  for(const label of ['Limit Netlify','Cek Masalah Data','Riwayat Aktivitas','Tampilan'])assert.ok(button(view,label),label);
+  for(const label of ['Limit Vercel','Limit Netlify','Cek Masalah Data','Riwayat Aktivitas','Tampilan'])assert.ok(button(view,label),label);
   await act(async()=>view.root.findByProps({'aria-label':'Kembali ke More'}).props.onClick());
   await act(async()=>button(view,'Kasir').props.onClick());
   const labels=view.root.findAllByType('button').map(text);
