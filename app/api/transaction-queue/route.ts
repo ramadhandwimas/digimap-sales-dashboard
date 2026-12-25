@@ -3,7 +3,7 @@ import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {queueActor,queueCatalog,queueStock,queueStore} from "@/lib/transaction-queue-server";
 import {jakartaDay,maskMember,validateDraft,transition,assertStockQty,isStockTracked,type QueueActor,type QueueOrder,type QueueLine,type QueueStatus} from "@/lib/transaction-queue";
 import {promoStockKey} from "@/lib/promo-board-catalog";
-import {applyQueueStock} from "@/lib/transaction-queue-stock";
+import {applyQueueStock,stockReportDays} from "@/lib/transaction-queue-stock";
 import {queueSummary} from "@/lib/m238-home-operations";
 import {validateQoalaAttachment} from "@/lib/transaction-queue-recommendations";
 export const runtime="nodejs";
@@ -54,10 +54,12 @@ export async function POST(req:NextRequest){
    });
    validateQoalaAttachment(lines);
    const draft=validateDraft({salesName:selected.name,salesCode:selected.id,member:String(body.member??""),lines});
-   const stock=lines.some(l=>isStockTracked(l.product))?await queueStock():{rows:[]};
+   const tracked=lines.some(l=>isStockTracked(l.product));
+   const stock=tracked?await queueStock():{rows:[],updated:""};
+   const history=tracked?(await Promise.all(stockReportDays(stock.updated,day).filter(d=>d!==day).map(d=>store.read(d)))).flatMap(r=>r.queue.orders):[];
    const order=await store.update(day,q=>{
     const existing=q.orders.find(o=>o.id===body.id);if(existing){if(existing.createdBy!==actor.id)throw Error("ID antrean telah digunakan.");return existing}
-    const available=applyQueueStock(lines.map(l=>l.product),stock.rows,q.orders);
+    const available=applyQueueStock(lines.map(l=>l.product),stock.rows,[...history,...q.orders],stock.updated);
     const quantities=new Map<string,number>();
     for(const l of lines)if(isStockTracked(l.product)){const sku=promoStockKey(l.product.sku);quantities.set(sku,(quantities.get(sku)||0)+l.qty)}
     const checkedLines=lines.map((l,i)=>{assertStockQty(available[i],quantities.get(promoStockKey(l.product.sku))??l.qty);return {...l,product:available[i]}});

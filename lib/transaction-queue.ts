@@ -1,6 +1,6 @@
 export type QueueCategory="Device"|"Accessories"|"Protection"|"Provider";
 export type QueueDeviceMeta={lob:string;model:string;generation?:string;chip?:string;size?:string;capacity?:string;connectivity?:string;ram?:string;configuration?:string;color?:string;variant?:string};
-export type QueueProduct={id:string;sku:string;name:string;brand:string;category:QueueCategory;price:number|null;barcodes?:string[];mapArticle?:string;lob?:string;catalogCategory?:string;supplier?:string;deviceMeta?:QueueDeviceMeta;soh?:number|null;availableStock?:number|null};
+export type QueueProduct={id:string;sku:string;name:string;brand:string;category:QueueCategory;price:number|null;barcodes?:string[];mapArticle?:string;lob?:string;catalogCategory?:string;supplier?:string;deviceMeta?:QueueDeviceMeta;soh?:number|null;availableStock?:number|null;stockPendingCheck?:number};
 export type QueueLine={product:QueueProduct;qty:number;unitPrice:number;manualPrice?:boolean};
 export type QueueStatus="waiting"|"checking"|"completed"|"cancelled";
 export type QueueOrder={id:string;number:string;createdAt:string;updatedAt:string;createdBy:string;salesName:string;salesCode:string;member:string;lines:QueueLine[];total:number;status:QueueStatus;cashier?:string;cashierId?:string;revision:number};
@@ -11,11 +11,11 @@ export const jakartaDay=(d=new Date())=>new Intl.DateTimeFormat("sv-SE",{timeZon
 export function totalLines(lines:QueueLine[]){return lines.reduce((sum,line)=>sum+line.qty*line.unitPrice,0)}
 export const isStockTracked=(p:QueueProduct)=>p.category==="Device"||p.category==="Accessories"&&Boolean(p.deviceMeta);
 export function stockLimit(p:QueueProduct){if(!isStockTracked(p))return 99;const available=p.availableStock;return typeof available==="number"&&Number.isSafeInteger(available)&&available>=0?Math.min(99,available):0}
-export function stockLabel(p:QueueProduct){if(!isStockTracked(p))return "";if(p.soh==null||p.availableStock==null)return "SOH belum terbaca";return p.soh===0?"Stok habis":p.availableStock===0?`SOH ${p.soh} · Tersedia 0`:`SOH ${p.soh} · Tersedia ${p.availableStock}`}
+export function stockLabel(p:QueueProduct){if(!isStockTracked(p))return "";if(p.soh==null||p.availableStock==null)return "SOH belum terbaca";if(p.soh>0&&p.stockPendingCheck)return `SOH ${p.soh} · Tersedia ${p.availableStock} · ${p.stockPendingCheck} perlu cek POS`;return p.soh===0?"Stok habis":p.availableStock===0?`SOH ${p.soh} · Tersedia 0`:`SOH ${p.soh} · Tersedia ${p.availableStock}`}
 export function assertStockQty(product:QueueProduct,qty:number){
  if(!isStockTracked(product))return;
  if(product.soh==null||product.availableStock==null)throw Error("SOH belum terbaca. Perbarui stok sebelum memilih "+product.name+".");
- if(qty>stockLimit(product))throw Error("Stok tersedia "+product.availableStock+" unit untuk "+product.name+".");
+ if(qty>stockLimit(product))throw Error("Stok tersedia "+product.availableStock+" unit untuk "+product.name+"."+(product.stockPendingCheck?" Ada transaksi selesai, perlu verifikasi stok POS/SOH.":""));
 }
 export function addLine(lines:QueueLine[],product:QueueProduct,manual?:number){
  const price=product.price??manual;

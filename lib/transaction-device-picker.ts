@@ -16,7 +16,7 @@ const rank=(x:string)=>{const m=x.match(/^(\d+(?:\.\d+)?)\s*(GB|TB)$/i);return m
 const sorted=(values:string[])=>[...new Set(values.filter(Boolean))].sort((a,b)=>{const x=rank(a),y=rank(b);return x!==null&&y!==null?x-y:a.localeCompare(b,"id",{numeric:true})});
 function optionStock(products:QueueProduct[]){
  const known=products.filter(p=>p.availableStock!=null);
- return {available:known.reduce((n,p)=>n+(p.availableStock??0),0),unknown:known.length!==products.length,canChoose:products.some(p=>stockLimit(p)>0)};
+ return {available:known.reduce((n,p)=>n+(p.availableStock??0),0),unknown:known.length!==products.length,pending:products.some(p=>(p.soh??0)>0&&(p.stockPendingCheck??0)>0),canChoose:products.some(p=>stockLimit(p)>0)};
 }
 export function pickerView(products:QueueProduct[],selection:{lob?:string;model?:string;fields?:Partial<Record<VariantField,string>>;skuId?:string}={}){
  const rows=products.filter(p=>p.category==="Device"||p.category==="Accessories"&&Boolean(p.deviceMeta)).map(p=>({p,meta:pickerMeta(p)}));

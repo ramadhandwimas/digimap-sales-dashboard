@@ -70,3 +70,22 @@ test("SOH is per exact SKU, unknown and zero are distinct, reserved units exclud
  const view=pickerView(demoCatalog,{lob:"iPhone",model:"iPhone 18 Pro Max",fields:{capacity:"256GB"}});
  const colors=view.fields.find(f=>f.key==="color");assert.equal(colors.stock.Black.canChoose,false);assert.equal(colors.stock.Silver.unknown,true);assert.equal(colors.stock.Glacier.available,1);
 });
+
+test("completed last unit stays pending until a later dated SOH, then zero or replenishment is respected",()=>{
+ const {applyQueueStock,stockReportDays}=load("transaction-queue-stock"),{stockLabel,stockLimit}=load("transaction-queue");
+ const product=demoCatalog.find(p=>p.sku==="TEST-IP18PM-GL"),row={article:product.sku,qty:1,description:product.name,category:"IPHONE",soldQty:0};
+ const completed={status:"completed",updatedAt:"2026-12-25T08:30:00Z",lines:[{product,qty:1}]};
+ const [pending]=applyQueueStock([product],[row],[completed],"25-12-2026");
+ assert.equal(pending.soh,1);assert.equal(pending.availableStock,0);assert.equal(pending.stockPendingCheck,1);
+ assert.match(stockLabel(pending),/cek POS/);assert.throws(()=>addLine([],pending),/verifikasi stok POS/);
+ const [zero]=applyQueueStock([product],[{...row,qty:0}],[completed],"25-12-2026");
+ assert.equal(stockLimit(zero),0);assert.equal(stockLabel(zero),"Stok habis");
+ const [freshZero]=applyQueueStock([product],[{...row,qty:0}],[completed],"26-12-2026");assert.equal(stockLimit(freshZero),0);
+ const [replenished]=applyQueueStock([product],[{...row,qty:2}],[completed],"26-12-2026");
+ assert.equal(replenished.availableStock,2);assert.equal(replenished.stockPendingCheck,0);
+ assert.equal(stockLimit(replenished),2);
+ const [sameDayReplenishment]=applyQueueStock([product],[{...row,qty:2}],[completed],"25-12-2026");
+ assert.equal(sameDayReplenishment.soh,2);assert.equal(sameDayReplenishment.availableStock,1);assert.equal(sameDayReplenishment.stockPendingCheck,1);
+ assert.deepEqual(stockReportDays("24-12-2026","2026-12-25"),["2026-12-24","2026-12-25"]);
+ for(const d of ["","31-11-2026","26-12-2026","01-12-2026"])assert.throws(()=>stockReportDays(d,"2026-12-25"));
+});

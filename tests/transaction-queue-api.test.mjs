@@ -2,10 +2,10 @@ import test from "node:test";import assert from "node:assert/strict";import fs f
 const require=createRequire(import.meta.url),mods=new Map();
 function load(path,mocks={}){const m={exports:{}};const raw=fs.readFileSync(new URL("../"+path,import.meta.url),"utf8");new Function("require","module","exports",ts.transpileModule(raw,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(id=>Object.hasOwn(mocks,id)?mocks[id]:id.startsWith("@/lib/")?lib(id.slice(6)):id.startsWith("./")?lib(id.slice(2)):require(id),m,m.exports);return m.exports}
 function lib(name){if(mods.has(name))return mods.get(name);const mod=load("lib/"+name+".ts");mods.set(name,mod);return mod}
-const {TransactionQueueStore}=lib("transaction-queue-store"),{demoCatalog}=lib("transaction-queue-demo");
+const {TransactionQueueStore}=lib("transaction-queue-store"),{demoCatalog}=lib("transaction-queue-demo"),{jakartaDay}=lib("transaction-queue");
 const staff=[{id:"S001",name:"Sales 1"},{id:"S002",name:"Sales 2"},{id:"C001",name:"Kasir 1"},{id:"C002",name:"Kasir 2"}],actors=Object.fromEntries(staff.map(s=>[s.id,{...s,cashier:s.id.startsWith("C")}]));
 function setup(stockRows=demoCatalog.filter(p=>p.soh!=null).map(p=>({article:p.sku,description:p.name,qty:p.soh,soldQty:0,category:p.category}))){let data=null,etag=0;const blob={async getWithMetadata(){return data?{data:structuredClone(data),etag:String(etag)}:null},async setJSON(key,newData,opt){if(opt.onlyIfNew&&data||opt.onlyIfMatch&&opt.onlyIfMatch!==String(etag))return{modified:false};data=structuredClone(newData);etag++;return{modified:true}}};
- const store=new TransactionQueueStore(blob),mocks={"@/lib/auth-session":{SESSION_COOKIE:"m238_session",verifySessionToken:t=>actors[t]?{nik:t,name:actors[t].name}:null},"@/lib/transaction-queue-server":{queueStore:host=>{if(host!=="m238.netlify.app")throw Error("wrong host");return store},queueActor:async session=>actors[session.nik],queueCatalog:async()=>({products:demoCatalog,staff}),queueStock:async()=>({rows:stockRows,updated:"25-12-2026"})},"next/server":{NextResponse:{json:(body,opts={})=>({body,status:opts.status??200,headers:opts.headers})}}};
+ const store=new TransactionQueueStore(blob),mocks={"@/lib/auth-session":{SESSION_COOKIE:"m238_session",verifySessionToken:t=>actors[t]?{nik:t,name:actors[t].name}:null},"@/lib/transaction-queue-server":{queueStore:host=>{if(host!=="m238.netlify.app")throw Error("wrong host");return store},queueActor:async session=>actors[session.nik],queueCatalog:async()=>({products:demoCatalog,staff}),queueStock:async()=>({rows:stockRows,updated:jakartaDay().split("-").reverse().join("-")})},"next/server":{NextResponse:{json:(body,opts={})=>({body,status:opts.status??200,headers:opts.headers})}}};
  const route=load("app/api/transaction-queue/route.ts",mocks);
  const request=(actor,body,origin="https://m238.netlify.app",host="m238.netlify.app")=>({cookies:{get:()=>({value:actor})},headers:{get:name=>name==="origin"?origin:null},nextUrl:{origin:"https://"+host,hostname:host,searchParams:new URLSearchParams()},json:async()=>body});
  const post=(actor,body,origin)=>route.POST(request(actor,body,origin));const get=actor=>route.GET(request(actor));return {post,get,route,request}
@@ -59,4 +59,16 @@ test("unmatched or zero SOH cannot be forced through a modified request",async()
   const {post}=setup(rows);
   assert.equal((await post("S001",draft)).status,409);
  }
+});
+
+test("completing the sale must not make the last unit selectable against unchanged SOH",async()=>{
+ const row={article:item.sku,description:item.name,qty:1,soldQty:0,category:"IPHONE"},rows=[row];
+ const {post}=setup(rows);
+ const second={...draft,id:"test-transaction-002",salesName:"Sales 2",salesCode:"S002"};
+ const {order}=(await post("S001",draft)).body;
+ assert.equal((await post("C001",{action:"status",id:order.id,status:"checking",revision:1})).status,200);
+ assert.equal((await post("C001",{action:"status",id:order.id,status:"completed",revision:2,checked:[item.id]})).status,200);
+ const duplicate=await post("S002",second);
+ assert.equal(duplicate.status,409);assert.match(duplicate.body.error,/verifikasi stok POS/);
+ rows[0]={...row,qty:0};assert.equal((await post("S002",second)).status,409);
 });
