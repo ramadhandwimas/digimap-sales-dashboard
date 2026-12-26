@@ -1,15 +1,5 @@
 import type {DailyFocusReport} from "./daily-focus-report";
-import type {AchievementReport} from "./m238-home-daily-achievement";
-// All values here are synthetic, never a snapshot of store data.
-export const demoStoreReport:AchievementReport={
- demo:true,period:"2026-12",asOf:"2026-12-26",checkedAt:"2026-12-26T14:00:00Z",liveToday:true,
- daySales:{amount:280800000,device:238000000,accessories:28900000,vas:13900000},
- target:{amount:28000000000,device:24000000000,accessories:2600000000,vas:1400000000},
- actual:{amount:18400000000,device:15800000000,accessories:1800000000,vas:800000000},
- estimate:{amount:21938461538,device:18838461538,accessories:2146153846,vas:953846154},
- point:{amount:65.98,device:39.5,accessories:20.77,vas:5.71},
- dailyUpt:1.8,mtdUpt:2.1,
-};
+// Synthetic values only, never store data.
 export const demoDailyReport={
  demo:true,date:"2026-12-26",staff:[
   {id:"DEMO-01",name:"Sales Demo 01",position:"Sales Advisor",status:"IN",amount:95000000,accessories:10800000,vas:5800000,qty:16,invoices:8,upt:2,atv:11875000},

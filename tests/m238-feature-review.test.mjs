@@ -22,3 +22,9 @@ test("direct review UI uses real components and no live data mutation",()=>{
  for(const p of ["components/dashboard-access-tracker.tsx","components/dashboard-presence-tracker.tsx"])assert.match(read(p),/path==="\/transaction-preview"\|\|path==="\/price-ticket-preview"\|\|path==="\/staff-ar-preview"\|\|path==="\/sales-update-preview"\)return/);
  assert.match(read("app/workspace-preview/workspace-preview.tsx"),/href="\/price-ticket-preview"/);
 });
+test("sales update preview is only the requested Daily Sales Staff renderer",()=>{
+ const preview=read("app/sales-update-preview/sales-update-preview.tsx");
+ assert.match(preview,/makeDailySalesPicture\(demoDailyReport,demoDailyFocus/);
+ assert.doesNotMatch(preview,/makeHomeAchievementPicture|Tabel Ringkas|Kartu Visual/);
+ assert.doesNotMatch(read("lib/m238-home-achievement-picture.ts"),/SELLING KPI|homeAchievementKpis/);
+});

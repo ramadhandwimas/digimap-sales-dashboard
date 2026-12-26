@@ -1,4 +1,4 @@
-import {achievementTable,achievementRemaining,achievementKeys,homeAchievementKpis,type AchievementKey,type AchievementReport} from "./m238-home-daily-achievement";
+import {achievementTable,achievementRemaining,achievementKeys,type AchievementKey,type AchievementReport} from "./m238-home-daily-achievement";
 
 const month=(period:string)=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(period+"-01T00:00:00Z"));
 const date=(v:string)=>new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(v));
@@ -9,9 +9,9 @@ export async function fetchHomeAchievement():Promise<AchievementReport>{
  if(!response.ok||report.error||!report.period||!report.checkedAt||!report.target||!report.actual||!report.point||!report.estimate||!report.daySales)throw Error(report.error||"Data terbaru belum berhasil dibaca.");
  return report;
 }
-export const achievementPictureSize={width:1200,height:1450};
+export const achievementPictureSize={width:1200,height:1280};
 export function paintHomeAchievement(ctx:CanvasRenderingContext2D,report:AchievementReport){
- const W=1200,H=1450,ink="#172236",muted="#62748c",blue="#2358dc",green="#067d60",red="#bb2746";
+ const W=1200,H=1280,ink="#172236",muted="#62748c",blue="#2358dc",green="#067d60",red="#bb2746";
  const rect=(x:number,y:number,w:number,h:number,color:string)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)};
  const box=(x:number,y:number,w:number,h:number,color:string,r=22)=>{ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();ctx.fill()};
  const write=(v:string,x:number,y:number,size:number,color:string,align:CanvasTextAlign="left",max=1000,weight=700)=>{
@@ -62,15 +62,13 @@ export function paintHomeAchievement(ctx:CanvasRenderingContext2D,report:Achieve
   const pairs=[["Target",m[0],ink],["Variance",m[3],report.actual[k]<report.target[k]?red:green],["Estimasi",m[4],ink],["% Estimasi",m[5],color],["Sales tanggal data",report.asOf?rupiah(report.daySales[k]):"—",ink],["Kejar / hari",perDay[k]===null?"—":rupiah(perDay[k]!),blue]];
   pairs.forEach(([label,value,tone],j)=>{const y=855+j*49;if(j%2===0)rect(x+12,y-18,344,44,"#f5f7fb");write(label,x+18,y+4,17,muted,"left",143,500);write(value,x+350,y+4,22,tone,"right",187)});
  });
- write("SELLING KPI  ·  Target ACC 10% / VAS 5% / UPT 2,0",36,1203,21,ink,"left",1128,800);
- homeAchievementKpis(report).forEach((k,i)=>{const x=36+i*380;box(x,1225,368,121,"#ffffff",16);write(k.label,x+18,1244,19,muted);write("DAILY",x+18,1276,16,muted);write("MTD",x+350,1276,16,muted,"right");const tone=(t:string|undefined)=>t==="negative"?red:t==="positive"?green:muted;write(k.daily.text,x+18,1318,32,tone(k.daily.tone));write(k.mtd.text,x+350,1318,32,tone(k.mtd.tone),"right")});
- write(`Data s.d. ${dataDate}${report.liveToday?" · SPW aktif":""}`,36,1378,22,ink,"left",740,700);
- write("Estimasi = MTD ÷ hari data × hari bulan",1164,1378,17,muted,"right",575,500);
- write(report.demo?"PREVIEW · ANGKA ILUSTRASI":"M238  •  INTERNAL STORE REPORT",36,1418,18,muted,"left",780,600);
- write("Target harian = gap ÷ hari setelah tanggal data",1164,1418,17,muted,"right",580,500);
+ write(`Data s.d. ${dataDate}${report.liveToday?" · SPW aktif":""}`,36,1208,22,ink,"left",740,700);
+ write("Estimasi = MTD ÷ hari data × hari bulan",1164,1208,17,muted,"right",575,500);
+ write("M238  •  INTERNAL STORE REPORT",36,1248,18,muted,"left",780,600);
+ write("Target harian = gap ÷ hari setelah tanggal data",1164,1248,17,muted,"right",580,500);
 }
 export type AchievementDesign="table"|"cards";
-export const achievementTablePictureSize={width:1440,height:1096};
+export const achievementTablePictureSize={width:1440,height:948};
 export function paintHomeAchievementTable(ctx:CanvasRenderingContext2D,report:AchievementReport){
  const W=achievementTablePictureSize.width,H=achievementTablePictureSize.height;
  const ink="#192b3d",muted="#687b8e",navy="#16385d",blue="#1263b6",green="#08785a",red="#b42342";
@@ -114,12 +112,10 @@ export function paintHomeAchievementTable(ctx:CanvasRenderingContext2D,report:Ac
   row.cells.forEach((c,ci)=>{const right=xx[ci+2]-16;write(c.text,right,y+h/2,25,c.tone==="negative"?red:c.tone==="positive"?green:c.tone==="blue"?blue:ink,"right",xx[ci+2]-xx[ci+1]-30,ci===0||ri===1||ri===6?800:600)});
  });
  rect(xx[1],top+header,2,h*displayRows.length,"#ceddeb");
- write("SELLING KPI  ·  TARGET ACC 10% / VAS 5% / UPT 2,0",36,891,19,ink,"left",1368,800);
- homeAchievementKpis(report).forEach((k,i)=>{const x=36+i*462;rect(x,907,444,100,"#ffffff");write(k.label,x+16,928,20,muted);write("DAILY",x+16,956,15,muted);write("MTD",x+428,956,15,muted,"right");const tone=(t:string|undefined)=>t==="negative"?red:t==="positive"?green:muted;write(k.daily.text,x+16,983,27,tone(k.daily.tone));write(k.mtd.text,x+428,983,27,tone(k.mtd.tone),"right")});
- write(`Data s.d. ${d}${report.liveToday?" · SPW aktif":""}`,36,1045,21,ink,"left",750);
- write("Estimasi = MTD ÷ hari data × hari bulan",1404,1045,18,muted,"right",590,500);
- write(report.demo?"PREVIEW · ANGKA ILUSTRASI":"INTERNAL STORE REPORT  •  M238",36,1076,17,muted,"left",720,500);
- write("Kejar per hari = sisa target ÷ hari setelah tanggal data",1404,1076,17,muted,"right",720,500);
+ write(`Data s.d. ${d}${report.liveToday?" · SPW aktif":""}`,36,897,21,ink,"left",750);
+ write("Estimasi = MTD ÷ hari data × hari bulan",1404,897,18,muted,"right",590,500);
+ write("INTERNAL STORE REPORT  •  M238",36,928,17,muted,"left",720,500);
+ write("Kejar per hari = sisa target ÷ hari setelah tanggal data",1404,928,17,muted,"right",720,500);
 }
 export async function makeHomeAchievementPicture(report:AchievementReport,design:AchievementDesign="cards"):Promise<Blob>{
  const canvas=document.createElement("canvas"),size=design==="table"?achievementTablePictureSize:achievementPictureSize;canvas.width=size.width;canvas.height=size.height;

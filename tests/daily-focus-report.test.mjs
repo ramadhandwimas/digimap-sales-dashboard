@@ -71,3 +71,7 @@ test("daily update keeps all original values and colors AR and UPT against selli
  const {writes}=await capture(payload,null);
  for(const [value,color] of [["AR 9,90% / 10%","#be123c"],["AR 5,00% / 5%","#08785a"],["1,9","#be123c"]])assert.ok(writes.some(w=>w.s===value&&w.color===color),value);
 });
+test("daily staff retains zero UPT and marks it red if there are no transactions",async()=>{
+ const {writes}=await capture({...daily,total:{...daily.total,qty:0,invoices:0,upt:0}},null);
+ assert.ok(writes.some(w=>w.s==="0,0"&&w.color==="#be123c"));
+});
