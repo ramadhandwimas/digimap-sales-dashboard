@@ -46,9 +46,10 @@ function PriceTicketCardArt({ticket,src,manual,priceReady}:{ticket:Ticket;src:st
  </div>;
 }
 
-export default function PriceTicketWorkspace(){
- const [backPath,setBackPath]=useState("/");
- useEffect(()=>setBackPath(cashierReturnPath(window.location.search)),[]);
+export default function PriceTicketWorkspace({demo=false}:{demo?:boolean}={}){
+ const apiRoot=demo?"/api/price-ticket-preview":"/api/price-ticket";
+ const [backPath,setBackPath]=useState(demo?"/workspace-preview":"/");
+ useEffect(()=>setBackPath(cashierReturnPath(window.location.search,demo?"/workspace-preview":"/")),[demo]);
  const[data,setData]=useState<Payload>({}),[loading,setLoading]=useState(true),[query,setQuery]=useState(""),[selected,setSelected]=useState<Ticket|null>(null),[selectedIds,setSelectedIds]=useState<Set<string>>(new Set()),[error,setError]=useState("");
  const[draftPrices,setDraftPrices]=useState<Record<string,string>>({}),[appliedByTicket,setAppliedByTicket]=useState<Record<string,string>>({}),[editorError,setEditorError]=useState("");
  const[sync,setSync]=useState<Payload>({}),[syncState,setSyncState]=useState<"loading"|"ready"|"error">("loading");
@@ -63,14 +64,14 @@ export default function PriceTicketWorkspace(){
   controller.current?.abort();const active=new AbortController();controller.current=active;
   setLoading(true);setError("");setSyncState("loading");
   const options:RequestInit={cache:"no-store",signal:active.signal};
-  const priceJob=fetch("/api/price-ticket/sync",options).then(readPayload).then(body=>{if(!active.signal.aborted){
+  const priceJob=fetch(apiRoot+"/sync",options).then(readPayload).then(body=>{if(!active.signal.aborted){
     if(priceSourceId.current&&body.source?.id&&priceSourceId.current!==body.source.id){
      setAppliedByTicket({});setSelected(null);setMessage("Pricelist terbaru dimuat. Harga manual dari file sebelumnya tidak ikut dipakai.");
     }
     priceSourceId.current=body.source?.id||null;setSync(body);setSyncState("ready")
    }}).catch(()=>{if(!active.signal.aborted){setSync({});setSyncState("error")}});
   try{
-   const body=await readPayload(await fetch("/api/price-ticket",options));
+   const body=await readPayload(await fetch(apiRoot,options));
    if(!active.signal.aborted)setData(body);
   }catch(e){if(!active.signal.aborted)setError(e instanceof Error?e.message:"Price Ticket gagal dimuat.")}
   finally{if(!active.signal.aborted)setLoading(false)}
@@ -83,7 +84,7 @@ export default function PriceTicketWorkspace(){
  },[data.tickets,sync.tickets,syncState]);
  const tickets=useMemo(()=>{const needle=query.trim().toLowerCase();return allTickets.filter(item=>!needle||`${item.title} ${item.subtitle}`.toLowerCase().includes(needle))},[allTickets,query]);
  const saveFiles=async(event:FormEvent<HTMLFormElement>)=>{
-  event.preventDefault();if(!upload||manageBusy)return;
+  event.preventDefault();if(demo||!upload||manageBusy)return;
   const form=new FormData(event.currentTarget);if(upload.id)form.set("replaceId",upload.id);
   setManageBusy(true);setManageError("");setMessage("");
   try{
@@ -95,7 +96,7 @@ export default function PriceTicketWorkspace(){
   finally{setManageBusy(false)}
  };
  const archive=async(id:string,archived:boolean)=>{
-  if(manageBusy)return;
+  if(demo||manageBusy)return;
   setManageBusy(true);setManageError("");setMessage("");
   try{
    const result=await readPayload(await fetch("/api/price-ticket/templates",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,archived})}));
@@ -105,8 +106,8 @@ export default function PriceTicketWorkspace(){
   finally{setManageBusy(false)}
  };
  const queryFor=(ticket:Ticket)=>appliedByTicket[ticket.id]||"";
- const pdf=(ticket:Ticket,prices=queryFor(ticket),download=false)=>{const params=new URLSearchParams();if(prices)params.set("prices",prices);if(download)params.set("download","1");if(pdfRevision)params.set("r",String(pdfRevision));const suffix=params.toString();return `/api/price-ticket/${ticket.id}/pdf${suffix?`?${suffix}`:""}`};
- const docx=(ticket:Ticket,prices=queryFor(ticket))=>`/api/price-ticket/${ticket.id}/docx${prices?`?prices=${encodeURIComponent(prices)}`:""}`;
+ const pdf=(ticket:Ticket,prices=queryFor(ticket),download=false)=>{const params=new URLSearchParams();if(prices)params.set("prices",prices);if(download)params.set("download","1");if(pdfRevision)params.set("r",String(pdfRevision));const suffix=params.toString();return `${apiRoot}/${ticket.id}/pdf${suffix?`?${suffix}`:""}`};
+ const docx=(ticket:Ticket,prices=queryFor(ticket))=>`${apiRoot}/${ticket.id}/docx${prices?`?prices=${encodeURIComponent(prices)}`:""}`;
  const download=async(ticket:Ticket)=>{
   if(wordBusy)return;
   setWordBusy(ticket.id);setWordError(null);
@@ -137,12 +138,12 @@ export default function PriceTicketWorkspace(){
  const printable=tickets.filter(isPrintable),chosen=allTickets.filter(item=>isPrintable(item)&&selectedIds.has(item.id));
  const toggle=(ticket:Ticket)=>{if(!isPrintable(ticket))return;setSelectedIds(current=>{const next=new Set(current);if(next.has(ticket.id))next.delete(ticket.id);else next.add(ticket.id);return next})};
  const selectAll=()=>setSelectedIds(new Set(printable.map(item=>item.id)));
- const printMultiple=()=>{if(!chosen.length)return;const prices=Object.fromEntries(chosen.flatMap(ticket=>appliedByTicket[ticket.id]?[[ticket.id,appliedByTicket[ticket.id]]]:[])),params=new URLSearchParams({ids:chosen.map(item=>item.id).join(",")});if(Object.keys(prices).length)params.set("prices",JSON.stringify(prices));startPrint(`/api/price-ticket/batch?${params}`,`Price Ticket · ${chosen.length} pilihan`)};
+ const printMultiple=()=>{if(!chosen.length)return;const prices=Object.fromEntries(chosen.flatMap(ticket=>appliedByTicket[ticket.id]?[[ticket.id,appliedByTicket[ticket.id]]]:[])),params=new URLSearchParams({ids:chosen.map(item=>item.id).join(",")});if(Object.keys(prices).length)params.set("prices",JSON.stringify(prices));startPrint(`${apiRoot}/batch?${params}`,`Price Ticket · ${chosen.length} pilihan`)};
  const openTicket=(ticket:Ticket)=>{setReadyFile("");setReadyError("");setSelected(ticket);setEditorError("");setDraftPrices(Object.fromEntries(ticket.slots.map(slot=>[slot.id,slot.currentFullPrice?String(slot.currentFullPrice):""])))};
  const applyManual=()=>{if(!selected)return;const pairs:string[]=[];for(const slot of selected.slots){const price=Number(draftPrices[slot.id]);if(!Number.isSafeInteger(price)||price<=0){setEditorError(`Isi harga ${slot.label} terlebih dahulu.`);return}pairs.push(`${slot.id}:${price}`)}setEditorError("");setAppliedByTicket(current=>({...current,[selected.id]:pairs.join(",")}))};
  const resetManual=()=>{if(!selected)return;setEditorError("");setAppliedByTicket(current=>{const next={...current};delete next[selected.id];return next});setDraftPrices(Object.fromEntries(selected.slots.map(slot=>[slot.id,slot.currentFullPrice?String(slot.currentFullPrice):""])))};
  const saveReadyPdf=async(event:FormEvent<HTMLFormElement>)=>{
-  event.preventDefault();if(!selected||readyBusy)return;
+  event.preventDefault();if(demo||!selected||readyBusy)return;
   const formNode=event.currentTarget,form=new FormData(formNode),ticket=selected;
   setReadyBusy(true);setReadyError("");setMessage("");
   try{
