@@ -11,7 +11,7 @@ function load(path){
  new Function("require","module","exports",js)(id=>load("lib/"+id.replace(/^\.\//,"")+".ts"),m,m.exports);
  cache.set(path,m.exports);return m.exports;
 }
-const {buildHomeAchievement,achievementTable,achievementRemaining}=load("lib/m238-home-daily-achievement.ts");
+const {buildHomeAchievement,achievementTable,achievementRemaining,homeAchievementKpis}=load("lib/m238-home-daily-achievement.ts");
 const {fetchHomeAchievement,paintHomeAchievement}=load("lib/m238-home-achievement-picture.ts");
 const today="2026-12-24",checkedAt="2026-12-24T15:48:00Z";
 const target={amount:1000,device:700,accessories:200,vas:100};
@@ -89,4 +89,14 @@ test("Share Report removes only the four unused legacy export choices and keeps 
  for(const kept of ["HomeAchievementShare","StaffTargetComparisonShare","Pencapaian Staff","Daily Sales Staff + ACC Fokus & VAS","WhatsApp Summary","Cancel"])assert.ok(menu.includes(kept),kept);
  assert.match(read("components/home-achievement-share.tsx"),/Tabel Ringkas/);
  assert.match(read("components/home-achievement-share.tsx"),/Kartu Visual/);
+});
+
+test("store selling KPIs use actual Daily and MTD value, with inclusive targets and no division by zero",()=>{
+ const active=[{...row(today,850),qty:1},{...row(today,100,"ACCESSORIES"),qty:1},{...row(today,50,"VAS"),qty:0}];
+ const r=buildHomeAchievement({today,checkedAt,target,booked:[{...row("2026-12-23",1000),qty:1,invoice:"2"}],active,activeToday:true});
+ const k=homeAchievementKpis(r);
+ assert.deepEqual(k.map(v=>[v.daily.text,v.daily.tone]),[["10,00%","positive"],["5,00%","positive"],["2,0","positive"]]);
+ assert.deepEqual(k.map(v=>[v.mtd.text,v.mtd.tone]),[["5,00%","negative"],["2,50%","negative"],["1,5","negative"]]);
+ const empty=homeAchievementKpis(buildHomeAchievement({today,checkedAt,target,booked:[],active:[],activeToday:false}));
+ assert.ok(empty.every(v=>v.mtd.text==="—"&&v.mtd.tone===undefined));
 });

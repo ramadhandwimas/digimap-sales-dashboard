@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 const read=p=>fs.readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("direct feature reviews are preview-only, not production public surfaces",()=>{
- for(const page of ["app/price-ticket-preview/page.tsx","app/transaction-preview/page.tsx"])assert.match(read(page),/if\(!isLoginDesignPreview\(\)\)notFound\(\)/);
+ for(const page of ["app/price-ticket-preview/page.tsx","app/transaction-preview/page.tsx","app/staff-ar-preview/page.tsx","app/sales-update-preview/page.tsx"])assert.match(read(page),/if\(!isLoginDesignPreview\(\)\)notFound\(\)/);
  const proxy=read("proxy.ts");
  assert.match(proxy,/pathname\.startsWith\("\/api\/price-ticket-preview\/"\)\) && request\.method === "GET"\)\) && isLoginDesignPreview\(\)/);
  const api=read("app/api/price-ticket-preview/[[...slug]]/route.ts");
@@ -19,6 +19,6 @@ test("direct review UI uses real components and no live data mutation",()=>{
  assert.match(ui,/demo\?"\/api\/price-ticket-preview":"\/api\/price-ticket"/);
  assert.match(ui,/if\(demo\|\|!upload\|\|manageBusy\)return/);
  assert.match(ui,/if\(demo\|\|!selected\|\|readyBusy\)return/);
- for(const p of ["components/dashboard-access-tracker.tsx","components/dashboard-presence-tracker.tsx"])assert.match(read(p),/path==="\/transaction-preview"\|\|path==="\/price-ticket-preview"\|\|path==="\/staff-ar-preview"\)return/);
+ for(const p of ["components/dashboard-access-tracker.tsx","components/dashboard-presence-tracker.tsx"])assert.match(read(p),/path==="\/transaction-preview"\|\|path==="\/price-ticket-preview"\|\|path==="\/staff-ar-preview"\|\|path==="\/sales-update-preview"\)return/);
  assert.match(read("app/workspace-preview/workspace-preview.tsx"),/href="\/price-ticket-preview"/);
 });

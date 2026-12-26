@@ -7,7 +7,7 @@ const require=createRequire(import.meta.url),read=p=>fs.readFileSync(new URL("..
 const source=read("components/daily-sales-alerts.tsx"),mobile=read("components/mobile-dashboard-app.tsx"),route=read("app/api/daily-fast/route.ts");
 const mod={exports:{}};
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
-new Function("require","module","exports",code)(id=>id==="@/lib/daily-focus-report"?{}:require(id),mod,mod.exports);
+new Function("require","module","exports",code)(id=>id==="@/lib/daily-focus-report"||id==="@/lib/m238-report-kpis"?{}:require(id),mod,mod.exports);
 const {fetchDailyShare}=mod.exports,date="2026-12-10";
 test("successive Share taps read the new same-day payload, never a client snapshot",async()=>{
  const original=global.fetch,urls=[];

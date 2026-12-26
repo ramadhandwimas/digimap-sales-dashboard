@@ -1,9 +1,10 @@
+import {attachRate,measuredUpt,metricText,metricTone,ACC_AR_TARGET,VAS_AR_TARGET,UPT_TARGET} from "./m238-report-kpis";
 import {aggregateSales,isValidSale,type SalesRow} from "./m238-sales-sanitize";
 
 export const achievementKeys=["amount","device","accessories","vas"] as const;
 export type AchievementKey=typeof achievementKeys[number];
 export type AchievementValues=Record<AchievementKey,number>;
-export type AchievementReport={period:string;asOf:string|null;checkedAt:string;liveToday:boolean;daySales:AchievementValues;target:AchievementValues;actual:AchievementValues;estimate:AchievementValues;point:AchievementValues};
+export type AchievementReport={demo?:boolean;period:string;asOf:string|null;checkedAt:string;liveToday:boolean;dailyUpt:number|null;mtdUpt:number|null;daySales:AchievementValues;target:AchievementValues;actual:AchievementValues;estimate:AchievementValues;point:AchievementValues};
 
 export function buildHomeAchievement({today,checkedAt,target,booked,active,activeToday}:{today:string;checkedAt:string;target:AchievementValues;booked:SalesRow[];active:SalesRow[];activeToday:boolean}):AchievementReport{
  const period=today.slice(0,7),inPeriod=(row:SalesRow)=>row.date.startsWith(period)&&row.date<=today&&row.store==="M238"&&isValidSale(row);
@@ -18,7 +19,7 @@ export function buildHomeAchievement({today,checkedAt,target,booked,active,activ
  const estimate=Object.fromEntries(achievementKeys.map(k=>[k,elapsed?actual[k]*days/elapsed:0])) as AchievementValues;
  const score=(k:AchievementKey,weight:number)=>target[k]>0?Math.min(weight,Math.max(0,actual[k]/target[k]*weight)):0;
  const device=score("device",60),accessories=score("accessories",30),vas=score("vas",10);
- return{period,asOf,checkedAt,liveToday:activeToday,daySales,target,actual,estimate,point:{amount:device+accessories+vas,device,accessories,vas}};
+ return{period,asOf,checkedAt,liveToday:activeToday,dailyUpt:measuredUpt(daily.qty,daily.invoices),mtdUpt:measuredUpt(sums.qty,sums.invoices),daySales,target,actual,estimate,point:{amount:device+accessories+vas,device,accessories,vas}};
 }
 
 const rupiah=(n:number)=>`${n<0?"-":""}Rp ${Math.abs(Math.round(n)).toLocaleString("id-ID")}`;
@@ -43,4 +44,10 @@ export function achievementRemaining(report:AchievementReport){
  const remaining=report.asOf?daysInMonth-Number(report.asOf.slice(8,10)):null;
  const perDay=Object.fromEntries(achievementKeys.map(k=>[k,remaining!==null&&remaining>0&&report.target[k]>0?Math.max(0,report.target[k]-report.actual[k])/remaining:null])) as Record<AchievementKey,number|null>;
  return {remaining,perDay};
+}
+
+export function homeAchievementKpis(report:AchievementReport){
+ const key=(values:AchievementValues,upt:number|null)=>[attachRate(values.accessories,values.amount),attachRate(values.vas,values.amount),upt];
+ const daily=key(report.daySales,report.dailyUpt),mtd=key(report.actual,report.mtdUpt);
+ return [{label:"AR ACC",target:ACC_AR_TARGET,percent:true},{label:"AR VAS",target:VAS_AR_TARGET,percent:true},{label:"UPT",target:UPT_TARGET,percent:false}].map((k,i)=>({...k,daily:{text:metricText(daily[i],k.target,k.percent),tone:metricTone(daily[i],k.target)},mtd:{text:metricText(mtd[i],k.target,k.percent),tone:metricTone(mtd[i],k.target)}}));
 }

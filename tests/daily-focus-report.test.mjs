@@ -24,11 +24,11 @@ test("ACC Focus and VAS use the requested names, confirmed legal aliases, and ne
  assert.equal(report.accValue,2400000);assert.equal(report.vasValue,550000);
  assert.equal(JSON.stringify(report).includes(staff),false);
 });
-const alerts=load("components/daily-sales-alerts.tsx",{"@/lib/daily-focus-report":lib});
+const alerts=load("components/daily-sales-alerts.tsx",{"@/lib/daily-focus-report":lib,"@/lib/m238-report-kpis":load("lib/m238-report-kpis.ts")});
 const daily={date,staff:[],total:{amount:9000000,accessories:report.accValue,vas:report.vasValue,target:10000000,accTarget:2000000,vasTarget:900000,qty:30,invoices:9,upt:3.3}};
 async function capture(data,focus){
  const old=global.document,writes=[];let dimensions;
- const ctx={beginPath(){},roundRect(){},fill(){},stroke(){},strokeRect(){},fillRect(){},moveTo(){},lineTo(){},measureText:t=>({width:t.length*11}),fillText(s,x,y){writes.push({s,x,y})}};
+ const ctx={beginPath(){},roundRect(){},fill(){},stroke(){},strokeRect(){},fillRect(){},moveTo(){},lineTo(){},measureText:t=>({width:t.length*11}),fillText(s,x,y){writes.push({s,x,y,color:this.fillStyle})}};
  const canvas={width:0,height:0,getContext:()=>ctx,toBlob(cb){dimensions=[this.width,this.height];cb(new Blob(["test"],{type:"image/png"}))}};
  global.document={createElement:()=>canvas};
  try{await alerts.makeDailySalesPicture(data,focus);return{writes,dimensions}}finally{global.document=old;}
@@ -64,4 +64,10 @@ test("portrait detail paginates without dropping rows; empty report still has a 
  const rows=Array.from({length:38},(_,i)=>({group:"Dino",staff:"A",product:"SKU "+i,qty:0,value:0}));
  const pages=alerts.focusDetailPages(rows);
  assert.deepEqual(pages.map(p=>p.length),[16,16,6]);assert.deepEqual(pages.flat(),rows);assert.deepEqual(alerts.focusDetailPages([]),[[]]);
+});
+
+test("daily update keeps all original values and colors AR and UPT against selling targets",async()=>{
+ const payload={...daily,total:{...daily.total,amount:10000000,accessories:990000,vas:500000,qty:19,invoices:10,upt:1.9}};
+ const {writes}=await capture(payload,null);
+ for(const [value,color] of [["AR 9,90% / 10%","#be123c"],["AR 5,00% / 5%","#08785a"],["1,9","#be123c"]])assert.ok(writes.some(w=>w.s===value&&w.color===color),value);
 });

@@ -1,0 +1,10 @@
+"use client";
+import {useEffect,useState} from "react";
+import {makeHomeAchievementPicture} from "@/lib/m238-home-achievement-picture";
+import {makeDailySalesPicture} from "@/components/daily-sales-alerts";
+import {demoStoreReport,demoDailyReport,demoDailyFocus} from "@/lib/m238-sales-update-demo";
+export default function SalesUpdatePreview(){
+ const [design,setDesign]=useState<"table"|"cards"|"daily">("table"),[url,setURL]=useState(""),[error,setError]=useState("");
+ useEffect(()=>{let active=true,created="";setURL("");setError("");(design==="daily"?makeDailySalesPicture(demoDailyReport,demoDailyFocus,"21.00"):makeHomeAchievementPicture(demoStoreReport,design)).then(blob=>{if(active){created=URL.createObjectURL(blob);setURL(created)}}).catch(()=>{if(active)setError("Gambar belum bisa dibuat.")});return()=>{active=false;if(created)URL.revokeObjectURL(created)}},[design]);
+ return <div className="m238m-app m238m-workspace-preview" data-theme="classic" data-motion="instant"><main className="p-4"><a href="/workspace-preview" className="text-sm font-bold text-blue-600">← Kembali ke preview</a><h1 className="mb-1 mt-4 text-2xl font-black">Update Sales M238</h1><p className="mb-4 text-sm font-semibold text-blue-700">PREVIEW · angka ilustrasi, bukan data penjualan toko</p><div className="grid grid-cols-3 gap-2">{(["table","cards","daily"] as const).map((key,i)=><button key={key} type="button" className={`min-h-12 rounded-xl border p-2 text-sm font-bold ${design===key?"bg-blue-600 text-white":"bg-white text-slate-700"}`} aria-pressed={design===key} onClick={()=>setDesign(key)}>{["Tabel Ringkas","Kartu Visual","Daily Staff"][i]}</button>)}</div><p className="my-3 text-xs font-semibold">Target AR ACC 10% · VAS 5% · UPT 2,0</p>{url?<><img className="w-full rounded-xl border" src={url} alt="Contoh update sales dengan AR dan UPT"/><a className="mt-4 block rounded-xl bg-blue-600 p-3 text-center font-bold text-white" href={url} download={`M238-Update-Sales-${design}-Contoh.png`}>Unduh gambar</a></>:<p role="status">{error||"Menyiapkan gambar..."}</p>}</main></div>
+}
