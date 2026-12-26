@@ -127,3 +127,4 @@
 .devicePickerCompact .primaryWide{margin:8px 0 0;min-height:46px;font-size:14px;border-radius:11px;white-space:normal;text-align:center}
 .posLayout[data-picker-open=true] .posCheckout{position:static;bottom:auto;box-shadow:none}
 @media(max-width:370px){.deviceSelected{flex-wrap:wrap}.deviceSelected>strong{font-size:18px}.compactVariantChips>button{padding-inline:8px}}
+.singleVariant{display:inline-flex;align-items:center;padding:7px 11px;min-height:36px;border:1px solid #dce4ef;background:#f4f7fb;border-radius:9px;color:#34435d;font-size:13px;font-weight:750;max-width:100%;overflow-wrap:anywhere}
