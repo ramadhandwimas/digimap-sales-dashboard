@@ -949,3 +949,16 @@ html[data-m238-ios-webapp="true"] { --m238-webapp-safe-top: max(48px, env(safe-a
     padding-bottom:var(--m238-webapp-safe-bottom);
   }
 }
+
+/* Compact classic cashier navigation: 44px touch areas, without a long
+   flat list. Nested section headers remain accessible in the drawer. */
+body.m238-apple-ui .m238-sidebar nav .m238-cashier-menu-row,
+.m238-cashier-menu .m238-cashier-menu-row {
+  min-height:44px !important;
+  font-size:13px !important;
+  line-height:1.3;
+  white-space:normal;
+}
+html:not(.dark) body.m238-apple-ui .m238-sidebar nav .m238-cashier-menu-row[aria-expanded] {
+  color:var(--m238-sidebar-text, #26354b) !important;
+}

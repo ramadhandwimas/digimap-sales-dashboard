@@ -1,6 +1,7 @@
 "use client";
 import SpvMenuLink from "@/components/spv-menu-link";
 import TransactionQueueShortcut from "@/components/transaction-queue-shortcut";
+import CashierSidebarMenu from "@/components/cashier-sidebar-menu";
 import {SpwStoreSelect} from "@/components/spw-store-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -544,25 +545,7 @@ fileRef = useRef<HTMLInputElement>(null),
         key: "kasir",
         label: "Kasir",
         icon: CreditCard,
-        items: [
-          { key: "transaction-queue", label: "Antrean Transaksi", icon: CreditCard, href: "/transaction-queue?from=kasir&view=queue" },
-          { key: "daily-summary", label: "Daily Summary", icon: ClipboardList },
-          { key: "mading", label: "Mading", icon: FileSpreadsheet },
-          { key: "cashier-spw", label: "Upload SPW", icon: Upload },
-          { key: "cashier-cutoff", label: "Cut Off Data", icon: ClipboardCheck },
-          { key: "cashier-exchange", label: "No Exchange Invoice", icon: FileSpreadsheet },
-          { key: "cashier-compile", label: "Compile Data M996", icon: FileSpreadsheet },
-          { key: "cashier-invoices", label: "Cek Invoice Exchange/Cancel", icon: FileSpreadsheet },
-          { key: "bnpl", label: "BNPL & Trade-In", icon: CreditCard },
-          { key: "price-upload", label: "Upload Data", icon: Tag, href: "/price-upload?from=kasir" },
-          { key: "cashier-device", label: "Perbarui Master Device", icon: Upload },
-          { key: "cashier-accessory", label: "Perbarui Master Aksesoris", icon: Upload },
-          { key: "cashier-vas", label: "Perbarui Master VAS", icon: Upload },
-          { key: "cashier-copas-repair", label: "Perbaiki Data Copas", icon: WandSparkles },
-          { key: "price-ticket", label: "Price Ticket", icon: FileSpreadsheet, href: "/price-ticket?from=kasir" },
-          { key: "cashier-labels", label: "Tom & Jerry", icon: Tag, href: "/tom-jerry" },
-          { key: "cashier-spw-clear", label: "Clear SPW (Admin)", icon: ClipboardCheck },
-        ],
+        items: [], // Kasir uses its compact, nested menu below.
       },
       {
         key: "stock-tools",
@@ -779,7 +762,10 @@ fileRef = useRef<HTMLInputElement>(null),
                   </button>
                   {opened ? (
                     <div className="mt-2 ml-4 space-y-1 border-l border-white/10 pl-3 lg:ml-0 lg:mt-1 lg:border-l-0 lg:pl-0">
-                      {group.items.map((item) => {
+                      {group.key === "kasir" ? <CashierSidebarMenu activeKey={tab} iconColor={sidebarItemIconColor} onSelect={item=>{
+                        if(item.href) window.location.href=item.href;
+                        else if(!item.key.startsWith("cashier-")) setTab(item.key);
+                      }}/> : group.items.map((item) => {
                         const ItemIcon = item.icon;
                         return (
                           <button

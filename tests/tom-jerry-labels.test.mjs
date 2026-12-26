@@ -27,6 +27,7 @@ test("Kasir links to the label workspace on mobile and desktop", () => {
   const desktop = readFileSync(new URL("../components/dashboard-v3.tsx",import.meta.url),"utf8");
   assert.ok(mobile.includes('["tom-jerry","Tom & Jerry","Cetak label No.110",FileSpreadsheet]'));
   assert.match(mobile,/screen==="tom-jerry".*pageHeader\("kasir"\).*<TomJerryLabels\/>/);
-  assert.match(desktop,/key: "cashier-labels", label: "Tom & Jerry", icon: Tag, href: "\/tom-jerry"/);
+  assert.match(desktop,/<CashierSidebarMenu/);
+  assert.match(readFileSync(new URL("../components/cashier-sidebar-menu.tsx",import.meta.url),"utf8"),/key: "cashier-labels", label: "Tom & Jerry", icon: Tag, href: "\/tom-jerry"/);
   assert.doesNotMatch(desktop.slice(desktop.indexOf('function SettingsPage')),/<a href="\/tom-jerry"/);
 });

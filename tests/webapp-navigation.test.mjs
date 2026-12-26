@@ -70,7 +70,8 @@ test("installed mobile app reserves safe top/bottom, sticky back, touch-scroll a
 
 test("classic layout opens the cashier drawer when returning from a cashier subpage",()=>{
  const dashboard=read("components/dashboard-v3.tsx"),drawer=read("components/m238-apple-ui.tsx");
- assert.match(dashboard,/href: "\/price-upload\?from=kasir"/);
+ assert.match(dashboard,/<CashierSidebarMenu/);
+ assert.match(read("components/cashier-sidebar-menu.tsx"),/href: "\/price-upload\?from=kasir"/);
  assert.match(dashboard,/get\("section"\)==="kasir"[\s\S]*?kasir:true/);
  assert.match(drawer,/setHidden\(!returnToCashier\)/);
 });
