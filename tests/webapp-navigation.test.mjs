@@ -75,11 +75,15 @@ test("classic layout opens the cashier drawer when returning from a cashier subp
  assert.match(dashboard,/get\("section"\)==="kasir"[\s\S]*?kasir:true/);
  assert.match(drawer,/setHidden\(!returnToCashier\)/);
 });
-test("explicit SPV return selects Home on mobile and Overview on classic desktop",()=>{
+test("explicit SPV return selects Settings on mobile and classic desktop",()=>{
  const hub=read("components/spv-workspace.tsx");
- assert.match(hub,/href="\/\?section=home"/);
- assert.doesNotMatch(hub,/history\.back\(|href="\/settings"/);
- assert.match(read("components/mobile-dashboard-app.tsx"),/section==="home"\)\{setReturnCashier\(false\);setTab\("home"\);setSheet\(null\)/);
- assert.match(read("components/dashboard-v3.tsx"),/get\("section"\)==="home"\) \{\s*setTab\("dashboard"\)/);
+ assert.match(hub,/href="\/\?section=settings"/);
+ assert.doesNotMatch(hub,/history\.back\(|href="\/\?section=home"/);
+ const mobile=read("components/mobile-dashboard-app.tsx"),more=read("components/mobile-dashboard-more.tsx");
+ assert.match(mobile,/section==="settings"\)\{setReturnCashier\(false\);setReturnSettings\(true\);setTab\("more"\);setSheet\(null\)/);
+ assert.match(mobile,/initialScreen=\{returnCashier\?"kasir":returnSettings\?"settings":"menu"\}/);
+ assert.match(more,/initialScreen\?:"menu"\|"kasir"\|"settings"/);
+ assert.match(more,/initialScreen==="menu"\?\[\]:\["menu"\]/);
+ assert.match(read("components/dashboard-v3.tsx"),/get\("section"\)==="settings"\) \{\s*setTab\("settings"\)/);
  assert.equal(route("/spv"),null);
 });
