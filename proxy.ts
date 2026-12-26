@@ -10,7 +10,7 @@ export function proxy(request: NextRequest) {
   if (
     publicPaths.has(pathname) ||
     ((pathname === "/login-preview" || pathname === "/workspace-preview") && isLoginDesignPreview()) ||
-    ((pathname === "/price-ticket-preview" || pathname === "/transaction-preview" || ((pathname === "/api/price-ticket-preview" || pathname.startsWith("/api/price-ticket-preview/")) && request.method === "GET")) && isLoginDesignPreview()) ||
+    ((pathname === "/price-ticket-preview" || pathname === "/transaction-preview" || pathname === "/staff-ar-preview" || ((pathname === "/api/price-ticket-preview" || pathname.startsWith("/api/price-ticket-preview/")) && request.method === "GET")) && isLoginDesignPreview()) ||
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.svg"
   )

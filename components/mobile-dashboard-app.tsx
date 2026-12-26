@@ -571,7 +571,7 @@ export default function MobileDashboardApp(){
       {sheet==="share"&&tab==="home"?<HomeAchievementShare key={photoContext}/>:null}
       {sheet==="share"&&tab==="team"&&teamView==="target"?<StaffTargetComparisonShare key={period} period={period}/>:null}
       <div className="m238m-action-list">
-        <button onClick={()=>setSheet("staff-report")}><MessageCircle/>Pencapaian Staff · Harian / Mingguan</button>
+        <button onClick={()=>setSheet("staff-report")}><MessageCircle/>Pencapaian Staff · Harian / MTD / Mingguan</button>
         {tab==="sales"?<>
         <button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("daily")}><MessageCircle/>Daily Sales Staff + ACC Fokus & VAS</button>
         <button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("acc-detail")}><Share2/>Detail ACC Fokus (foto terpisah)</button>

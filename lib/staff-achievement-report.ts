@@ -36,7 +36,33 @@ export function buildStaffAchievementReport(roster:{id:string;name:string;positi
 }
 const money=(n:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
 export function achievementText(p:AchievementPerson,key:ReportCategory){const target=p.targets[key],actual=p.actual[key];return {actual:money(actual),target:target>0?money(target):"Tanpa target",achievement:target>0?`${new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}).format(actual/target*100)}%`:"—",gap:target>0?money(Math.max(0,target-actual)):"—"}}
-export function staffAchievementText(data:AchievementReport,category:ReportCategory|"all",content:"achievement"|"recovery"="achievement"){
+export const STAFF_AR_TARGETS={accessories:10,vas:5} as const;
+const arPercent=(value:number,total:number)=>Number.isFinite(value)&&Number.isFinite(total)&&total>0?value/total*100:null;
+export const arPercentText=(value:number|null)=>value===null?"—":`${new Intl.NumberFormat("id-ID",{maximumFractionDigits:2}).format(value)}%`;
+export function attachRateMetrics(totalValue:number,accessories:number,vas:number){
+ const accAR=arPercent(accessories,totalValue),vasAR=arPercent(vas,totalValue);
+ return{totalValue,accessories,vas,accAR,vasAR,accTarget:totalValue>0?totalValue*STAFF_AR_TARGETS.accessories/100:null,vasTarget:totalValue>0?totalValue*STAFF_AR_TARGETS.vas/100:null};
+}
+export function staffAttachRate(p:AchievementPerson){
+ return attachRateMetrics(p.actual.device+p.actual.accessories+p.actual.vas,p.actual.accessories,p.actual.vas);
+}
+export function staffARText(data:AchievementReport){
+ const person=(p:AchievementPerson)=>{const r=staffAttachRate(p);return `*${p.name}*
+Total Sales ${money(r.totalValue)}
+ACC ${money(r.accessories)} · AR ${arPercentText(r.accAR)} (target 10%)
+VAS ${money(r.vas)} · AR ${arPercentText(r.vasAR)} (target 5%)`};
+ return ["*M238 · DIGIMAP PIM 2*",`*Staff AR ${staffAchievementModeLabel(data.mode)}*`,data.mode==="day"?data.to:`${data.from} s.d. ${data.to}`,"Target AR ACC 10% · VAS 5% dari total penjualan aktual.",...data.staff.map(person),person(data.total),...data.warnings.map(w=>`Catatan: ${w}`),data.source,"— = total penjualan nol atau negatif; AR tidak terdefinisi."].join("\n\n");
+}
+export function buildStaffARPreview(mode:StaffAchievementMode,from:string,to:string):AchievementReport{
+ const factor=mode==="day"?1:mode==="weekly"?5:Math.max(1,Number(to.slice(8,10))-1);
+ const samples=[["Sales Demo 01",784,108,58],["Sales Demo 02",488,43,18],["Sales Demo 03",540,80,27],["Sales Demo 04",326,44,19],["Sales Demo 05",242,14,17],["Sales Demo 06",0,0,0]] as const;
+ const staff=samples.map(([name,device,accessories,vas],i)=>({id:`DEMO-${i}`,name,actual:{device:device*100000*factor,accessories:accessories*100000*factor,vas:vas*100000*factor},targets:{device:0,accessories:0,vas:0}}));
+ const total:AchievementPerson={id:"TOTAL",name:"TOTAL STAFF",actual:empty(),targets:empty()};
+ for(const row of staff)for(const key of REPORT_CATEGORIES)total.actual[key]+=row.actual[key];
+ return {mode,from,to,staff,total,warnings:[],source:"PREVIEW · Data contoh, bukan data penjualan toko",generatedAt:`${to}T12:00:00+07:00`};
+}
+export function staffAchievementText(data:AchievementReport,category:ReportCategory|"all",content:"achievement"|"recovery"|"ar"="achievement"){
+ if(content==="ar")return staffARText(data);
  const keys=category==="all"?REPORT_CATEGORIES:[category];
  const person=(p:AchievementPerson)=>`*${p.name}*\n`+keys.map(key=>{const v=achievementText(p,key);return `${REPORT_LABELS[key]}: ${v.actual}\nTarget ${v.target} · Ach ${v.achievement}\nGap ${v.gap}`}).join("\n");
  const recovery:string[]=[],next=data.recovery?.days[0];

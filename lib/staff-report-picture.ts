@@ -1,7 +1,8 @@
 import {achievementText,REPORT_LABELS,staffAchievementModeLabel,type AchievementReport,type ReportCategory} from "./staff-achievement-report";
-export type StaffReportContent="achievement"|"recovery";
+export type StaffReportContent="achievement"|"recovery"|"ar";
 const money=(v:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(v);
 export async function staffReportPicture(data:AchievementReport,category:ReportCategory,content:StaffReportContent){
+ if(content==="ar"){const {staffARPicture}=await import("./staff-ar-picture");return staffARPicture(data)}
  const next=data.recovery?.status==="READY"?data.recovery.days[0]:undefined;
  if(content==="recovery"&&!next)throw Error("Rencana target berikutnya belum tersedia. Periksa status cutoff.");
  const recoveryRows=data.recoveryStaff||[],rows=content==="achievement"?[...data.staff,data.total]:[...recoveryRows,{id:"STORE",name:"TOTAL TOKO",base:next!.base,target:next!.target}];

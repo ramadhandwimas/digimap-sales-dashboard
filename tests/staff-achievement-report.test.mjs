@@ -62,3 +62,16 @@ test('achievement and next-target exports remain separate',()=>{
 });
 
 test('single-day, MTD and weekly selections remain distinct in ranges and exported labels',()=>{assert.deepEqual(report.staffAchievementRange('day','2026-11-14','2026-11-14'),{from:'2026-11-14',to:'2026-11-14'});assert.deepEqual(report.staffAchievementRange('daily','2026-11-14','2026-11-14'),{from:'2026-11-01',to:'2026-11-14'});assert.deepEqual(report.staffAchievementRange('weekly','2026-11-14','2026-11-14'),{from:'2026-11-08',to:'2026-11-14'});const base=report.buildStaffAchievementReport(roster,[],'day'),text=report.staffAchievementText({...base,mode:'day',from:'2026-11-14',to:'2026-11-14',warnings:[],source:'Data harian',generatedAt:''},'vas');assert.match(text,/Pencapaian Staff Harian/);assert.doesNotMatch(text,/MTD|Mingguan/)});
+
+test('Staff AR uses actual total value, targets 10% / 5%, weighted totals and zero-safe display',()=>{
+ const p={id:"1",name:"Fixture",actual:{device:85_000_000,accessories:10_000_000,vas:5_000_000},targets:{device:200_000_000,accessories:1000,vas:1000}};
+ const ar=report.staffAttachRate(p);assert.equal(ar.totalValue,100_000_000);assert.equal(ar.accAR,10);assert.equal(ar.vasAR,5);assert.equal(ar.accTarget,10_000_000);assert.equal(ar.vasTarget,5_000_000);
+ const zero=report.attachRateMetrics(0,0,0);assert.equal(zero.accAR,null);assert.equal(zero.vasAR,null);assert.equal(report.arPercentText(zero.accAR),'—');
+ assert.equal(report.attachRateMetrics(100,-2,5).accAR,-2);assert.equal(report.attachRateMetrics(-100,0,0).accAR,null);
+ const other={...p,id:"2",name:"Second",actual:{device:10_000_000,accessories:0,vas:0}};
+ const total={...p,id:"TOTAL",name:"TOTAL STAFF",actual:{device:95_000_000,accessories:10_000_000,vas:5_000_000}};
+ const v=report.staffAttachRate(total);assert.ok(Math.abs(v.accAR-9.090909)<0.00001);assert.ok(Math.abs(v.vasAR-4.545454)<0.00001);
+ const data={mode:"daily",from:"2026-12-01",to:"2026-12-26",staff:[p,other],total,warnings:[],source:"Fixture",generatedAt:""};
+ const text=report.staffAchievementText(data,"all","ar");assert.match(text,/Staff AR MTD/);assert.match(text,/AR ACC 10%/);assert.match(text,/VAS 5%/);assert.match(text,/TOTAL STAFF/);
+ const day=report.buildStaffARPreview("day","2026-12-26","2026-12-26"),mtd=report.buildStaffARPreview("daily","2026-12-01","2026-12-26");assert.ok(report.staffAttachRate(mtd.total).totalValue>report.staffAttachRate(day.total).totalValue);assert.match(day.source,/PREVIEW/);
+});

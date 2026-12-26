@@ -19,6 +19,6 @@ test("direct review UI uses real components and no live data mutation",()=>{
  assert.match(ui,/demo\?"\/api\/price-ticket-preview":"\/api\/price-ticket"/);
  assert.match(ui,/if\(demo\|\|!upload\|\|manageBusy\)return/);
  assert.match(ui,/if\(demo\|\|!selected\|\|readyBusy\)return/);
- for(const p of ["components/dashboard-access-tracker.tsx","components/dashboard-presence-tracker.tsx"])assert.match(read(p),/path==="\/transaction-preview"\|\|path==="\/price-ticket-preview"\)return/);
+ for(const p of ["components/dashboard-access-tracker.tsx","components/dashboard-presence-tracker.tsx"])assert.match(read(p),/path==="\/transaction-preview"\|\|path==="\/price-ticket-preview"\|\|path==="\/staff-ar-preview"\)return/);
  assert.match(read("app/workspace-preview/workspace-preview.tsx"),/href="\/price-ticket-preview"/);
 });
