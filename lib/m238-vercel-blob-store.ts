@@ -16,8 +16,12 @@ export function vercelNativeStorageReady(env=process.env,host?:string){
   !!env.BLOB_STORE_ID&&(!host||host===productionHost);
 }
 export class VercelNativeBlobStore {
- constructor(private namespace:SharedNamespace,private storeId:string,private sdk:Sdk={get,put}){
+ private namespace:SharedNamespace;
+ private storeId:string;
+ private sdk:Sdk;
+ constructor(namespace:SharedNamespace,storeId:string,sdk:Sdk={get,put}){
   if(!storeId)throw Error("Konfigurasi penyimpanan Vercel belum valid.");
+  this.namespace=namespace;this.storeId=storeId;this.sdk=sdk;
  }
  private pathname(key:string){
   const valid=this.namespace==="price-ticket"?key==="catalog-v1"||/^sha256\/[a-f0-9]{64}$/.test(key):/^day\/\d{4}-\d{2}-\d{2}$/.test(key);

@@ -88,7 +88,8 @@ test("UI contains no create, template editor, or extra pricelist upload",()=>{
  assert.doesNotMatch(source,/Create Price Ticket|Template Editor|Upload Pricelist/i);
  assert.match(source,/print tetap 100% Actual Size/);
  assert.match(source,/Print multiple/);
- assert.match(source,/price-ticket\/batch/);
+ assert.match(source,/apiRoot}\/batch/);
+ assert.match(source,/demo\?"\/api\/price-ticket-preview":"\/api\/price-ticket"/);
  assert.doesNotMatch(source,/<iframe/);
 });
 
