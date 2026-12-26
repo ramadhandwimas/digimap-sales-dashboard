@@ -3,6 +3,8 @@ import {readExchangeHistory} from "@/lib/exchange-archive-store";
 import {archiveExclusions} from "@/lib/exchange-archive";
 import {excludeRemovedInvoices,planRawExchangeEntry} from "@/lib/copas-invoices";
 import {commitCutoffRows,acquireCopasLock,releaseCopasLock,readRemovedInvoiceFingerprints,saveRawExchangeInvoice,CopasInvoiceError} from "@/lib/copas-invoice-store";
+import {expandActiveSpwForCutoff,chooseCutoffRows} from "@/lib/m238-cutoff-source";
+import {acquireSpwLock,releaseSpwLock,SPW_MASTER_ID,SpwWriteError} from "@/lib/spw-store";
 import {NextRequest,NextResponse} from "next/server";
 import {createHash} from "node:crypto";
 import {batchWriteRanges,getSheetRanges,getSheetRangesFresh} from "@/lib/google-sheets";
@@ -57,7 +59,8 @@ function fingerprint(row:unknown[]){
   keyPart(row[3]),
   keyPart(row[4]),
   numericKeyPart(row[7]),
-  numericKeyPart(row[8])
+  numericKeyPart(row[8]),
+  keyPart(row[15])
  ].join("|");
 }
 function hasData(row:unknown[]){return row.some(v=>String(cleanCell(v))!=="")}
@@ -96,7 +99,7 @@ export async function GET(req:NextRequest){
 }
 
 export async function POST(req:NextRequest){
- let copasLocked=false,copasUnlockSafe=true,cutoffOwner:string|undefined;
+ let copasLocked=false,copasUnlockSafe=true,cutoffOwner:string|undefined,spwOwner:string|undefined;
  try{
   const body=await req.json(),action=text(body.action),{email,key}=creds();
   if(action==="repair-copas"){
@@ -133,13 +136,22 @@ export async function POST(req:NextRequest){
    const mode=body.mode==="month"?"month":"date",value=text(body.value);
    if(mode==="date"&&!/^\d{4}-\d{2}-\d{2}$/.test(value))return NextResponse.json({error:"Tanggal cut off tidak valid"},{status:400});
    if(mode==="month"&&!/^\d{4}-\d{2}$/.test(value))return NextResponse.json({error:"Periode cut off tidak valid"},{status:400});
-   if(body.dryRun!==true){cutoffOwner=await acquireCopasLock({email,key},true);copasLocked=true}
+   if(body.dryRun!==true&&process.env.VERCEL_ENV==="preview")return NextResponse.json({error:"Preview hanya untuk Cek Data. Konfirmasi Cut Off tersedia di production."},{status:403});
+   if(body.dryRun!==true){spwOwner=await acquireSpwLock({email,key});cutoffOwner=await acquireCopasLock({email,key},true);copasLocked=true}
    const[source,table,master]=await getSheetRangesFresh(DASHBOARD_ID,[`'${GROSS_SHEET}'!A2:Q65536`,`'${COPAS_SHEET}'!A1:Q`,"'Master'!A1:L100000"],email,key);
    const header=table?.[0]??[];
    if(![[0,"DATE"],[1,"SALES ID"],[3,"INVOICE"],[4,"SAP ARTICLE"],[7,"QTY"],[8,"AMOUNT"],[15,"STORE"]].every(([i,v])=>keyPart(header[Number(i)])===v))
     throw new CopasInvoiceError("Header Data Copas berubah. Tidak ada transaksi yang dikirim.",409);
    const destination=table.slice(1);
-   const cleanedSource=(source||[]).map(cleanRow);
+   const [normalized,spw238,spw996]=await getSheetRangesFresh(SPW_MASTER_ID,["'SALES DASHBOARD DATA'!A2:Q65537","'SPW M238'!A2:C65537","'SPW M996'!A2:C65537"],email,key);
+   const active=expandActiveSpwForCutoff(normalized||[],spw238||[],spw996||[]);
+   const {history,sheets}=await readExchangeHistory({email,key}),excluded=archiveExclusions(history);
+   const inPeriod=(r:unknown[])=>inCutoffPeriod(r,mode,value)&&validCutoffRow(r);
+   const activePeriod=active.filter(inPeriod);
+   const legacyPeriod=(source||[]).map(cleanRow).filter(inPeriod);
+   const bookedPeriod=destination.map(cleanRow).filter(inPeriod);
+   const cleanedSource=chooseCutoffRows(legacyPeriod,activePeriod,bookedPeriod,excluded);
+
    // Apply the same Master mapping to newly cut-off rows. This does not edit
    // RAW, and older Data Copas rows still use the reviewable repair flow.
    if(master?.length){
@@ -147,7 +159,7 @@ export async function POST(req:NextRequest){
     const columns={G:6,J:9,K:10,L:11,M:12,N:13};
     for(const candidate of classification.candidates)for(const change of candidate.changes)cleanedSource[candidate.row-2][columns[change.column]]=change.to;
    }
-   let ignoredCount=0;
+   let ignoredCount=(source||[]).map(cleanRow).filter(r=>!hasData(r)||(inCutoffPeriod(r,mode,value)&&!validCutoffRow(r))).length;
    let selected:unknown[][]=[];
    for(const row of cleanedSource){
     if(!hasData(row)){ignoredCount++;continue}
@@ -157,7 +169,6 @@ export async function POST(req:NextRequest){
     if(!validCutoffRow(row)){ignoredCount++;continue}
     selected.push(row);
    }
-   const {history,sheets}=await readExchangeHistory({email,key}),excluded=archiveExclusions(history);
    selected=selected.filter(row=>!excluded(isoDate(row[0]),text(row[3])));
    const removed=excludeRemovedInvoices(selected,await readRemovedInvoiceFingerprints({email,key},sheets));
    selected=removed.rows;
@@ -253,7 +264,12 @@ export async function POST(req:NextRequest){
    let cacheWarning="";
    if(!dryRun){
     try{
-     const summary=await buildSummaryFromRawValues(newRows,{email,key},"CUT_OFF");
+     // The cache row is a full day, not just this append batch. Release the
+     // SPW lock first because upsertDailySummaryRows acquires it internally.
+     if(spwOwner){await releaseSpwLock({email,key},spwOwner);spwOwner=undefined}
+     const changedDates=new Set(newRows.map(row=>isoDate(row[0])));
+     const fullDays=[...destinationPeriod,...newRows].filter(row=>changedDates.has(isoDate(row[0])));
+     const summary=await buildSummaryFromRawValues(fullDays,{email,key},"CUT_OFF");
      await upsertDailySummaryRows(summary,{email,key})
     }catch(error){
      cacheWarning=error instanceof Error?error.message:"Daily Summary cache gagal diperbarui";
@@ -276,6 +292,6 @@ export async function POST(req:NextRequest){
    return NextResponse.json({ok:true,added:saved.added,noExchange:saved.invoice,rowNumber:saved.rowNumber,message:saved.added?"Nomor invoice exchange berhasil disimpan ke kolom Y.":"Nomor invoice exchange sudah terdaftar di kolom Y."},{headers:{"cache-control":"no-store"}});
   }
   return NextResponse.json({error:"Action tidak dikenal"},{status:400});
- }catch(e){if(e instanceof CopasInvoiceError)copasUnlockSafe=e.safeToUnlock;return NextResponse.json({error:e instanceof Error?e.message:"Operasi gagal"},{status:e instanceof CopasInvoiceError?e.status:500})}
- finally{if(copasLocked&&copasUnlockSafe){const{email,key}=creds();await releaseCopasLock({email,key},cutoffOwner).catch(error=>console.error("Cutoff unlock failed",error))}}
+ }catch(e){if(e instanceof CopasInvoiceError)copasUnlockSafe=e.safeToUnlock;return NextResponse.json({error:e instanceof Error?e.message:"Operasi gagal"},{status:e instanceof CopasInvoiceError||e instanceof SpwWriteError?e.status:500})}
+ finally{if(copasLocked&&copasUnlockSafe){const{email,key}=creds();await releaseCopasLock({email,key},cutoffOwner).catch(error=>console.error("Cutoff unlock failed",error))}if(spwOwner){const{email,key}=creds();await releaseSpwLock({email,key},spwOwner).catch(error=>console.error("SPW lock release failed",error))}}
 }

@@ -12,6 +12,8 @@ const copasCode=ts.transpileModule(copasSource,{compilerOptions:{module:ts.Modul
 const copasLoaded={exports:{}};new Function("require","module","exports",copasCode)(nodeRequire,copasLoaded,copasLoaded.exports);
 
 
+const loadLib=(path,mocks={})=>{const m={exports:{}};new Function("require","module","exports",ts.transpileModule(fs.readFileSync(new URL(`../${path}`,import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(id=>mocks[id]??nodeRequire(id),m,m.exports);return m.exports};
+const cutoffSource=loadLib("lib/m238-cutoff-source.ts",{"./m238-fast-sales":loadLib("lib/m238-fast-sales.ts"),"./m238-week-periods":loadLib("lib/m238-week-periods.ts"),"./copas-invoices":copasLoaded.exports});
 function sale({date="30-09-2026",id="25011589",name="Rifo Arvian Ario",invoice="INV-1",article="APP001",description="iPhone",qty=1,amount=1000000}={}){
  return [date,id,name,invoice,article,description,"",qty,amount,"IPHONE","APPLE","APPLE","DEVICES","","Week 13 Q4","M238","Digimap"];
 }
@@ -22,14 +24,16 @@ function loadRoute(state){
  const metadata=[{title:"Data Copas Exchange Log"},{title:"Data Copas",sheetId:11,gridProperties:{rowCount:100,columnCount:26}}];
  const header=["Date","Sales ID","Sales Name","Invoice","SAP Article","SAP Description","Type","Qty","Amount","Product Category","Brand Name","Core Product","Product Scheme","Vendor","Week","Store","Concept"];
  const sheets={
-  getSheetRangesFresh:async()=>[state.source,[state.badHeader?[]:header,...state.destination],state.master],
+  getSheetRangesFresh:async(id)=>id==="fixture-spw"?[state.normalized??[],state.spw238??[],state.spw996??[]]:[state.source,[state.badHeader?[]:header,...state.destination],state.master],
   getSheetRanges:async()=>[[],[]],
   batchWriteRanges:async()=>{},
   clearAndWrite:async()=>{},
  };
- const summary={buildSummaryFromRawValues:async()=>[],refreshDailySummaryPeriods:async()=>{},upsertDailySummaryRows:async()=>{}};
+ const summary={buildSummaryFromRawValues:async rows=>{state.summaryRows=rows;return []},refreshDailySummaryPeriods:async()=>{},upsertDailySummaryRows:async()=>{}};
  const repair={buildDataCopasRepairWrites:()=>[],planDataCopasRepair:()=>({checkedRows:0,rowsWithNA:0,naRepairRows:0,vendorRows:0,candidates:state.repairCandidates||[],changedCells:0,unresolvedNARows:0,issues:[]})};
  const customRequire=(id)=>{
+  if(id==="@/lib/m238-cutoff-source")return cutoffSource;
+  if(id==="@/lib/spw-store")return{SPW_MASTER_ID:"fixture-spw",SpwWriteError:class extends Error{},acquireSpwLock:async()=>"spw-lock",releaseSpwLock:async()=>{state.spwReleased=true}};
   if(id==="@/lib/exchange-detail")return {GROSS_SHEET:"Exchange Gross Sales"};
   if(id==="@/lib/exchange-archive-store")return {readExchangeHistory:async()=>({history:state.exchangeHistory||[],sheets:metadata})};
   if(id==="@/lib/exchange-archive")return {archiveExclusions:history=>(date,invoice)=>history.some(r=>r[0]===date.slice(0,7)&&r[1]===invoice)};
@@ -146,4 +150,27 @@ test("Cut Off never appends when its removed-invoice history read fails",async()
 test("Cut Off refuses a changed destination header without touching transactions",async()=>{
  const state={source:[sale()],destination:[],appended:[],badHeader:true},route=loadRoute(state);
  try {const result=await cutoff(route.POST);assert.match(result.body.error,/Header Data Copas/);assert.equal(state.appended.length,0)}finally{route.restore()}
+});
+
+function normalized(row){const r=[...row];const [d,m,y]=row[0].split("-");r[0]=`${y}-${m}-${d}`;r[16]=`${r[15]}|${r[0]}|${r[3]}|${r[4]}|${r[1]}`;return r}
+function rawSnapshot(rows){return [rows[0][0],[`${rows[0][1]} / ${rows[0][2]}`]].map(x=>Array.isArray(x)?x:[x]).concat(rows.flatMap(r=>[[r[5],r[4]],[r[8]/r[7],r[3],r[8]]]))}
+test("latest SPW with stale RAW appends only missing occurrences and refreshes full-day summary",async()=>{
+ const old=sale(),fresh=sale({invoice:"INV-2",article:"APP002",amount:2000000});const state={source:[old],destination:[old],appended:[],normalized:[normalized(old),normalized(fresh)],spw238:rawSnapshot([old,fresh])};const route=loadRoute(state);
+ try{const preview=await cutoff(route.POST);assert.equal(preview.status,200);assert.equal(preview.body.sourceCount,2);assert.equal(preview.body.sourceAmount,3000000);assert.equal(preview.body.newCount,1);assert.equal(preview.body.newAmount,2000000);const save=await cutoff(route.POST,{dryRun:false,planId:preview.body.planId});assert.equal(save.status,200);assert.equal(state.appended[0][2].length,1);assert.equal(state.summaryRows.reduce((sum,r)=>sum+Number(r[8]),0),3000000);assert.equal(state.spwReleased,true);state.destination.push(...state.appended[0][2]);const again=await cutoff(route.POST);assert.equal(again.body.newCount,0)}finally{route.restore()}
+});
+test("latest SPW re-expands duplicate lines and never appends a corrected smaller snapshot",async()=>{
+ const old=sale(),row=normalized(old);row[7]=2;row[8]=2000000;
+ const expanded=cutoffSource.expandActiveSpwForCutoff([row],rawSnapshot([old,old]),[]);assert.equal(expanded.length,2);assert.equal(expanded[0][14],"Week 01 Q1");
+ assert.throws(()=>cutoffSource.chooseCutoffRows([old,old,old],expanded,[old],()=>false),/belum cocok/);
+ assert.throws(()=>cutoffSource.expandActiveSpwForCutoff([row],rawSnapshot([old]),[]),/belum cocok/);
+});
+test("closing scenario: 90 old lines + 60 new SPW lines, confirmed append only once",async()=>{
+ const make=(n,total,start)=>Array.from({length:n},(_,i)=>sale({invoice:`INV-${start+i}`,article:`APP-${start+i}`,amount:i===n-1?total-Math.floor(total/n)*(n-1):Math.floor(total/n)}));
+ const older=make(90,90000000,1),newer=make(60,60000000,91),all=[...older,...newer];
+ const state={source:older,destination:[...older],appended:[],normalized:all.map(normalized),spw238:rawSnapshot(all)};const route=loadRoute(state);
+ try{let preview=await cutoff(route.POST);assert.equal(preview.body.sourceCount,150);assert.equal(preview.body.sourceAmount,150000000);assert.equal(preview.body.newCount,60);assert.equal(preview.body.newAmount,60000000);assert.equal(preview.body.skippedCount,90);const saved=await cutoff(route.POST,{dryRun:false,planId:preview.body.planId});assert.equal(saved.status,200);assert.equal(state.appended[0][2].length,60);assert.equal(state.summaryRows.reduce((s,r)=>s+r[8],0),150000000);state.destination.push(...state.appended[0][2]);const repeat=await cutoff(route.POST);assert.equal(repeat.body.newCount,0);assert.equal(repeat.body.projectedAmount,150000000)}finally{route.restore()}
+});
+test("Vercel preview permits checking but cannot write real Data Copas",async()=>{
+ const row=sale(),state={source:[row],destination:[],appended:[]},r=loadRoute(state),prior=process.env.VERCEL_ENV;process.env.VERCEL_ENV="preview";
+ try{const check=await cutoff(r.POST);assert.equal(check.status,200);const write=await cutoff(r.POST,{dryRun:false,planId:check.body.planId});assert.equal(write.status,403);assert.equal(state.appended.length,0);assert.equal(state.spwReleased,undefined)}finally{r.restore();if(prior===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=prior}
 });
