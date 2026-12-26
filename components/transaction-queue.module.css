@@ -98,3 +98,32 @@
 @media(max-width:380px){.root{padding-inline:12px}.posLine,.posPriceRow{grid-template-columns:36px minmax(0,1fr) auto;gap:6px;padding:9px 8px}.posItemIcon{width:36px;height:36px}.posLineText>b{font-size:14px}.posLinePrice>strong,.posPriceRow>strong{font-size:12px}.posTotal strong{font-size:20px}.posCustomer .posCustomerField select{font-size:14px}}
 
 .demoPhone{max-width:420px}.root .posPrimary{font-size:16px;font-weight:850}.posCheckout{position:sticky;bottom:8px;z-index:8;box-shadow:0 6px 18px #1420390e}
+
+/* Device selection: one compact surface and one exact-SKU price/stock result.
+ * Single-value specs are informative, never large faux selection buttons. */
+.devicePickerCompact{border:0;border-radius:0;background:transparent;padding:0;margin:0;color:#172238}
+.deviceStockToolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#65758d;font-size:11px;font-weight:650}
+.deviceStockToolbar>button{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;color:#3253df;padding:4px 2px;font-size:12px;font-weight:750;min-height:38px}
+.devicePickerCompact .chips{margin:3px 0 7px}
+.devicePickerCompact .deviceModel{margin:7px 0 8px;color:#53647c;font-size:12px}
+.devicePickerCompact .deviceModel select{min-height:44px;padding:8px 10px;margin-top:3px;border-radius:10px;background:#f7f9fc}
+.deviceModelTitle{font-size:17px;font-weight:800;line-height:1.25;margin:9px 0 7px}
+.deviceConfiguration{display:grid;gap:7px}
+.compactVariantGroup{border:0;min-width:0;padding:0;margin:0}
+.compactVariantGroup>legend{font-size:11px;color:#64758d;font-weight:750;letter-spacing:.025em;margin:0 0 4px;padding:0}
+.compactVariantChips{display:flex;flex-wrap:wrap;gap:5px}
+.compactVariantChips>button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px;max-width:100%;padding:5px 10px;border:1px solid #dce4ef;border-radius:9px;background:#f4f7fb;color:#34435d;font-size:13px;font-weight:700;line-height:1.15;overflow-wrap:anywhere}
+.compactVariantChips>button[aria-pressed=true]{border-color:#244bdb;background:#eaf0ff;color:#244bdb;font-weight:800}
+.compactVariantChips>button:disabled{opacity:.62;background:#f8f9fb;color:#617185;border-color:#e2e6ed}
+.compactVariantChips>button:disabled small{font-size:10px;color:#a13c39;white-space:nowrap}
+.fixedDeviceSpecs{display:flex;align-items:center;flex-wrap:wrap;gap:3px 0;font-size:12px;font-weight:700;color:#53647c;line-height:1.4;padding:8px 10px;border-radius:9px;background:#f5f7fb}
+.fixedDeviceSpecs>span+span::before{content:"·";margin:0 6px;color:#8593a7}
+.deviceSelected{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f0f5ff;border:1px solid #dce6fd;border-radius:12px;padding:10px;margin-top:9px}
+.deviceSelectedInfo{display:grid;gap:4px;min-width:0}
+.deviceSelectedInfo>small{font-size:10px;color:#66758b;overflow-wrap:anywhere}
+.deviceStockStatus{font-size:12px;color:#9f2939;line-height:1.3}
+.deviceStockStatus[data-available=true]{color:#166d45}
+.deviceSelected>strong{font-size:19px;letter-spacing:-.035em;font-weight:850;color:#244bdb;text-align:right;white-space:nowrap}
+.devicePickerCompact .primaryWide{margin:8px 0 0;min-height:46px;font-size:14px;border-radius:11px;white-space:normal;text-align:center}
+.posLayout[data-picker-open=true] .posCheckout{position:static;bottom:auto;box-shadow:none}
+@media(max-width:370px){.deviceSelected{flex-wrap:wrap}.deviceSelected>strong{font-size:18px}.compactVariantChips>button{padding-inline:8px}}
