@@ -5,6 +5,7 @@ import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
 import {getStore} from "@netlify/blobs";
 import {SharedBlobStore} from "../lib/m238-shared-blob-store.ts";
+import {VercelNativeBlobStore} from "../lib/m238-vercel-blob-store.ts";
 const MAX=4*1024*1024;
 const digest=(v)=>createHash("sha256").update(typeof v==="string"?v:new Uint8Array(v)).digest("hex");
 const requireReady=(obj)=>{if(!obj||!obj.etag)throw Error("Source object or version unavailable; stop migration.");return obj};
@@ -52,7 +53,11 @@ async function main(){
  if(!siteID||!token)throw Error("Netlify source credentials required.");
  const options={siteID,token,region:"ap-southeast-1",consistency:"strong"};
  const tickets=getStore({...options,name:"m238-price-ticket-v1"}),queue=getStore({...options,name:"m238-transaction-queue-v1"});
- let ticketTarget,queueTarget;if(apply){
+ let ticketTarget,queueTarget;if(apply&&args.has("--target-vercel")){
+  const storeId=process.env.BLOB_STORE_ID;
+  if(!storeId||!process.env.VERCEL_OIDC_TOKEN||process.env.M238_VERCEL_BLOB_RELEASE_READY==="1")throw Error("Native Vercel target requires isolated private store, local OIDC, and release flag off.");
+  ticketTarget=new VercelNativeBlobStore("price-ticket",storeId);queueTarget=new VercelNativeBlobStore("queue",storeId);
+ }else if(apply){
   const url=process.env.M238_SHARED_STORAGE_URL,key=process.env.M238_SHARED_STORAGE_TOKEN;
   if(!url||!key)throw Error("Private gateway target credentials required.");
   ticketTarget=new SharedBlobStore(url,key,"price-ticket");queueTarget=new SharedBlobStore(url,key,"queue");

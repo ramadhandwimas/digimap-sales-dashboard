@@ -2,6 +2,7 @@ import {isLoginDesignPreview} from "@/lib/m238-login-preview";
 import {getStore} from "@netlify/blobs";
 import {priceTicketRequestHostname} from "@/lib/price-ticket-platform";
 import {sharedStorageEnabled,sharedStore,sharedProductionHosts} from "@/lib/m238-shared-blob-store";
+import {vercelNativeStorageEnabled,vercelNativeStore} from "@/lib/m238-vercel-blob-store";
 import {PriceTicketBlobCatalog,type AtomicBlobStore} from "@/lib/price-ticket-blob-store";
 
 // A production-only flag must be set in Netlify Functions, not in a public env
@@ -18,6 +19,7 @@ export function netlifyTicketCatalog(){
   };
   return new PriceTicketBlobCatalog(previewStore);
  }
+ if(vercelNativeStorageEnabled())return new PriceTicketBlobCatalog(vercelNativeStore("price-ticket",priceTicketRequestHostname()));
  // The existing Netlify default stays unchanged until verified shared cutover.
  if(sharedStorageEnabled()){
   const host=priceTicketRequestHostname();

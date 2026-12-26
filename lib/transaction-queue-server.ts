@@ -2,6 +2,7 @@ import {isLoginDesignPreview} from "./m238-login-preview";
 import {getStore} from "@netlify/blobs";
 import {readPromoSoh} from "./promo-board-soh";
 import {sharedStorageEnabled,sharedStorageReady,sharedStore,sharedProductionHosts} from "./m238-shared-blob-store";
+import {vercelNativeStorageEnabled,vercelNativeStorageReady,vercelNativeStore} from "./m238-vercel-blob-store";
 import {getSheetRanges} from "./google-sheets";
 import {MASTER_ID} from "./accessory-pricelist-store";
 import {readActivePromoCatalog} from "./promo-board-store";
@@ -16,11 +17,13 @@ import {TransactionQueueStore,type QueueBlobStore} from "./transaction-queue-sto
 function creds(){const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;if(!email||!key)throw Error("Koneksi katalog belum tersedia.");return {email,key}}
 export function queueStorageReady(host:string){
  if(isLoginDesignPreview())return false;
+ if(vercelNativeStorageEnabled())return vercelNativeStorageReady(process.env,host);
  if(sharedStorageEnabled())return sharedProductionHosts.has(host)&&sharedStorageReady();
  return host==="m238.netlify.app"&&process.env.M238_NETLIFY_RELEASE_READY==="1"&&(!process.env.CONTEXT||process.env.CONTEXT==="production");
 }
 export function queueStore(host:string){
  if(!queueStorageReady(host))throw Error("Penyimpanan antrean belum diaktifkan pada hosting ini.");
+ if(vercelNativeStorageEnabled())return new TransactionQueueStore(vercelNativeStore("queue",host));
  if(sharedStorageEnabled())return new TransactionQueueStore(sharedStore("queue"));
  return new TransactionQueueStore(getStore({name:"m238-transaction-queue-v1",region:"ap-southeast-1",consistency:"strong"}) as unknown as QueueBlobStore);
 }
