@@ -39,3 +39,62 @@
 @media(max-width:480px){.top{padding-bottom:8px}.tabs{margin-bottom:9px}.tabs button{min-height:42px}.demo{padding:9px;margin-bottom:8px;gap:4px}.demo button{min-height:36px;padding:6px 9px;font-size:11px}.saleTools,.saleCart{padding:11px}.saleLayout{gap:8px}.saleHeading,.cartHeading{margin-bottom:8px}.saleHeading h2,.cartHeading h2{font-size:17px}.saleHeading>button{min-height:42px}.saleScan,.quickSearch{margin-bottom:6px}.saleCategories button{min-height:49px}.overlay:has(.reviewPanel){align-items:end;padding:9px 9px calc(9px + env(safe-area-inset-bottom))}.reviewPanel{padding:14px}}
 @media(max-width:360px){.saleDockInner>button:last-child{font-size:11px;padding-inline:6px}.saleDockInner>button:last-child svg{width:14px}.saleCart .qty button{width:31px;height:37px}}
 .reviewDialog{position:fixed;inset:0;margin:auto;border:0;padding:0;width:min(calc(100% - 18px),490px);max-height:calc(100% - 18px);background:transparent;border-radius:19px}.reviewDialog::backdrop{background:#15203a99}.reviewDialog .reviewPanel{width:100%}@media(max-width:480px){.reviewDialog{margin:auto auto calc(9px + env(safe-area-inset-bottom))}}
+
+/* Approved M238 POS visual: independent header, split customer, three entry tiles,
+   individual rows and full-width checkout. Same CSS on preview and production. */
+.root{background:#f3f5fa;color:#17243d;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(24px + env(safe-area-inset-bottom));max-width:780px}
+.posHeader{display:flex;align-items:center;gap:11px;margin:0 0 17px}
+.posHeader>a,.posCartButton{height:39px;width:39px;display:grid;place-items:center;border:1px solid #dce3ef;background:#fff;border-radius:12px;color:#17243d;text-decoration:none;flex-shrink:0}
+.posHeader>div{min-width:0;flex:1}.posHeader span{display:block;color:#65758d;font-size:11px;line-height:1.2;font-weight:750;letter-spacing:.015em}.posHeader h1{margin:2px 0 0;font-size:23px;line-height:1.13;font-weight:850;letter-spacing:-.025em}
+.posCartButton{width:48px;height:39px;color:#2459e9;position:relative}.posCartButton b{position:absolute;right:-5px;top:-7px;background:#e83c4a;color:white;border-radius:100%;min-width:17px;height:17px;display:grid;place-items:center;font-size:11px;padding:0 3px}
+.posTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 12px}
+.posTabs button{min-height:38px;min-width:0;background:#fff;color:#65758d;border:1px solid #dce3ef;border-radius:13px;font-size:14px;font-weight:500;padding:5px 3px}
+.posTabs button[aria-pressed=true],.posLobs button[aria-pressed=true]{background:#e4ebfd;color:#2552d7;border-color:#e4ebfd;font-weight:800}
+.posLayout,.posPriceLayout{display:grid;gap:12px;margin:0 auto;max-width:690px}
+.posCustomer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border:1px solid #dbe3ef;border-radius:15px;background:#fff;padding:11px 12px;gap:0}
+.posCustomer .posCustomerField{display:flex;flex-direction:column;min-width:0;justify-content:center;text-align:left;background:transparent;color:#142039;border:0;padding:0 7px 0 0;margin:0;gap:5px}
+.posCustomer .posCustomerField:nth-child(2){border-left:1px solid #e0e6f1;padding-left:12px}
+.posCustomerField>span{color:#64738c;font-weight:800;font-size:10px;line-height:1.3}
+.posCustomerField>b{font-size:15px;font-weight:850;color:#2555df;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.posCustomer .posCustomerField select{margin:0;padding:0 4px 0 0;min-height:32px;background:transparent;border:0;border-radius:0;font-size:16px;font-weight:800;text-overflow:ellipsis}
+.posMemberPanel{grid-column:1/-1;border-top:1px solid #e2e8f2;margin-top:12px;padding-top:6px}
+.posMemberPanel .secondary{margin:0 0 3px}
+.posTools{min-width:0}
+.posScanBanner{display:flex;align-items:center;gap:11px;background:#e5edff;border:0;border-radius:15px;color:#2454df;width:100%;text-align:left;padding:10px 11px;min-height:56px}
+.posScanBanner>span:nth-child(2){flex:1;min-width:0}.posScanBanner b,.posScanBanner small{display:block;line-height:1.25}.posScanBanner b{font-size:17px;font-weight:850}.posScanBanner small{font-size:12px;margin-top:2px}
+.posScanIcon{width:38px;height:38px;display:grid;place-items:center;border-radius:10px;background:#2554d6;color:white;flex:none}
+.posScanBanner>svg{width:16px;flex:none;transition:transform .12s}.posScanBanner[aria-expanded=true]>svg{transform:rotate(90deg)}
+.posScanPanel,.catalogPanel{margin-top:8px;border:1px solid #dce3ef;background:#fff;border-radius:14px;padding:11px}
+.posScanPanel .primaryWide{margin:0 0 8px;min-height:41px;justify-content:center}.posScanPanel .scan{margin-bottom:7px}.posScanPanel .quickSearch{margin:0}
+.posSectionHeading,.posSectionTop h2{font-size:17px;font-weight:850;letter-spacing:-.015em;margin:0;line-height:1.2}
+.posSectionHeading{margin:13px 0 9px}
+.posCategories{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.posCategories button{display:grid;justify-items:center;align-content:center;gap:6px;min-height:70px;background:white;color:#16243b;border:1px solid #dce3ef;border-radius:13px;font-size:13px;font-weight:850;padding:7px 3px}
+.posCategories button svg{width:22px;height:22px;color:#2858e7}.posCategories button[data-category="Accessories"] svg{color:#6352dd}.posCategories button[data-category="Protection"] svg{color:#008b67}
+.posCategories button[aria-pressed=true]{border-color:#2858e7;background:#edf2ff}
+.posCart,.posPriceLayout{min-width:0}.posSectionTop{display:flex;align-items:center;justify-content:space-between;gap:7px;margin:0 0 8px}
+.posSectionTop>span{font-size:12px;color:#65758d;white-space:nowrap}
+.posLines{display:grid;gap:9px;min-width:0}
+.posLine,.posPriceRow{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:9px;background:#fff;border:1px solid #dce3ef;border-radius:14px;padding:11px 10px;min-height:79px;width:100%;text-align:left;color:#18253e}
+.posLineText{min-width:0;display:flex;flex-direction:column;gap:3px}.posLineText>b{font-size:15px;line-height:1.25;overflow-wrap:anywhere}.posLineText>span{font-size:11px;color:#64738c;line-height:1.3;overflow-wrap:anywhere}.posLineText>small{font-size:11px;color:#64738c;font-weight:800;line-height:1.3}.posLineText>small[data-instock=true]{color:#008b67}
+.posItemIcon{height:42px;width:42px;border-radius:12px;background:#e7edfd;color:#2654df;display:grid;place-items:center;flex:none}.posItemIcon[data-category=Protection]{color:#008b67;background:#e5f5ee}.posItemIcon[data-category=Provider]{color:#654ad8}
+.posLinePrice{display:grid;justify-items:end;gap:6px;align-self:center;min-width:0}.posLinePrice>strong,.posPriceRow>strong{font-size:13px;font-weight:850;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.posQty{display:grid;grid-template-columns:23px 24px 23px;align-items:center;justify-content:center;background:#f0f3fa;border:1px solid #dce3ef;border-radius:8px;height:27px;color:#18253e}
+.posQty button{height:26px;display:grid;place-items:center;border:0;background:transparent;color:#2858e5;padding:0}.posQty>b{text-align:center;font-size:12px}
+.posRecommend{border:1px solid #dce3ef;border-radius:13px;background:#fff;margin-top:10px;padding:0 11px}
+.posRecommend summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:43px;list-style:none;cursor:pointer;font-size:13px}.posRecommend summary::-webkit-details-marker{display:none}.posRecommend summary>span{color:#2454df;font-weight:800}.posRecommend[open] summary>span{font-size:0}.posRecommend[open] summary>span:after{content:"Tutup";font-size:13px}
+.posRecommend .recommend{margin:0 0 9px}
+.posCheckout,.posPriceFooter{border:1px solid #dce3ef;background:#fff;border-radius:18px;padding:13px 13px 9px;margin-top:4px}
+.posTotal{display:flex;justify-content:space-between;align-items:center;gap:6px}.posTotal>span,.posCheckout>p,.posPriceFooter>p{color:#65758d;font-size:13px}.posTotal strong{font-size:21px;white-space:nowrap;font-weight:850;letter-spacing:-.02em}.posCheckout>p,.posPriceFooter>p{margin:5px 0 13px}
+.posPrimary{background:#2554d6;color:#fff;border:0;border-radius:14px;width:100%;min-height:53px;font-size:16px;font-weight:850;cursor:pointer;padding:10px 8px;display:grid;place-items:center;text-align:center}
+.posCheckout>small,.posPriceFooter>small{display:block;text-align:center;margin:9px 0 0;color:#65758d;font-size:9px;font-weight:800;line-height:1.3}
+.posPriceSearch{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #dce3ef;padding:0 12px;border-radius:13px;color:#65758d}
+.posPriceSearch input:not([type=checkbox]){border:0;background:transparent;padding:7px 0;font-size:15px;min-height:46px}.posPriceSearch svg{flex-shrink:0}
+.posPriceLayout .posTabs{margin:0}.posPriceLayout .posSectionTop{margin:2px 0 0}.posLobs{display:flex;gap:5px;overflow:auto;padding:1px 0}
+.posLobs button{min-width:calc((100% - 15px)/4);min-height:34px;flex-shrink:0;background:#fff;border:1px solid #dce3ef;border-radius:12px;color:#65758d;font-size:13px;padding:4px 7px}
+.posPriceRow>strong{align-self:center}.posPriceFooter>b{display:block;font-size:15px;font-weight:850}.posPriceFooter>small{font-size:11px;font-weight:500}
+.posMuted{color:#64738c;padding:14px;background:white;border:1px solid #dce3ef;border-radius:13px}
+@media(min-width:620px){.root:not(.demoPhone){padding-inline:24px}.root:not(.demoPhone) .posHeader{max-width:690px;margin-inline:auto}.root:not(.demoPhone)>.posTabs{max-width:690px;margin-inline:auto}.root:not(.demoPhone) .posLine,.root:not(.demoPhone) .posPriceRow{grid-template-columns:48px minmax(0,1fr) auto}.root:not(.demoPhone) .posLinePrice>strong,.root:not(.demoPhone) .posPriceRow>strong{font-size:16px}.root:not(.demoPhone) .posLineText>b{font-size:16px}.root:not(.demoPhone) .posLineText>span,.root:not(.demoPhone) .posLineText>small{font-size:13px}}
+@media(max-width:380px){.root{padding-inline:12px}.posLine,.posPriceRow{grid-template-columns:36px minmax(0,1fr) auto;gap:6px;padding:9px 8px}.posItemIcon{width:36px;height:36px}.posLineText>b{font-size:14px}.posLinePrice>strong,.posPriceRow>strong{font-size:12px}.posTotal strong{font-size:20px}.posCustomer .posCustomerField select{font-size:14px}}
+
+.demoPhone{max-width:420px}.root .posPrimary{font-size:16px;font-weight:850}.posCheckout{position:sticky;bottom:8px;z-index:8;box-shadow:0 6px 18px #1420390e}

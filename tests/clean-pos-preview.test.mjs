@@ -8,7 +8,7 @@ test("cart tabs share the same draft and upload surface is separately routed",()
  assert.match(cart,/<PromoBoard surface="cart"\/>/);
  assert.match(cart,/setReviewOpen\(true\)/);
  assert.match(cart,/onClick=\{\(\)=>void submit\(\)\}/);
- assert.match(board,/surface==="upload"\?"manage":"pricelist"/);
+ assert.match(board,/surface==="upload"\?"manage":promoOnly\?"promo":"pricelist"/);
  assert.match(board,/surface==="legacy"&&heldUpload/);
  assert.match(read("app/price-upload/page.tsx"),/surface="upload"/);
  assert.match(read("components/mobile-dashboard-more.tsx"),/\["price-upload","Upload Data"/);
@@ -18,7 +18,7 @@ test("synthetic preview route is isolated from production and tracking writes",(
  const page=read("app/workspace-preview/page.tsx"),preview=read("app/workspace-preview/workspace-preview.tsx"),proxy=read("proxy.ts");
  assert.match(page,/if\(!isLoginDesignPreview\(\)\)notFound\(\)/);
  assert.match(proxy,/pathname === "\/workspace-preview"\) && isLoginDesignPreview\(\)/);
- assert.match(preview,/<TransactionQueue demo\/>/);
+ assert.match(preview,/<TransactionQueue demo showExample\/>/);
  assert.doesNotMatch(preview,/fetch\(/);
  assert.match(read("components/dashboard-access-tracker.tsx"),/path==="\/workspace-preview"\)return/);
  assert.match(read("components/dashboard-presence-tracker.tsx"),/path==="\/workspace-preview"\)return/);
@@ -30,10 +30,14 @@ test("actual Jualan screen and demo share POS tools, cart and explicit review",(
  assert.match(p,/aria-label="Cari produk"/);
  assert.match(p,/aria-label="Kategori barang"/);
  assert.match(p,/aria-labelledby="m238-pos-cart"/);
- assert.match(p,/styles\.customerMini/);
+ assert.match(p,/styles\.posCustomer/);
+ assert.ok(p.indexOf("posCustomer")<p.indexOf("m238-pos-tools"));
+ assert.match(p,/demo&&showExample\?/);
+ assert.match(p,/styles\.posCategories/);
+ assert.match(p,/styles\.posPriceRow/);
  assert.ok(p.indexOf("m238-pos-tools")<p.indexOf("m238-pos-cart"),"scan/search precede cart");
- assert.match(p,/styles\.saleDock/);
- assert.match(css,/\.saleDock\{position:fixed/);
+ assert.match(p,/styles\.posCheckout/);
+ assert.match(css,/\.posCheckout\{position:sticky/);
  assert.match(p,/<dialog ref=\{reviewRef\}/);
  assert.match(p,/dialog\.showModal\(\)/);
  assert.match(p,/stockError=lines\.some/);
