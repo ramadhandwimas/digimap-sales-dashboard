@@ -52,3 +52,26 @@
     isolation: isolate;
   }
 }
+
+/* The native file chooser must remain selectable when the installed PWA
+   reports a smaller visual viewport or returns from the Files app. */
+.pb-upload-back,.pb-upload-close { min-height:44px;min-width:44px;touch-action:manipulation;flex-shrink:0 }
+.pb-upload-close { display:grid;place-items:center;border:1px solid #dbe4f2;border-radius:12px }
+.pb-upload-back[aria-disabled="true"] { opacity:.45;cursor:not-allowed }
+.pb-upload-layer { box-sizing:border-box }
+.pb-upload-sheet input[type=file],.pb-acc-upload input[type=file] { max-width:100%;min-width:0;min-height:44px;font-size:16px;box-sizing:border-box }
+@media (max-width:640px) {
+  .pb-upload-layer {
+    overflow:hidden;padding-top:max(12px,env(safe-area-inset-top));
+    padding-inline:max(8px,env(safe-area-inset-left));padding-bottom:env(safe-area-inset-bottom);
+  }
+  .pb-upload-layer > .pb-upload-sheet {
+    width:100%;max-width:100%;min-height:0;max-height:100%;
+    overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;
+    -webkit-overflow-scrolling:touch;touch-action:pan-y;
+    padding-bottom:20px;border-radius:24px;
+  }
+  .pb-page[data-pb-upload] .pb-upload-back {max-width:42%;white-space:normal;text-align:left}
+  .pb-page[data-pb-upload] .pb-acc-upload {min-width:0;overflow-wrap:anywhere}
+  .pb-page[data-pb-upload] .pb-upload-issues {max-height:min(42vh,340px);overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+}

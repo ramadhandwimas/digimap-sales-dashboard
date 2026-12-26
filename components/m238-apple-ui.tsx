@@ -8,9 +8,14 @@ export default function M238AppleUI() {
 
   useEffect(() => {
 
-    setHidden(true);
+    const returnToCashier=new URLSearchParams(window.location.search).get("section")==="kasir";
+    setHidden(!returnToCashier);
     document.body.classList.add("m238-apple-ui");
-    document.body.classList.add("m238-sidebar-hidden");
+    document.body.classList.toggle("m238-sidebar-hidden",!returnToCashier);
+    if(returnToCashier){
+      const url=new URL(window.location.href);url.searchParams.delete("section");
+      window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
+    }
 
     const setSidebarHidden = (next: boolean) => {
       setHidden(next);

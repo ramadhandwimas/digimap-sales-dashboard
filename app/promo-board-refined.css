@@ -187,3 +187,5 @@
 @media (min-width: 641px) {
   .pb-accessory-catalog .pb-acc-sheet { max-width: 540px; margin-inline:auto; }
 }
+
+.pb-page .pb-upload-back {min-height:44px;min-width:44px;touch-action:manipulation}

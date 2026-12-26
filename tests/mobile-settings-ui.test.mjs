@@ -251,7 +251,8 @@ test("Kasir removes duplicate Daily Sales, opens Antrean tab, and preserves retu
   assert.equal(text(view.root.findByType("h1")),"Kasir");assert.equal(button(view,"Daily Sales"),undefined);
   await act(async()=>button(view,"Antrean Transaksi").props.onClick());
   await act(async()=>button(view,"Price Ticket").props.onClick());
-  assert.deepEqual(paths,["/transaction-queue?from=kasir&view=queue","/price-ticket?from=kasir"]);
+  await act(async()=>button(view,"Upload Data").props.onClick());
+  assert.deepEqual(paths,["/transaction-queue?from=kasir&view=queue","/price-ticket?from=kasir","/price-upload?from=kasir"]);
   await act(async()=>view.root.findByProps({"aria-label":"Kembali ke More"}).props.onClick());assert.ok(button(view,"Kasir"));assert.equal(button(view,"Price Ticket"),undefined);
  }finally{window.location=saved;if(view)await act(async()=>view.unmount())}
 });

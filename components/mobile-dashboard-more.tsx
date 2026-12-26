@@ -43,7 +43,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
   if(busy)return;
   if(action==="transaction-queue"){window.location.assign("/transaction-queue?from=kasir&view=queue");return}
   if(action==="price-ticket"){window.location.assign("/price-ticket?from=kasir");return}
-  if(action==="price-upload"){window.location.href="/price-upload";return}
+  if(action==="price-upload"){window.location.assign("/price-upload?from=kasir");return}
   if(Object.hasOwn(titles,action))navigate(action as Screen);else onAction(action)
  };
 

@@ -45,7 +45,8 @@ export default function RootLayout({
     try {
       var standalone = navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
       if (standalone) document.documentElement.dataset.m238Webapp = "true";
-      if (navigator.standalone === true) document.documentElement.dataset.m238IosWebapp = "true";
+      var appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      if (standalone && (navigator.standalone === true || appleTouch)) document.documentElement.dataset.m238IosWebapp = "true";
     } catch (_) {}
     try {
       var saved = localStorage.getItem("m238-theme");

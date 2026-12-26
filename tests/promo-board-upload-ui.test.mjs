@@ -138,3 +138,22 @@ test('repeat year typo shows verified correction before activation and leaves hi
   assert.deepEqual(calls,[['preview',null],['activate','base']]);
  }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch}
 });
+
+test("Upload Data returns to Kasir from its overview and to Upload Data from nested history/changes",async()=>{
+ const originalFetch=globalThis.fetch;let view;
+ globalThis.fetch=async()=>response({active:preview,history:[],comparison:null});
+ try{
+  await act(async()=>{view=create(React.createElement(Board,{surface:"upload",backHref:"/?section=kasir"}));await tick()});
+  assert.equal(view.root.findByProps({"aria-label":"Kembali ke Kasir"}).props.href,"/?section=kasir");
+  await act(async()=>button(view,"Perubahan Harga").props.onClick());
+  assert.equal(view.root.findAllByProps({"aria-label":"Kembali ke Kasir"}).length,0);
+  await act(async()=>view.root.findByProps({"aria-label":"Kembali ke Upload Data"}).props.onClick());
+  assert.equal(view.root.findByProps({"aria-label":"Kembali ke Kasir"}).props.href,"/?section=kasir");
+  await act(async()=>button(view,"Riwayat Upload").props.onClick());
+  await act(async()=>view.root.findByProps({"aria-label":"Kembali ke Upload Data"}).props.onClick());
+  await act(async()=>button(view,"Upload Pricelist Device").props.onClick());
+  assert.ok(view.root.findByProps({"aria-label":"Pilih file pricelist Device"}));
+  await act(async()=>view.root.findByProps({"aria-label":"Tutup upload"}).props.onClick());
+  assert.equal(view.root.findByProps({"aria-label":"Kembali ke Kasir"}).props.href,"/?section=kasir");
+ }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch}
+});

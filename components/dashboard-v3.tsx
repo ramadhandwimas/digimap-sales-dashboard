@@ -333,6 +333,10 @@ fileRef = useRef<HTMLInputElement>(null),
 
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("section")==="kasir") {
+      setOpenGroups({ dashboard:false, "target-focus":false, kasir:true, "stock-tools":false, administration:false, reporting:false, system:false });
+      return;
+    }
     if (window.matchMedia("(max-width: 1023px)").matches) {
       setOpenGroups({
         dashboard: false,
@@ -541,7 +545,7 @@ fileRef = useRef<HTMLInputElement>(null),
         label: "Kasir",
         icon: CreditCard,
         items: [
-          { key: "transaction-queue", label: "Antrean Transaksi", icon: CreditCard, href: "/transaction-queue" },
+          { key: "transaction-queue", label: "Antrean Transaksi", icon: CreditCard, href: "/transaction-queue?from=kasir&view=queue" },
           { key: "daily-summary", label: "Daily Summary", icon: ClipboardList },
           { key: "mading", label: "Mading", icon: FileSpreadsheet },
           { key: "cashier-spw", label: "Upload SPW", icon: Upload },
@@ -550,12 +554,12 @@ fileRef = useRef<HTMLInputElement>(null),
           { key: "cashier-compile", label: "Compile Data M996", icon: FileSpreadsheet },
           { key: "cashier-invoices", label: "Cek Invoice Exchange/Cancel", icon: FileSpreadsheet },
           { key: "bnpl", label: "BNPL & Trade-In", icon: CreditCard },
-          { key: "price-upload", label: "Upload Data", icon: Tag, href: "/price-upload" },
+          { key: "price-upload", label: "Upload Data", icon: Tag, href: "/price-upload?from=kasir" },
           { key: "cashier-device", label: "Perbarui Master Device", icon: Upload },
           { key: "cashier-accessory", label: "Perbarui Master Aksesoris", icon: Upload },
           { key: "cashier-vas", label: "Perbarui Master VAS", icon: Upload },
           { key: "cashier-copas-repair", label: "Perbaiki Data Copas", icon: WandSparkles },
-          { key: "price-ticket", label: "Price Ticket", icon: FileSpreadsheet, href: "/price-ticket" },
+          { key: "price-ticket", label: "Price Ticket", icon: FileSpreadsheet, href: "/price-ticket?from=kasir" },
           { key: "cashier-labels", label: "Tom & Jerry", icon: Tag, href: "/tom-jerry" },
           { key: "cashier-spw-clear", label: "Clear SPW (Admin)", icon: ClipboardCheck },
         ],

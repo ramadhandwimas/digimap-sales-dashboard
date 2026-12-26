@@ -819,8 +819,8 @@ html.dark body.m238-apple-ui .recharts-default-tooltip {
 /* Installed web apps have no browser Back toolbar. Reserve the iOS status
    bar before every dashboard navigation control, without moving desktop or
    normal Safari layouts. Older WebKit may briefly report an empty inset. */
-:root { --m238-webapp-safe-top: env(safe-area-inset-top, 0px); }
-html[data-m238-ios-webapp="true"] { --m238-webapp-safe-top: max(48px, env(safe-area-inset-top, 0px)); }
+:root { --m238-webapp-safe-top: env(safe-area-inset-top, 0px); --m238-webapp-safe-bottom: env(safe-area-inset-bottom, 0px); }
+html[data-m238-ios-webapp="true"] { --m238-webapp-safe-top: max(48px, env(safe-area-inset-top, 0px)); --m238-webapp-safe-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
 .m238-webapp-route-nav { display:none; }
 
 @media (max-width:1023px) {
@@ -911,3 +911,41 @@ html[data-m238-ios-webapp="true"] { --m238-webapp-safe-top: max(48px, env(safe-a
   }
 }
 @media print { .m238-webapp-route-nav { display:none !important; } }
+
+/* Installed mobile app: keep the navigation target and upload controls within
+   the usable viewport, including older WebKit's temporary zero-inset report. */
+@media (max-width:1023px) {
+  html[data-m238-webapp="true"] .m238m-app:not(.lc-page) .m238m-bottom {
+    bottom:calc(10px + var(--m238-webapp-safe-bottom)) !important;
+  }
+  html[data-m238-webapp="true"] .m238m-app:not(.lc-page) .m238m-sheet-layer {touch-action:pan-y !important}
+  html[data-m238-webapp="true"] .m238m-app:not(.lc-page) .m238m-content {
+    padding-bottom:calc(98px + var(--m238-webapp-safe-bottom)) !important;
+  }
+  html[data-m238-webapp="true"] [data-pos-workspace] {
+    padding-top:calc(12px + var(--m238-webapp-safe-top)) !important;
+    padding-bottom:calc(24px + var(--m238-webapp-safe-bottom)) !important;
+  }
+  html[data-m238-webapp="true"] [data-pos-workspace] > header {
+    position:sticky;top:var(--m238-webapp-safe-top);z-index:20;
+    background:#f3f5fa;padding:5px 0;margin-bottom:12px;
+  }
+  html[data-m238-webapp="true"] [data-pos-workspace] > header > a {
+    min-width:44px;min-height:44px;touch-action:manipulation;
+  }
+  html[data-m238-webapp="true"] [data-pos-workspace] [aria-label="Ringkasan checkout"] {
+    bottom:calc(8px + var(--m238-webapp-safe-bottom));
+  }
+  html[data-m238-webapp="true"] .pb-page[data-pb-upload] {
+    min-height:100vh;min-height:100dvh;
+    padding-bottom:calc(28px + var(--m238-webapp-safe-bottom)) !important;
+  }
+  html[data-m238-webapp="true"] .pb-page[data-pb-upload] > div > .pb-toolbar {
+    position:sticky;top:0;z-index:30;background:#f7f8fc;
+  }
+  html.dark[data-m238-webapp="true"] .pb-page[data-pb-upload] > div > .pb-toolbar {background:#10151f}
+  html[data-m238-webapp="true"] .pb-upload-layer {
+    padding-top:calc(8px + var(--m238-webapp-safe-top));
+    padding-bottom:var(--m238-webapp-safe-bottom);
+  }
+}

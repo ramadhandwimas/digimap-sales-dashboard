@@ -268,7 +268,7 @@ test("mobile Promo Board explains incomplete and unread SOH without hiding conte
 test("desktop sidebar keeps Upload Data separate from cart pricelist without fallback duplication",()=>{
  const dashboard=fs.readFileSync(new URL("../components/dashboard-v3.tsx",import.meta.url),"utf8");
  const fallback=fs.readFileSync(new URL("../components/m238-promo-board-navigation.tsx",import.meta.url),"utf8");
- assert.match(dashboard,/key: "price-upload"[\s\S]*label: "Upload Data"[\s\S]*href: "\/price-upload"/);
+ assert.match(dashboard,/key: "price-upload"[\s\S]*label: "Upload Data"[\s\S]*href: "\/price-upload\?from=kasir"/);
  assert.doesNotMatch(fs.readFileSync(new URL("../components/responsive-dashboard-entry.tsx",import.meta.url),"utf8"),/<M238PromoBoardNavigation/);
 });
 

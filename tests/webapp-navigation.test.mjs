@@ -27,7 +27,7 @@ test("every dedicated dashboard route has a working direct return without browse
  }
  assert.equal(route("/"),null);
  assert.match(read("components/price-ticket-workspace.tsx"),/<a href=\{backPath\} className=\{styles\.back\}/);
- assert.match(read("components/promo-board-v9.tsx"),/<a href="\/" className="inline-flex/);
+ assert.match(read("components/promo-board-v9.tsx"),/<a href=\{backHref\} className="inline-flex/);
  assert.match(read("components/transaction-queue.tsx"),/href=\{backPath\}/);
  assert.match(read("app/promo-board/page.tsx"),/redirect\("\/transaction-queue\?view=pricelist"\)/);
 });
@@ -53,4 +53,24 @@ test("classic hamburger, drawer, new mobile header, promo and Price Ticket all r
  assert.match(get(".m238-webapp-route-nav","padding"),/var\(--m238-webapp-safe-top\)/);
  assert.match(css,/\.m238-webapp-route-nav \{ display:none; \}/);
  assert.match(css,/@media print \{ \.m238-webapp-route-nav \{ display:none !important; \} \}/);
+});
+
+test("installed mobile app reserves safe top/bottom, sticky back, touch-scroll and native file input",()=>{
+ const mobile=read("app/promo-board/promo-board-mobile-fixes.css"),board=read("components/promo-board-v9.tsx"),page=read("app/price-upload/page.tsx");
+ assert.match(page,/cashierReturnPath\(from==="kasir"\?"from=kasir":""\)/);
+ assert.match(page,/surface="upload" backHref=\{backHref\}/);
+ assert.match(board,/Kembali ke Upload Data/);
+ assert.match(board,/if\(navigationBusy\)e.preventDefault\(\)/);
+ assert.match(css,/--m238-webapp-safe-bottom: max\(16px, env\(safe-area-inset-bottom, 0px\)\)/);
+ assert.match(css,/\[data-pos-workspace\] > header \{\s*position:sticky;top:var\(--m238-webapp-safe-top\)/);
+ assert.match(mobile,/\.pb-upload-layer > \.pb-upload-sheet \{[\s\S]*?max-height:100%;[\s\S]*?overflow-y:auto;[\s\S]*?touch-action:pan-y/);
+ assert.match(mobile,/input\[type=file\][^}]*font-size:16px/);
+ assert.match(layout,/navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1/);
+});
+
+test("classic layout opens the cashier drawer when returning from a cashier subpage",()=>{
+ const dashboard=read("components/dashboard-v3.tsx"),drawer=read("components/m238-apple-ui.tsx");
+ assert.match(dashboard,/href: "\/price-upload\?from=kasir"/);
+ assert.match(dashboard,/get\("section"\)==="kasir"[\s\S]*?kasir:true/);
+ assert.match(drawer,/setHidden\(!returnToCashier\)/);
 });
