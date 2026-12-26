@@ -26,9 +26,9 @@ test("every dedicated dashboard route has a working direct return without browse
    assert.equal(nav.props.children.props.href,"/",pathname);
  }
  assert.equal(route("/"),null);
- assert.match(read("components/price-ticket-workspace.tsx"),/<a href="\/" className=\{styles\.back\}/);
+ assert.match(read("components/price-ticket-workspace.tsx"),/<a href=\{backPath\} className=\{styles\.back\}/);
  assert.match(read("components/promo-board-v9.tsx"),/<a href="\/" className="inline-flex/);
- assert.match(read("components/transaction-queue.tsx"),/href=\{demo\?"\/workspace-preview":"\/"\}/);
+ assert.match(read("components/transaction-queue.tsx"),/href=\{backPath\}/);
  assert.match(read("app/promo-board/page.tsx"),/redirect\("\/transaction-queue\?view=pricelist"\)/);
 });
 test("standalone mode is detected before stored theme and route navigation is mounted globally",()=>{

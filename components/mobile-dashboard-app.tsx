@@ -171,6 +171,8 @@ function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>void;titl
 }
 
 export default function MobileDashboardApp(){
+  const [returnCashier,setReturnCashier]=useState(false);
+  useEffect(()=>{const url=new URL(window.location.href);if(url.searchParams.get("section")==="kasir"){setReturnCashier(true);setTab("more");url.searchParams.delete("section");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}},[]);
   const[moreTaskBusy,setMoreTaskBusy]=useState(false),[teamView,setTeamView]=useState<TeamView>("achievement");
   const[tab,setTab]=useState<Tab>("home"),[period,setPeriod]=useState(periodNow()),[draftPeriod,setDraftPeriod]=useState(periodNow()),[periodMode,setPeriodMode]=useState<"month"|"week">("month"),[draftPeriodMode,setDraftPeriodMode]=useState<"month"|"week">("month"),[selectedWeek,setSelectedWeek]=useState(""),[draftWeek,setDraftWeek]=useState(""),[activeRange,setActiveRange]=useState<{from:string;to:string}|null>(null),[sheet,setSheet]=useState<SheetName>(null),[moreKind,setMoreKind]=useState(""),[moreData,setMoreData]=useState<any>(null),[moreBusy,setMoreBusy]=useState(false);
   const[weekPeriods,setWeekPeriods]=useState<WeekPeriod[]>([]),[weekPeriodsState,setWeekPeriodsState]=useState<"idle"|"loading"|"ready"|"error">("idle");
@@ -507,7 +509,7 @@ export default function MobileDashboardApp(){
 
   const touchMove=(e:React.TouchEvent)=>{if(touchStart.current==null||window.scrollY>0)return;const delta=e.touches[0].clientY-touchStart.current;if(delta>90&&!refreshing){touchStart.current=null;clearDailyPhoto();void refresh()}};
 
-  return <div className="m238m-app" data-theme={themePreset} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset} onTouchStart={e=>{if(window.scrollY===0)touchStart.current=e.touches[0].clientY}} onTouchMove={touchMove} onTouchEnd={()=>{touchStart.current=null}}>
+  return <div className="m238m-app" data-theme={themePreset} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset} onTouchStart={e=>{if((e.target as HTMLElement).closest("dialog"))return;if(window.scrollY===0)touchStart.current=e.touches[0].clientY}} onTouchMove={touchMove} onTouchEnd={()=>{touchStart.current=null}}>
     <header className="m238m-header">
       <div style={{minWidth:0}}><span>M238 Dashboard</span><strong>Digimap PIM 2</strong></div>
       <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}>{tab==="home"?<HomeClosingReminder onOpen={()=>{setSalesMode("champion");setTab("sales");window.scrollTo(0,0)}}/>:null}<TransactionQueueShortcut count={homeQueue?homeQueue.waiting+homeQueue.checking:undefined}/>{tab!=="home"?<button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button>:null}<button onClick={()=>{clearDailyPhoto();void refresh()}} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
@@ -523,7 +525,7 @@ export default function MobileDashboardApp(){
       {tab==="team"&&overview?<TeamScreen view={teamView} setView={setTeamView} incentiveDates={activeDates} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
       {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly} weeklySummary={weeklySummary} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
       {tab==="admin"?<AdminScreen initialTab={adminStart} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
-      {tab==="more"?<MoreScreen theme={themePreset} motion={motionPreset} motionStyle={motionStyle} font={fontPreset} onTheme={applyTheme} onMotion={applyMotion} onMotionStyle={applyMotionStyle} onFont={applyFont} onAction={handleMore} onBusyChange={setMoreTaskBusy} onChanged={refreshSettingsData} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
+      {tab==="more"?<MoreScreen initialScreen={returnCashier?"kasir":"menu"} theme={themePreset} motion={motionPreset} motionStyle={motionStyle} font={fontPreset} onTheme={applyTheme} onMotion={applyMotion} onMotionStyle={applyMotionStyle} onFont={applyFont} onAction={handleMore} onBusyChange={setMoreTaskBusy} onChanged={refreshSettingsData} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
     </main>
 
     <nav aria-label="Navigasi utama" className="m238m-bottom" style={{"--m238m-active-index":String(["home","sales","team","report","more"].indexOf(tab==="admin"?"more":tab))} as CSSProperties}>
@@ -549,7 +551,7 @@ export default function MobileDashboardApp(){
         :themePreset==="alliance"
         ?[["home","Home",Shield],["sales","Sales",TrendingUp],["team","Team",Users],["report","Report",ClipboardCheck],["more","More",Settings]]
         :[["home","Home",Home],["sales","Sales",TrendingUp],["team","Team",Users],["report","Report",FileDown],["more","More",MoreHorizontal]]
-      ).map(([key,label,Icon])=><button key={String(key)} disabled={moreTaskBusy} aria-current={(tab===key||(tab==="admin"&&key==="more"))?"page":undefined} onClick={()=>setTab(key as Tab)} className={(tab===key||(tab==="admin"&&key==="more"))?"active":""}><span className="m238m-nav-icon"><Icon size={themePreset==="playful"?22:21}/></span><span className="m238m-nav-label">{String(label)}</span></button>)}
+      ).map(([key,label,Icon])=><button key={String(key)} disabled={moreTaskBusy} aria-current={(tab===key||(tab==="admin"&&key==="more"))?"page":undefined} onClick={()=>{setReturnCashier(false);setTab(key as Tab)}} className={(tab===key||(tab==="admin"&&key==="more"))?"active":""}><span className="m238m-nav-icon"><Icon size={themePreset==="playful"?22:21}/></span><span className="m238m-nav-label">{String(label)}</span></button>)}
     </nav>
 
     <Sheet open={sheet==="staff-report"} onClose={()=>setSheet(null)} title="Share Pencapaian Staff">

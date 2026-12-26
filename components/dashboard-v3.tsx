@@ -542,7 +542,6 @@ fileRef = useRef<HTMLInputElement>(null),
         icon: CreditCard,
         items: [
           { key: "transaction-queue", label: "Antrean Transaksi", icon: CreditCard, href: "/transaction-queue" },
-          { key: "daily", label: "Daily Sales", icon: TrendingUp },
           { key: "daily-summary", label: "Daily Summary", icon: ClipboardList },
           { key: "mading", label: "Mading", icon: FileSpreadsheet },
           { key: "cashier-spw", label: "Upload SPW", icon: Upload },

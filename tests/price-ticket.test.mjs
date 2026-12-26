@@ -292,5 +292,5 @@ test("mobile Price Ticket navigation respects the iOS status-bar safe area while
  assert.match(mobile,/\.header\{position:sticky;top:0;z-index:30;/);
  assert.match(mobile,/padding:calc\(14px \+ env\(safe-area-inset-top, 0px\)\)/);
  assert.match(mobile,/background:#f5f7fb/);
- assert.match(ui,/<header className=\{styles\.header\}><a href="\/" className=\{styles\.back\}>/);
+ assert.match(ui,/<header className=\{styles\.header\}><a href=\{backPath\} className=\{styles\.back\}/);
 });

@@ -25,7 +25,7 @@ test("synthetic preview route is isolated from production and tracking writes",(
 });
 test("actual Jualan screen and demo share POS tools, cart and explicit review",()=>{
  const p=read("components/transaction-queue.tsx"),css=read("components/transaction-queue.module.css");
- assert.match(read("app/transaction-queue/page.tsx"),/<TransactionQueue\/>/);
+ assert.match(read("app/transaction-queue/page.tsx"),/<TransactionQueue demo=\{preview\} demoScope="authenticated"\/>/);
  assert.match(p,/aria-label="Barcode atau SAP"/);
  assert.match(p,/aria-label="Cari produk"/);
  assert.match(p,/aria-label="Kategori barang"/);
@@ -42,4 +42,15 @@ test("actual Jualan screen and demo share POS tools, cart and explicit review",(
  assert.match(p,/dialog\.showModal\(\)/);
  assert.match(p,/stockError=lines\.some/);
  assert.match(p,/if\(demo\)\{const existing=readDemo\(\)/);
+});
+test("authenticated cart preview uses separate demo storage and still protects real APIs",()=>{
+ const page=read("app/transaction-queue/page.tsx"),cart=read("components/transaction-queue.tsx"),server=read("lib/transaction-queue-server.ts");
+ assert.match(page,/const preview=isLoginDesignPreview\(\)/);
+ assert.match(page,/dynamic="force-dynamic"/);
+ assert.match(cart,/m238-authenticated-preview-queue-v1/);
+ assert.match(cart,/localStorage.getItem\(demoKey\)/);
+ assert.match(cart,/localStorage.setItem\(demoKey/);
+ assert.match(server,/queueStorageReady\(host:string\)\{\s*if\(isLoginDesignPreview\(\)\)return false/);
+ assert.match(cart,/cashierReturnPath\(window.location.search/);
+ assert.match(read("components/price-ticket-workspace.tsx"),/cashierReturnPath\(window.location.search/);
 });

@@ -1,4 +1,5 @@
 "use client";
+import {cashierReturnPath} from "@/lib/cashier-return";
 import dynamic from "next/dynamic";
 const PromoBoard=dynamic(()=>import("./promo-board-v9"),{ssr:false});
 import {useEffect,useMemo,useRef,useState} from "react";
@@ -35,7 +36,7 @@ function QueueQR({id}:{id:string}){
  useEffect(()=>{let active=true;void import("@zxing/library").then(({QRCodeWriter,BarcodeFormat})=>{const matrix=new QRCodeWriter().encode("M238Q:"+id,BarcodeFormat.QR_CODE,0,0,new Map());let path="";for(let y=0;y<matrix.getHeight();y++)for(let x=0;x<matrix.getWidth();x++)if(matrix.get(x,y))path+="M"+x+" "+y+"h1v1h-1z";if(active)setQR({path,size:matrix.getWidth()})}).catch(()=>{});return()=>{active=false}},[id]);
  return qr?<svg role="img" aria-label="QR antrean M238" className={styles.qr} viewBox={`0 0 ${qr.size} ${qr.size}`} shapeRendering="crispEdges"><rect width={qr.size} height={qr.size} fill="white"/><path d={qr.path} fill="#142039"/></svg>:null;
 }
-export default function TransactionQueue({demo=false,showExample=false}:{demo?:boolean;showExample?:boolean}){
+export default function TransactionQueue({demo=false,showExample=false,demoScope="workspace"}:{demo?:boolean;showExample?:boolean;demoScope?:"workspace"|"authenticated"}){
  const[actor,setActor]=useState<QueueActor|null>(demo?sampleActor:null),[products,setProducts]=useState<QueueProduct[]>(demo?demoCatalog:[]),[aliases,setAliases]=useState<Record<string,string>>({}),[staff,setStaff]=useState(demo?demoStaff:[]),[loading,setLoading]=useState(!demo),[catalogDate,setCatalogDate]=useState(""),[stockUpdated,setStockUpdated]=useState(demo?"Contoh":"");
  const[tab,setTab]=useState<"cart"|"queue"|"pricelist">("cart"),[category,setCategory]=useState<QueueCategory|"Semua">("Device"),[query,setQuery]=useState(""),[scan,setScan]=useState(""),[camera,setCamera]=useState<"product"|"queue"|null>(null),[suggestions,setSuggestions]=useState<QueueProduct[]>([]),[notice,setNotice]=useState(""),[error,setError]=useState(""),[manual,setManual]=useState<QueueProduct|null>(null),[manualPrice,setManualPrice]=useState("");
  const[lines,setLines]=useState<QueueLine[]>(()=>demo&&showExample?demoCatalog.filter(p=>p.sku==="TEST-IP18PM-BG"||p.sku==="TEST-PM-CASE").map(product=>({product,qty:1,unitPrice:product.price!})):[]),[salesName,setSalesName]=useState(demo?demoStaff[0].name:""),[salesCode,setSalesCode]=useState(demo?"S001":""),[member,setMember]=useState(""),[nonMember,setNonMember]=useState(true),[orders,setOrders]=useState<QueueOrder[]>([]),[busy,setBusy]=useState(false),[selected,setSelected]=useState<string|null>(null),[checked,setChecked]=useState<string[]>([]),[filter,setFilter]=useState<"active"|"done">("active"),[queueCode,setQueueCode]=useState(""),[salesFilter,setSalesFilter]=useState(""),[deviceId,setDeviceId]=useState(""),[purchase,setPurchase]=useState<"Accessories"|"Protection"|"Provider"|"Device saja">("Accessories"),[brandFilter,setBrandFilter]=useState(""),[supplierFilter,setSupplierFilter]=useState(""),[accCategory,setAccCategory]=useState(""),[visibleCount,setVisibleCount]=useState(24);
@@ -43,6 +44,9 @@ export default function TransactionQueue({demo=false,showExample=false}:{demo?:b
  const idRef=useRef<string|null>(null),lock=useRef(false),reviewRef=useRef<HTMLDialogElement>(null);
  const [scanOpen,setScanOpen]=useState(false),[memberOpen,setMemberOpen]=useState(false),[priceQuery,setPriceQuery]=useState(""),[priceLob,setPriceLob]=useState("iPhone"),[priceLimit,setPriceLimit]=useState(4),[priceDetail,setPriceDetail]=useState<QueueProduct|null>(null),[fullPrice,setFullPrice]=useState(false);
  const priceDialog=useRef<HTMLDialogElement>(null);
+ const demoKey=demoScope==="authenticated"?"m238-authenticated-preview-queue-v1":DEMO_KEY;
+ const [backPath,setBackPath]=useState(demo&&demoScope==="workspace"?"/workspace-preview":"/");
+ useEffect(()=>setBackPath(cashierReturnPath(window.location.search,demo&&demoScope==="workspace"?"/workspace-preview":"/")),[demo,demoScope]);
  const queueSummary=useHomeQueueSummary(!demo&&tab!=="queue",0);
  useEffect(()=>{const node=priceDialog.current;if(priceDetail&&node&&!node.open)node.showModal();return()=>{if(node?.open)node.close()}},[priceDetail]);
  useEffect(()=>{setPriceLimit(4)},[priceQuery,priceCategory,priceLob]);
@@ -52,14 +56,14 @@ export default function TransactionQueue({demo=false,showExample=false}:{demo?:b
   if(!dialog.open)dialog.showModal();
   return()=>{if(dialog.open)dialog.close()};
  },[reviewOpen]);
- const readDemo=()=>{try{const x=JSON.parse(localStorage.getItem(DEMO_KEY)||"[]");return Array.isArray(x)?x as QueueOrder[]:[]}catch{return []}};
+ const readDemo=()=>{try{const x=JSON.parse(localStorage.getItem(demoKey)||"[]");return Array.isArray(x)?x as QueueOrder[]:[]}catch{return []}};
  const refreshDemoStock=(next:QueueOrder[])=>setProducts(applyQueueStock(demoCatalog,demoCatalog.filter(p=>p.soh!=null).map(p=>({article:p.sku,description:p.name,qty:p.soh!,soldQty:0,category:p.category})),next));
- const saveDemo=(next:QueueOrder[])=>{localStorage.setItem(DEMO_KEY,JSON.stringify(next));setOrders(next);refreshDemoStock(next)};
+ const saveDemo=(next:QueueOrder[])=>{localStorage.setItem(demoKey,JSON.stringify(next));setOrders(next);refreshDemoStock(next)};
  const[queueLoaded,setQueueLoaded]=useState(demo);const loadLock=useRef(false);
  const load=async()=>{if(demo){const next=readDemo();setOrders(next);refreshDemoStock(next);setQueueLoaded(true);return}if(loadLock.current)return;loadLock.current=true;try{const r=await api("/api/transaction-queue");setOrders(r.orders);setActor(r.actor);setQueueLoaded(true)}catch(e){setQueueLoaded(false);setError((e as Error).message)}finally{loadLock.current=false}};
  const catalogLock=useRef(false);const [initialized,setInitialized]=useState(demo);
  const refreshCatalog=async()=>{if(demo){refreshDemoStock(readDemo());return}if(catalogLock.current)return;catalogLock.current=true;setLoading(true);setError("");try{const r=await api("/api/transaction-queue/catalog");setProducts(r.products);setAliases(r.aliases);setStaff(r.staff);setCatalogDate(r.updatedAt);setStockUpdated(r.stockUpdated||"");setActor(r.actor);const selected=r.staff.find((s:{id:string;name:string})=>s.id===(salesCode||r.actor.id));setSalesName(selected?.name||"");setSalesCode(selected?.id||"");if(lines.some(l=>r.products.find((p:QueueProduct)=>p.id===l.product.id)?.price!==l.product.price))setError("Ada harga atau barang yang berubah. Hapus dan tambahkan ulang barang tersebut sebelum membuat antrean.")}catch(e){setProducts(prev=>prev.map(p=>isStockTracked(p)?{...p,soh:null,availableStock:null}:p));setStockUpdated("");setError((e as Error).message)}finally{setLoading(false);catalogLock.current=false}};
- useEffect(()=>{if(demo){void load();return}const initial=new URLSearchParams(window.location.search).get("view");if(initial==="queue"||initial==="pricelist")setTab(initial);setInitialized(true)},[demo]);
+ useEffect(()=>{const initial=new URLSearchParams(window.location.search).get("view");if(initial==="queue"||initial==="pricelist")setTab(initial);if(demo){void load();return}setInitialized(true)},[demo]);
  useEffect(()=>{if(initialized&&!demo&&!catalogDate)void refreshCatalog()},[initialized,tab,demo,catalogDate]);
  useEffect(()=>{if(tab!=="queue")return;void load();const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void load()},30000);return()=>window.clearInterval(timer)},[tab,demo]);
  const find=useMemo(()=>createQueueLookup(products,aliases),[products,aliases]);
@@ -121,9 +125,9 @@ export default function TransactionQueue({demo=false,showExample=false}:{demo?:b
  const productStock=(p:QueueProduct)=>!isStockTracked(p)?"Cek stok POS":p.availableStock==null?"SOH belum terbaca":p.availableStock===0?"Stok 0":"Tersedia "+p.availableStock;
  const ItemIcon=({p}:{p:QueueProduct})=>{const Icon=p.category==="Device"?Smartphone:p.category==="Accessories"?Headphones:p.category==="Protection"?Shield:Signal;return <span className={styles.posItemIcon} data-category={p.category}><Icon size={23} aria-hidden="true"/></span>};
  return <main className={`${styles.root}${demo?" "+styles.demoPhone:""}`}>
- <header className={styles.posHeader}><a href={demo?"/workspace-preview":"/"} aria-label="Kembali ke dashboard"><ArrowLeft size={22}/></a><div><span>M238 · STORE POS</span><h1>{tab==="pricelist"?"Pricelist & Promo":tab==="queue"?"Antrean Kasir":"Transaksi"}</h1></div><button type="button" className={styles.posCartButton} aria-label={queueCount?queueCount+" antrean aktif":"Buka antrean kasir"} onClick={()=>{setTab("queue");setSelected(null);setError("");setNotice("")}}><ShoppingCart size={26}/>{queueCount>0?<b>{queueCount}</b>:null}</button></header>
+ <header className={styles.posHeader}><a href={backPath} aria-label={backPath.includes("section=kasir")?"Kembali ke Kasir":"Kembali ke dashboard"}><ArrowLeft size={22}/></a><div><span>M238 · STORE POS</span><h1>{tab==="pricelist"?"Pricelist & Promo":tab==="queue"?"Antrean Kasir":"Transaksi"}</h1></div><button type="button" className={styles.posCartButton} aria-label={queueCount?queueCount+" antrean aktif":"Buka antrean kasir"} onClick={()=>{setTab("queue");setSelected(null);setError("");setNotice("")}}><ShoppingCart size={26}/>{queueCount>0?<b>{queueCount}</b>:null}</button></header>
  <div className={styles.posTabs}><button onClick={()=>{setTab("cart");setError("");setNotice("")}} aria-pressed={tab==="cart"}>Jualan</button><button onClick={()=>{setTab("queue");setSelected(null);setError("");setNotice("")}} aria-pressed={tab==="queue"}>Antrean{queueCount?" ("+queueCount+")":""}</button><button onClick={()=>{setTab("pricelist");setError("");setNotice("")}} aria-pressed={tab==="pricelist"}>Pricelist</button></div>
- {demo&&tab==="queue"?<aside className={styles.demo}><b>PREVIEW · data contoh</b><div><button onClick={()=>{setActor(sampleActor);setTab("cart")}} aria-pressed={!actor?.cashier}>Mode Sales</button><button onClick={()=>{setActor(sampleCashier);setTab("queue")}} aria-pressed={actor?.cashier}>Mode Kasir</button></div></aside>:null}
+ {demo?<aside className={styles.demo}><b>PREVIEW · data contoh (bukan transaksi toko)</b>{tab==="queue"?<div><button onClick={()=>{setActor(sampleActor);setTab("cart")}} aria-pressed={!actor?.cashier}>Mode Sales</button><button onClick={()=>{setActor(sampleCashier);setTab("queue")}} aria-pressed={actor?.cashier}>Mode Kasir</button></div>:null}</aside>:null}
  {error&&<aside className={styles.error} role="alert">{error}</aside>}{notice&&<aside className={styles.notice} role="status"><Check size={17}/>{notice}</aside>}
  {tab==="cart"?<div className={styles.posLayout}>
  <div className={styles.posCustomer}>

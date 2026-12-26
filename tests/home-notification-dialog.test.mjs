@@ -15,3 +15,11 @@ test("M238 preview and live Home use the same isolated notification dialog",()=>
  assert.ok(modal.indexOf("if(demo)return")<modal.indexOf("getMonitor(force)"));
  assert.match(modal,/Belum report Store \(Champion OFF\)/);
 });
+test("notification scroll is independent of dashboard pull-refresh, with bounded inner content",()=>{
+ const modal=read("components/home-closing-reminder.tsx"),home=read("components/mobile-dashboard-app.tsx");
+ assert.match(modal,/onTouchMove=\{e=>e.stopPropagation\(\)\}/);
+ assert.match(modal,/\.reminder-scroll\{[^}]*overflow-y:auto[^}]*touch-action:pan-y/);
+ assert.match(modal,/max-height:min\(72dvh,560px\)/);
+ assert.match(modal,/\.row-heading strong\{font-size:13px/);
+ assert.match(home,/closest\("dialog"\)/);
+});

@@ -1,3 +1,4 @@
+import {isLoginDesignPreview} from "./m238-login-preview";
 import {getStore} from "@netlify/blobs";
 import {readPromoSoh} from "./promo-board-soh";
 import {sharedStorageEnabled,sharedStorageReady,sharedStore,sharedProductionHosts} from "./m238-shared-blob-store";
@@ -14,6 +15,7 @@ import type {QueueProduct,QueueActor} from "./transaction-queue";
 import {TransactionQueueStore,type QueueBlobStore} from "./transaction-queue-store";
 function creds(){const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;if(!email||!key)throw Error("Koneksi katalog belum tersedia.");return {email,key}}
 export function queueStorageReady(host:string){
+ if(isLoginDesignPreview())return false;
  if(sharedStorageEnabled())return sharedProductionHosts.has(host)&&sharedStorageReady();
  return host==="m238.netlify.app"&&process.env.M238_NETLIFY_RELEASE_READY==="1"&&(!process.env.CONTEXT||process.env.CONTEXT==="production");
 }

@@ -1,3 +1,4 @@
+import {isLoginDesignPreview} from "@/lib/m238-login-preview";
 import {NextRequest,NextResponse} from "next/server";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {listCatalog,requireCatalog} from "@/lib/price-ticket-catalog-store";
@@ -8,7 +9,8 @@ export async function GET(request:NextRequest){
  if(!session)return json({error:"Sesi login berakhir. Silakan login kembali."},401);
  try{
   const db=requireCatalog(),catalog=await listCatalog(db);
-  return json({ok:true,tickets:catalog.tickets,canManage:Boolean(db&&session.isSpv),archives:session.isSpv?catalog.archives:[]});
+  const preview=isLoginDesignPreview();
+  return json({ok:true,preview,tickets:catalog.tickets,canManage:!preview&&Boolean(db&&session.isSpv),archives:!preview&&session.isSpv?catalog.archives:[]});
  }catch{
   return json({error:"Daftar template sementara tidak dapat dimuat. Coba lagi."},503);
  }

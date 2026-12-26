@@ -1,3 +1,4 @@
+import {isLoginDesignPreview} from "@/lib/m238-login-preview";
 import {NextRequest,NextResponse} from "next/server";
 import {PDFDocument} from "pdf-lib";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
@@ -12,6 +13,7 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{id:stri
  try{
   const session=verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
   if(!session)return json({error:"Sesi login berakhir."},401);
+  if(isLoginDesignPreview())return json({error:"Preview tidak dapat menyimpan PDF."},403);
   if(!session.isSpv||request.headers.get("origin")!==request.nextUrl.origin)return json({error:"Hanya SPV boleh menyimpan PDF siap cetak dari dashboard."},403);
   if(!request.headers.get("content-type")?.startsWith("multipart/form-data"))return json({error:"Form upload tidak valid."},400);
   if(Number(request.headers.get("content-length"))>maxTicketBytes+32768)return json({error:"Maksimal 768 KB per PDF."},413);

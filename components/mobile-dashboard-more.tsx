@@ -28,9 +28,9 @@ type FontPreset="system"|"rounded"|"compact"|"modern"|"editorial"|"tech"|"soft"|
 
 type Screen="mading"|"netlify-limit"|"vercel-limit"|"kasir"|"tom-jerry"|"sales-tools"|"stock-tools"|"team-tools"|"menu"|"settings"|"data-health"|"activity-history"|"login-history"|"m996-compile"|"stock-request"|"pricelist"|"vas-pricelist"|"device-pricelist"|"copas-repair"|"appearance"|"copas-invoices"|"exchange"|"spw-upload"|"cutoff"|"spw-clear"|"soh-upload"|"soh-clear";
 
-export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMotion,onMotionStyle,onFont,onAction,onBusyChange,onChanged,period,periodMode,selectedWeek,activeRange}:{theme:ThemePreset;motion:MotionPreset;motionStyle:MotionStyle;font:FontPreset;onTheme:(v:ThemePreset)=>void;onMotion:(v:MotionPreset)=>void;onMotionStyle:(v:MotionStyle)=>void;onFont:(v:FontPreset)=>void;onAction:(action:string)=>void;onBusyChange?:(busy:boolean)=>void;onChanged?:()=>void|Promise<void>;period:string;periodMode:"month"|"week";selectedWeek:string;activeRange:{from:string;to:string}|null}){
- const[screen,setScreen]=useState<Screen>("menu"),[busy,setBusy]=useState(false);
- const[trail,setTrail]=useState<Screen[]>([]);
+export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMotion,onMotionStyle,onFont,onAction,onBusyChange,onChanged,period,periodMode,selectedWeek,activeRange,initialScreen="menu"}:{initialScreen?:"menu"|"kasir";theme:ThemePreset;motion:MotionPreset;motionStyle:MotionStyle;font:FontPreset;onTheme:(v:ThemePreset)=>void;onMotion:(v:MotionPreset)=>void;onMotionStyle:(v:MotionStyle)=>void;onFont:(v:FontPreset)=>void;onAction:(action:string)=>void;onBusyChange?:(busy:boolean)=>void;onChanged?:()=>void|Promise<void>;period:string;periodMode:"month"|"week";selectedWeek:string;activeRange:{from:string;to:string}|null}){
+ const[screen,setScreen]=useState<Screen>(initialScreen),[busy,setBusy]=useState(false);
+ const[trail,setTrail]=useState<Screen[]>(initialScreen==="kasir"?["menu"]:[]);
  const headingRef=useRef<HTMLHeadingElement>(null);
  const changeBusy=useCallback((value:boolean)=>{setBusy(value);onBusyChange?.(value)},[onBusyChange]);
  useEffect(()=>{window.scrollTo({top:0,behavior:"instant"});headingRef.current?.focus({preventScroll:true})},[screen]);
@@ -41,8 +41,8 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
  const pageHeader=(fallback:Screen)=>{const back=trail.at(-1)||fallback;return <header className="m238-settings-heading"><button type="button" disabled={busy} onClick={()=>goBack(fallback)} aria-label={`Kembali ke ${titles[back]}`}><ChevronLeft size={20}/></button><div><h1 ref={headingRef} tabIndex={-1}>{titles[screen]}</h1><p>{subheading[screen]}</p></div></header>};
  const openAction=(action:string)=>{
   if(busy)return;
-  if(action==="transaction-queue"){window.location.assign("/transaction-queue");return}
-  if(action==="price-ticket"){window.location.assign("/price-ticket");return}
+  if(action==="transaction-queue"){window.location.assign("/transaction-queue?from=kasir&view=queue");return}
+  if(action==="price-ticket"){window.location.assign("/price-ticket?from=kasir");return}
   if(action==="price-upload"){window.location.href="/price-upload";return}
   if(Object.hasOwn(titles,action))navigate(action as Screen);else onAction(action)
  };
@@ -99,7 +99,6 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
  const cashierGroups=[
   ["Penjualan",[
    ["transaction-queue","Antrean Transaksi","Scan belanja customer dan kirim ke kasir",ReceiptText],
-   ["daily-sales","Daily Sales","Lihat penjualan harian",ReceiptText],
    ["mading","Mading","Performa toko, jadwal staff dan PIC O2O",CalendarCheck],
    ["sales-tools","Data Penjualan","Upload SPW, cut off, exchange, compile M996 dan BNPL",CalendarCheck],
   ]],

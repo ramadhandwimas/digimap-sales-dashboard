@@ -1,3 +1,4 @@
+import {isLoginDesignPreview} from "@/lib/m238-login-preview";
 import {NextRequest,NextResponse} from "next/server";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {listCatalog,maxTicketBytes,requireCatalog,setTemplateArchived,storeTemplate,TicketCatalogError} from "@/lib/price-ticket-catalog-store";
@@ -7,6 +8,7 @@ const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"C
 function guard(request:NextRequest){
  const session=verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
  if(!session)throw new TicketCatalogError("Sesi login berakhir. Silakan login kembali.",401);
+ if(isLoginDesignPreview())throw new TicketCatalogError("Preview hanya untuk memeriksa format. Perubahan tidak disimpan.",403);
  if(!session.isSpv)throw new TicketCatalogError("Hanya SPV boleh mengelola template Price Ticket.",403);
  if(request.headers.get("origin")!==request.nextUrl.origin)throw new TicketCatalogError("Asal permintaan tidak valid.",403);
 }

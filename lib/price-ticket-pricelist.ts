@@ -1,8 +1,14 @@
 import {readActivePromoCatalog} from "@/lib/promo-board-store";
-import {resolvePriceTickets,type PriceTicketTemplate} from "@/lib/price-ticket";
+import {isLoginDesignPreview} from "@/lib/m238-login-preview";
+import {PRICE_TICKETS,resolvePriceTickets,type PriceTicketTemplate,type TicketSyncResult} from "@/lib/price-ticket";
 import {applyPriceOverrides,parsePriceOverrides} from "@/lib/price-ticket-overrides";
 
 export async function loadTicketPrices(templates?:PriceTicketTemplate[]){
+ if(isLoginDesignPreview()){
+  // Historical master amounts for format checks only, never current prices.
+  const tickets:TicketSyncResult[]=(templates??PRICE_TICKETS).map(template=>({...template,status:"CURRENT",changedCount:0,warningCount:0,slots:template.slots.map(slot=>({...slot,status:"CURRENT",currentFullPrice:slot.oldFullPrice,articles:[]}))}));
+  return {source:{id:"preview-master",fileName:"PREVIEW · Harga contoh dari master",priceListDate:null,uploadedAt:""},tickets};
+ }
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
  if(!email||!key)throw new Error("Koneksi Pricelist Device belum tersedia.");
  const active=await readActivePromoCatalog({email,key});
