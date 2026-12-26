@@ -334,6 +334,9 @@ fileRef = useRef<HTMLInputElement>(null),
 
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("section")==="home") {
+      setTab("dashboard");
+    }
     if (new URLSearchParams(window.location.search).get("section")==="kasir") {
       setOpenGroups({ dashboard:false, "target-focus":false, kasir:true, "stock-tools":false, administration:false, reporting:false, system:false });
       return;

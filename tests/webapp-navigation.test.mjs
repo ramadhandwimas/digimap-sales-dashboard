@@ -20,7 +20,7 @@ test("every dedicated dashboard route has a working direct return without browse
  assert(paths.length>=13);
  for(const pathname of paths){
    const nav=route(pathname);
-   if(["/login","/price-ticket","/promo-board","/transaction-queue","/price-upload","/workspace-preview","/price-ticket-preview","/transaction-preview","/staff-ar-preview","/sales-update-preview"].includes(pathname)){assert.equal(nav,null);continue;}
+   if(["/login","/price-ticket","/promo-board","/transaction-queue","/price-upload","/workspace-preview","/price-ticket-preview","/transaction-preview","/staff-ar-preview","/sales-update-preview","/spv"].includes(pathname)){assert.equal(nav,null);continue;}
    assert.equal(nav.type,"nav",pathname);
    assert.equal(nav.props.children.type,"a",pathname);
    assert.equal(nav.props.children.props.href,"/",pathname);
@@ -74,4 +74,12 @@ test("classic layout opens the cashier drawer when returning from a cashier subp
  assert.match(read("components/cashier-sidebar-menu.tsx"),/href: "\/price-upload\?from=kasir"/);
  assert.match(dashboard,/get\("section"\)==="kasir"[\s\S]*?kasir:true/);
  assert.match(drawer,/setHidden\(!returnToCashier\)/);
+});
+test("explicit SPV return selects Home on mobile and Overview on classic desktop",()=>{
+ const hub=read("components/spv-workspace.tsx");
+ assert.match(hub,/href="\/\?section=home"/);
+ assert.doesNotMatch(hub,/history\.back\(|href="\/settings"/);
+ assert.match(read("components/mobile-dashboard-app.tsx"),/section==="home"\)\{setReturnCashier\(false\);setTab\("home"\);setSheet\(null\)/);
+ assert.match(read("components/dashboard-v3.tsx"),/get\("section"\)==="home"\) \{\s*setTab\("dashboard"\)/);
+ assert.equal(route("/spv"),null);
 });

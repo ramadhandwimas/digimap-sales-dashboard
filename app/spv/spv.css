@@ -5,3 +5,10 @@
 .spv-error{display:flex;align-items:center;justify-content:space-between;gap:12px}.spv-error button{flex-shrink:0;border:1px solid #ae2323;border-radius:8px;padding:9px 12px;color:#ae2323;background:white;font-weight:700}.spv-error button:disabled{opacity:.5}
 
 .spv-weekly{min-width:0}.spv-weekly .weekly-report-page{min-width:0}.spv-weekly [data-weekly-ready="false"] [data-weekly-share-actions]{display:none}
+
+/* A single dedicated back control, including installed iOS web apps. */
+.spv-menu[hidden]{display:none}
+.spv-heading{position:sticky;top:var(--m238-webapp-safe-top,0px);z-index:24;background:#f4f5f7;padding:4px 0}
+.spv-heading button,.spv-heading a{display:flex;align-items:center;gap:7px;min-height:44px;padding:6px 10px;border:1px solid #dfe4ec;border-radius:12px;background:#fff;color:#172033;font-weight:700;text-decoration:none;cursor:pointer}
+@media(max-width:1023px){.spv-workspace{padding-top:calc(14px + var(--m238-webapp-safe-top,0px));padding-bottom:calc(44px + var(--m238-webapp-safe-bottom,0px))}}
+@media print{.spv-heading{display:none}}
