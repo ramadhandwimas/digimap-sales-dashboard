@@ -2,6 +2,7 @@ import test from "node:test";import assert from "node:assert/strict";import fs f
 const req=createRequire(import.meta.url),source=p=>fs.readFileSync(new URL("../"+p,import.meta.url),"utf8"),modules=new Map();
 let sheet=[],writes=0,reads=0,revisionId="official-v1",failWrite=false,allowRead=true,livePriceReads=0;
 const mocks={
+ "@/lib/promo-board-store":{readActivePromoCatalog(){throw Error("Unused")}},
  "@netlify/blobs":{getStore(){throw Error("Legacy catalog must not be consulted")}},
  "@/lib/m238-shared-blob-store":{sharedStorageEnabled(){throw Error("Legacy catalog must not be consulted")}},
  "@/lib/promo-board-catalog":{parsePromoSku(){throw Error("Not used by isolated test")}},
@@ -56,7 +57,7 @@ test("actual fixed workspace demo previews before confirmation; confirms only in
  global.window={location:{search:""}};
  global.fetch=async(url,opts={})=>{calls.push([url,opts.method]);const u=new URL(url,"https://demo.example"),parts=u.pathname.split("/").slice(4);return core.fixedResponse(parts,u.searchParams,preview)};
  const m={exports:{}},noCss=new Proxy({},{get:(_,name)=>name==="__esModule"?true:name==="default"?new Proxy({},{get:(_,p)=>String(p)}):String(name)});
- new Function("require","module","exports",ts.transpileModule(source("components/price-ticket-fixed-workspace.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText)(id=>id==="@/lib/cashier-return"?{cashierReturnPath:()=>"/workspace-preview"}:id==="@/components/price-ticket-pdf-preview"?{__esModule:true,default:()=>React.createElement("div",null,"PDF preview")}:id==="@/components/price-ticket-native-print"?{__esModule:true,default:()=>null}:id==="@/components/price-ticket-workspace"?{__esModule:true,default:()=>null,PriceTicketCardArt:()=>null}:id.endsWith(".css")?noCss:req(id),m,m.exports);
+ new Function("require","module","exports",ts.transpileModule(source("components/price-ticket-fixed-workspace.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText)(id=>id==="@/lib/cashier-return"?{cashierReturnPath:()=>"/workspace-preview"}:id==="@/components/price-ticket-master-manager"?{__esModule:true,default:()=>null}:id==="@/components/price-ticket-pdf-preview"?{__esModule:true,default:()=>React.createElement("div",null,"PDF preview")}:id==="@/components/price-ticket-native-print"?{__esModule:true,default:()=>null}:id==="@/components/price-ticket-workspace"?{__esModule:true,default:()=>null,PriceTicketCardArt:()=>null}:id.endsWith(".css")?noCss:req(id),m,m.exports);
  const flatten=n=>typeof n==="string"?n:Array.isArray(n)?n.map(flatten).join(""):n?.children?flatten(n.children):"",button=(label)=>view.root.findAllByType("button").find(b=>flatten(b).includes(label));
  try{
   await act(async()=>{view=create(React.createElement(m.exports.default,{demo:true}));await new Promise(r=>setTimeout(r,50))});

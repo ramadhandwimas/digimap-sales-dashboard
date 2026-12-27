@@ -1,3 +1,4 @@
+import {readMasterRegistry,masterManagementGet} from "@/lib/price-ticket-master-management";
 import {PDFDocument} from "pdf-lib";
 import {PRICE_TICKETS,ticketById,type PriceTicketTemplate,type TicketSyncResult} from "@/lib/price-ticket";
 import {loadTicketPrices} from "@/lib/price-ticket-pricelist";
@@ -54,21 +55,25 @@ async function preflight(template:PriceTicketTemplate,result:TicketSyncResult){r
 export async function fixedResponse(parts:string[],search:URLSearchParams,scope:FixedScope){
  if(!authorized(scope))return json({error:"Master tetap hanya tersedia pada dashboard utama."},404);
  try{
+  if(parts[0]==="masters")return masterManagementGet(parts.slice(1),scope);
+  const registry=await readMasterRegistry(scope);
+  if(registry.configured&&!registry.ready)return json({error:registry.warning},503);
+  const active=new Set(registry.masters.filter(m=>m.builtIn&&!m.archived).map(m=>m.id));
   if(search.has("prices")||(!scope.preview&&search.has("demoPrices")))return json({error:"Harga manual harus dikonfirmasi melalui koreksi SPV."},400);
-  if(!parts.length)return json({ok:true,preview:scope.preview,tickets:pending(),canEdit:false});
+  if(!parts.length)return json({ok:true,preview:scope.preview,tickets:pending().filter(t=>active.has(t.id)),canEdit:false});
   if(parts.length===1&&parts[0]==="sync"){
-   const data=await fixedPrices(scope);return json({ok:true,preview:scope.preview,source:data.source,tickets:data.records.map(r=>publicRecord(r,scope)),canEdit:canEdit(scope)&&data.store.ready,warning:data.store.warning});
+   const data=await fixedPrices(scope,PRICE_TICKETS.filter(t=>active.has(t.id)));return json({ok:true,preview:scope.preview,source:data.source,tickets:data.records.map(r=>publicRecord(r,scope)),isSpv:canEdit(scope),canEdit:canEdit(scope)&&data.store.ready,warning:data.store.warning});
   }
   if(parts.length===1&&parts[0]==="batch"){
    const ids=[...new Set((search.get("ids")||"").split(",").filter(Boolean))],templates=ids.map(ticketById);
-   if(!ids.length||ids.length>19||templates.some(t=>!t))return json({error:"Pilih 1–19 master tetap."},400);
+   if(!ids.length||ids.length>19||templates.some(t=>!t||!active.has(t.id)))return json({error:"Pilih 1–19 master tetap."},400);
    const versions=JSON.parse(search.get("versions")||"{}");
    const data=await fixedPrices(scope,templates as PriceTicketTemplate[]),merged=await PDFDocument.create();
    for(const record of data.records){if(versions?.[record.template.id]!==record.version)return json({error:"Versi harga berubah. Muat ulang daftar sebelum cetak."},409);const result=scope.preview?applyPriceOverrides(record.template,record.resolved,readDemoOverrides(search,record.template)):record.resolved;const bytes=await renderPriceTicketPdf(record.template,result,{skipReadyPdf:true}),pdf=await PDFDocument.load(bytes);for(const p of await merged.copyPages(pdf,pdf.getPageIndices()))merged.addPage(p);}
    return file(await merged.save({useObjectStreams:false}),pdfType,"price-ticket-master-tetap.pdf");
   }
   if(parts.length!==2||!["pdf","docx","candidate"].includes(parts[1]))return json({error:"Tidak tersedia."},404);
-  const template=ticketById(parts[0]);if(!template)return json({error:"Master tetap tidak ditemukan."},404);
+  const template=ticketById(parts[0]);if(!template||!active.has(template.id))return json({error:"Master tetap tidak ditemukan atau sudah diarsipkan."},404);
   const {records:[record],store}=await fixedPrices(scope,[template]);
   if(search.get("v")!==record.version)return json({error:"Versi harga berubah. Muat ulang daftar sebelum membuat file."},409);
   const demoOverrides=scope.preview?readDemoOverrides(search,template):{};
@@ -85,7 +90,8 @@ export async function fixedResponse(parts:string[],search:URLSearchParams,scope:
 export async function saveFixedCorrection(ticketId:string,input:unknown,scope:FixedScope){
  if(scope.preview||!authorized(scope)||!scope.actor?.isSpv)return json({error:"Koreksi tersimpan hanya untuk SPV pada dashboard utama."},403);
  try{
-  const template=ticketById(ticketId);if(!template)return json({error:"Master tetap tidak ditemukan."},404);
+  const registry=await readMasterRegistry(scope);if(registry.configured&&!registry.ready)return json({error:registry.warning},503);
+  const template=ticketById(ticketId);if(!template||!registry.masters.some(m=>m.id===ticketId&&!m.archived))return json({error:"Master tetap tidak ditemukan."},404);
   const data=await fixedPrices(scope,[template]);if(!data.store.ready)return json({error:data.store.warning},503);
   const record=data.records[0],candidate=candidateRecord(record,input);
   await preflight(template,candidate.resolved);

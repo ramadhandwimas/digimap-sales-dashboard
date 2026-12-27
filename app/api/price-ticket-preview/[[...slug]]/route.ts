@@ -1,3 +1,4 @@
+import {masterManagementPost} from "@/lib/price-ticket-master-management";
 import {NextRequest,NextResponse} from "next/server";
 import {PDFDocument} from "pdf-lib";
 import {isLoginDesignPreview} from "@/lib/m238-login-preview";
@@ -56,4 +57,10 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{slug?:st
   if(parts[1]==="docx")return bytes(await renderPriceTicketDocx(ticket,resolved),wordType,ticket.id+"-contoh.docx",true);
   return bytes(await renderPriceTicketPdf(ticket,resolved),pdfType,ticket.id+"-contoh.pdf",search.get("download")==="1");
  }catch(error){const known=error instanceof PriceTicketPdfError||error instanceof PriceTicketDocxError;return json({error:known?error.message:"File contoh belum dapat dibuat. Coba lagi."},known?error.status:400)}
+}
+
+export async function POST(request:NextRequest,{params}:{params:Promise<{slug?:string[]}>}){
+ if(!isLoginDesignPreview()||request.headers.get("origin")!==request.nextUrl.origin)return json({error:"Not found"},404);
+ const parts=(await params).slug??[];if(parts.join("/")!=="fixed/masters")return json({error:"Not found"},404);
+ try{return masterManagementPost(await request.formData(),{preview:true,hostname:request.nextUrl.hostname})}catch{return json({error:"File tidak valid."},400)}
 }

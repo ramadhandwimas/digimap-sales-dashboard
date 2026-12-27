@@ -8,7 +8,11 @@ test("direct feature reviews are preview-only, not production public surfaces",(
  assert.match(proxy,/pathname\.startsWith\("\/api\/price-ticket-preview\/"\)\) && request\.method === "GET"\)\) && isLoginDesignPreview\(\)/);
  const api=read("app/api/price-ticket-preview/[[...slug]]/route.ts");
  assert.match(api,/if\(!isLoginDesignPreview\(\)\)return json/);
- assert.doesNotMatch(api,/export async function (POST|PUT|PATCH|DELETE)/);
+ assert.doesNotMatch(api,/export async function (PUT|PATCH|DELETE)/);
+ assert.match(proxy,/pathname === "\/api\/price-ticket-preview\/fixed\/masters" && request.method === "POST"/);
+ assert.match(api,/if\(parts.join\("\/"\)!=="fixed\/masters"\)return json/);
+ assert.match(api,/masterManagementPost\(await request.formData\(\),\{preview:true/);
+ assert.match(read("lib/price-ticket-master-management.ts"),/if\(scope.preview&&mode!=='review'\)return result/);
  assert.match(api,/ticketById\(parts\[0\]\)/);
  assert.match(api,/canManage:false/);
 });

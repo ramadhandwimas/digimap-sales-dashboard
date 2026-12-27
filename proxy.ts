@@ -15,6 +15,7 @@ export function proxy(request: NextRequest) {
     ((pathname === "/login-preview" || pathname === "/workspace-preview") && isLoginDesignPreview()) ||
     (pathname === "/data-review-preview" && isLoginDesignPreview()) ||
     ((pathname === "/price-ticket-preview" || pathname === "/transaction-preview" || pathname === "/staff-ar-preview" || pathname === "/sales-update-preview" || ((pathname === "/api/price-ticket-preview" || pathname.startsWith("/api/price-ticket-preview/")) && request.method === "GET")) && isLoginDesignPreview()) ||
+    (isLoginDesignPreview() && pathname === "/api/price-ticket-preview/fixed/masters" && request.method === "POST") ||
     (isLoginDesignPreview() && (request.method === "GET" || request.method === "HEAD") && previewPdfAsset.test(pathname)) ||
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.svg"
