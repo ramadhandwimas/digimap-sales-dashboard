@@ -1,10 +1,11 @@
 # Price Ticket Master Tetap
 
 The 19 original DOCX/PDF repository masters are the permanent catalogue.
-The existing uploaded catalogue is still separately available; a historical upload
-or archived manifest does not remove a fixed master. Fixed masters have no upload,
-replace, delete, archive or ready-PDF write controls. Official device pricelist is
-the only baseline; it and original assets are not changed by a manual correction.
+The old uploaded catalogue is hidden from the fixed Price Ticket UI. Historical
+upload files and archived data remain untouched. The 19 permanent masters and
+SPV-controlled master uploads, replacement and version archive remain in the fixed
+workspace. Official device pricelist is the only baseline; it and original assets
+are not changed by a manual correction.
 
 ## Private audit configuration (production only)
 

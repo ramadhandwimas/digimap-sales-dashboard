@@ -4,7 +4,7 @@ import {ArrowLeft,CheckSquare2,Square,Download,Eye,FileCheck2,Printer,RefreshCw,
 import {cashierReturnPath} from "@/lib/cashier-return";
 import PriceTicketPdfPreview from "@/components/price-ticket-pdf-preview";
 import PriceTicketNativePrint,{type TicketPrintJob} from "@/components/price-ticket-native-print";
-import PriceTicketWorkspace,{PriceTicketCardArt} from "@/components/price-ticket-workspace";
+import {PriceTicketCardArt} from "@/components/price-ticket-workspace";
 import PriceTicketMasterManager from "@/components/price-ticket-master-manager";
 import styles from "@/app/price-ticket/price-ticket.module.css";
 type Field={id:string;officialPrice:number|null;currentPrice:number|null;fingerprint:string;manual:boolean;stale:boolean;stalePrice:number|null;reason:string|null};
@@ -18,7 +18,7 @@ const positive=(v:number)=>Number.isSafeInteger(v)&&v>0&&v<=999_999_999_999;
 export default function FixedPriceTicketWorkspace({demo=false}:{demo?:boolean}={}){
  const root=demo?"/api/price-ticket-preview/fixed":"/api/price-ticket-fixed";
  const [archived,setArchived]=useState<string[]>([]),[replace,setReplace]=useState<{id:string;title:string}|null>(null);
- const [legacy,setLegacy]=useState(false),[back,setBack]=useState(demo?"/workspace-preview":"/");
+ const [back,setBack]=useState(demo?"/workspace-preview":"/");
  const [data,setData]=useState<Payload>({}),[loading,setLoading]=useState(true),[error,setError]=useState(""),[query,setQuery]=useState(""),[selectedId,setSelectedId]=useState(""),[selectedIds,setSelectedIds]=useState<Set<string>>(new Set());
  const [local,setLocal]=useState<Record<string,Record<string,number>>>({}),[drafts,setDrafts]=useState<Record<string,string>>({}),[resets,setResets]=useState<Set<string>>(new Set()),[reason,setReason]=useState(""),[editing,setEditing]=useState(false),[review,setReview]=useState<{inputs:Correction[];before:Record<string,number>;url:string}|null>(null),[busy,setBusy]=useState(false),[editorError,setEditorError]=useState(""),[message,setMessage]=useState(""),[printJob,setPrintJob]=useState<TicketPrintJob|null>(null),[wordBusy,setWordBusy]=useState("");
  const controller=useRef<AbortController|null>(null);
@@ -76,11 +76,10 @@ export default function FixedPriceTicketWorkspace({demo=false}:{demo?:boolean}={
   }catch(e){setEditorError(e instanceof Error?e.message:"Koreksi belum tersimpan.");setReview(null)}
   finally{setBusy(false)}
  };
- if(legacy)return <><button className="m-3 min-h-11 rounded-xl border bg-white px-4 font-bold text-blue-600" onClick={()=>setLegacy(false)}>← Master tetap</button><PriceTicketWorkspace uploadedOnly/></>;
  return <main className={styles.shell}>
   <header className={styles.header}><a className={styles.back} href={back} aria-label="Kembali"><ArrowLeft size={20}/>Kembali</a><div><p>Digimap PIM 2</p><h1>Price Ticket</h1><span>{all.length} Master tetap · sinkron Pricelist Device</span></div><button aria-label="Muat ulang" disabled={loading||busy} onClick={()=>void load()}><RefreshCw className={loading?styles.spin:""} size={20}/></button></header>
   {demo&&<p role="status" className={styles.notice}>PREVIEW · angka contoh, bukan harga jual toko. Koreksi hanya simulasi di halaman ini.</p>}
-  <section className={styles.source}><FileCheck2 size={22}/><div><strong>{data.source?.fileName||"Pricelist Device"}</strong><span>{data.source?"Harga resmi tersinkronisasi":"Menunggu harga resmi"}</span></div>{!demo&&<button className="ml-auto rounded-lg border px-2 py-2 text-xs font-bold" onClick={()=>setLegacy(true)}>Katalog unggahan lama</button>}</section>
+  <section className={styles.source}><FileCheck2 size={22}/><div><strong>{data.source?.fileName||"Pricelist Device"}</strong><span>{data.source?"Harga resmi tersinkronisasi":"Menunggu harga resmi"}</span></div></section>
   {data.warning&&<p role="status" className={styles.notice}>{data.warning}</p>}
   {message&&!selected&&<p role="status" className={styles.notice}>{message}</p>}
   {error&&<p role="alert" className={styles.error}>{error}</p>}
