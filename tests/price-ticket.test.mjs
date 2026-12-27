@@ -181,13 +181,14 @@ test("changed Price Ticket cards render the same live PDF as Preview, never the 
 
 test("mapped template fields have the approved PDF digest and cover every configured price",()=>{
  const maps=JSON.parse(fs.readFileSync(new URL("../lib/price-ticket-pdf-fields.json",import.meta.url),"utf8"));
- assert.equal(Object.keys(maps).length,17);
+ assert.equal(Object.keys(maps).length,18);
  for(const [id,{digest,fields}] of Object.entries(maps)){
   const t=PRICE_TICKETS.find(x=>x.id===id);
   const bytes=fs.readFileSync(new URL(`../public/price-tickets/pdf/${t.pdfFile}`,import.meta.url));
   assert.equal(crypto.createHash("sha256").update(bytes).digest("hex"),digest,id);
   assert.equal(new Set(fields.map(f=>f[0])).size,fields.length,id);
   for(const slot of t.slots){
+   if(id==="mac-mini-studio-display"&&slot.id!=="studio-display"){assert.ok(!fields.some(f=>f[1]===slot.id));continue;}
    if(!id.startsWith("ipad"))assert.ok(fields.some(f=>f[1]===slot.id&&f[2]),`${id} ${slot.id} monthly`);
    if(!id.startsWith("apple-watch"))assert.ok(fields.some(f=>f[1]===slot.id&&!f[2]),`${id} ${slot.id} full`);
   }
@@ -294,4 +295,41 @@ test("mobile Price Ticket navigation respects the iOS status-bar safe area while
  assert.match(mobile,/padding:calc\(14px \+ env\(safe-area-inset-top, 0px\)\)/);
  assert.match(mobile,/background:#f5f7fb/);
  assert.match(ui,/<header className=\{styles\.header\}><a href=\{backPath\} className=\{styles\.back\}/);
+});
+
+test("Watch starting price is restricted to model, size, expected network and case/band; duplicate article conflicts block",()=>{
+ const t=PRICE_TICKETS.find(x=>x.id==="apple-watch"),byId=id=>t.slots.find(s=>s.id===id).match;
+ const row=(id,description,sapArticle,normalPrice)=>({sapDescription:description,sapArticle,normalPrice,meta:byId(id)});
+ const valid=[
+  row("se-40","APPLE WATCH SE 3 40 S AL S SB SM GPS-IND","SE40-AID/A",5_000_000),
+  row("se-40","APPLE WATCH SE 3 40 M AL N SB SM GPS 2027","SE40-B",5_500_000),
+  row("se-44","APPLE WATCH SE 3 44 M AL M SB ML GPS-IND","SE44-A",6_000_000),
+  row("series-42","APPLE WATCH 12 42 DB AL DB MIL GPS-IND","S42-A",8_000_000),
+  row("series-46","APPLE WATCH 12 46 DB AL DB MI SM GPS-IND","S46-A",9_000_000),
+  row("ultra-49","APPLE WATCH ULTRA4 49 NT TI TRN G OB-IND","U49-A",17_000_000),
+  row("ultra-49","APPLE WATCH ULTRA4 49 BK TI BR TL ML-IND","U49-B",18_000_000),
+ ];
+ const unrelated=[
+  row("se-40","APPLE WATCH SE 3 40 S AL S SB SM CELLULAR-IND","WRONG1",1),
+  row("se-40","APPLE WATCH SE 3 40 S TI S SB SM GPS-IND","WRONG2",1),
+  row("se-40","APPLE WATCH SE 3 44 S AL S SB SM GPS-IND","WRONG3",1),
+  row("se-40","APPLE WATCH SE 3 40 S AL S UNK SM GPS-IND","WRONG4",1),
+  row("ultra-49","APPLE WATCH ULTRA4 49 NT AL TRN G OB-IND","WRONG5",1),
+  row("ultra-49","APPLE WATCH ULTRA4 49 NT TI TRN G OB GPS-IND","WRONG6",1),
+ ];
+ const result=resolvePriceTickets([...valid,...unrelated],[t])[0];
+ assert.equal(result.status,"CHANGED");assert.equal(result.slots.find(s=>s.id==="se-40").currentFullPrice,5_000_000);
+ assert.equal(result.slots.find(s=>s.id==="ultra-49").currentFullPrice,17_000_000);
+ assert.ok(result.slots.every(s=>s.articles.every(a=>!a.startsWith("WRONG"))));
+ assert.equal(resolvePriceTickets([...valid,{...valid[0],normalPrice:4_000_000}],[t])[0].slots.find(s=>s.id==="se-40").status,"CONFLICT");
+ assert.equal(resolvePriceTickets(unrelated,[t])[0].status,"BLOCKED");
+});
+test("Studio Display uses exact standard tilt description independent of broad section label; differing matching prices block",()=>{
+ const t=PRICE_TICKETS.find(x=>x.id==="mac-mini-studio-display"),slot=t.slots.find(s=>s.id==="studio-display");
+ const row=(sapDescription,sapArticle,normalPrice)=>({sapDescription,sapArticle,normalPrice,meta:{model:"Mac Studio"}});
+ const rows=[row("STUDIO DISPLAY STANDARD/TILT/1M-IND 2022","D1",27_000_000),row("STUDIO DISPLAY STANDARD/TILT/1M 2025","D2",27_000_000),row("STUDIO DISPLAY STANDARD/VESA/1M-IND 2022","VESA",1),row("STUDIO DISPLAY NANO/TILT/1M-IND 2022","NANO",1)];
+ const run=products=>resolvePriceTickets(products,[{...t,slots:[slot]}])[0].slots[0];
+ assert.equal(run(rows).currentFullPrice,27_000_000);assert.deepEqual(run(rows).articles,["D1","D2"]);
+ assert.equal(run([...rows,{...rows[1],sapArticle:"D3",normalPrice:28_000_000}]).status,"CONFLICT");
+ assert.equal(run(rows.slice(2)).status,"MISSING");
 });

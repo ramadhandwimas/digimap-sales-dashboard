@@ -8,10 +8,10 @@ export class PriceTicketPdfError extends Error{
   constructor(message:string,public status=409){super(message)}
 }
 
-export async function renderPriceTicketPdf(ticket:PriceTicketTemplate,resolved:TicketSyncResult){
+export async function renderPriceTicketPdf(ticket:PriceTicketTemplate,resolved:TicketSyncResult,{skipReadyPdf=false}:{skipReadyPdf?:boolean}={}){
   if(resolved.status==="BLOCKED")throw new PriceTicketPdfError("PDF diblokir karena ada SKU yang belum ditemukan atau memiliki harga konflik. Periksa status sinkronisasi lebih dulu.");
   if(!resolved.changedCount)return readOriginalTicket("pdf",ticket.pdfFile);
-  const ready=await findReadyPdf(ticket.id,await readyPdfName(ticket,resolved));
+  const ready=skipReadyPdf?null:await findReadyPdf(ticket.id,await readyPdfName(ticket,resolved));
   if(ready)return ready;
   const live=ticket.id==="iphone-17"?await renderIphone17Pdf(ticket,resolved):await renderMappedTicketPdf(ticket,resolved);
   if(live)return live;

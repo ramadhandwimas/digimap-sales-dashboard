@@ -9,6 +9,8 @@ export type TicketMatch={
   size?:string;
   chip?:string;
   standardGlass?:boolean;
+  standardTilt?:boolean;
+  watchStarting?:boolean;
 };
 
 export type TicketPriceSlot={
@@ -81,7 +83,7 @@ export const PRICE_TICKETS:PriceTicketTemplate[]=[
     slot("pro-24","M5 Pro / 24 GB / 1 TB",58_499_000,{model:"MacBook Pro 16 M5 Pro",ram:"24GB",capacity:"1TB"}),slot("pro-48","M5 Pro / 48 GB / 1 TB",70_999_000,{model:"MacBook Pro 16 M5 Pro",ram:"48GB",capacity:"1TB"}),slot("max-36","M5 Max / 36 GB / 2 TB",86_999_000,{model:"MacBook Pro 16 M5 Max",ram:"36GB",capacity:"2TB"}),slot("max-48","M5 Max / 48 GB / 2 TB",98_999_000,{model:"MacBook Pro 16 M5 Max",ram:"48GB",capacity:"2TB"}),
   ]},
   {id:"mac-mini-studio-display",title:"Mac mini M6 dan Studio Display",subtitle:"Mac mini, aksesori opsional, dan Studio Display",masterFile:"mac-mini-studio-display.docx",pdfFile:"mac-mini-studio-display.pdf",previewFile:"mac-mini-studio-display.png",installmentMode:"floor",slots:[
-    slot("m6-16-256","Mac mini M6 / 16 GB / 256 GB",17_499_000,{model:"Mac mini M6",ram:"16GB",capacity:"256GB"},729_125),slot("m6-16-512","Mac mini M6 / 16 GB / 512 GB",21_499_000,{model:"Mac mini M6",ram:"16GB",capacity:"512GB"},895_791),slot("m6-24-512","Mac mini M6 / 24 GB / 512 GB",24_999_000,{model:"Mac mini M6",ram:"24GB",capacity:"512GB"},1_041_625),slot("m5pro-24-512","Mac mini M5 Pro / 24 GB / 512 GB",32_999_000,{model:"Mac mini M5 Pro",ram:"24GB",capacity:"512GB"},1_374_958),slot("studio-display","Apple Studio Display",29_499_000,{model:"Studio Display"},1_229_125),
+    slot("m6-16-256","Mac mini M6 / 16 GB / 256 GB",17_499_000,{model:"Mac mini M6",ram:"16GB",capacity:"256GB"},729_125),slot("m6-16-512","Mac mini M6 / 16 GB / 512 GB",21_499_000,{model:"Mac mini M6",ram:"16GB",capacity:"512GB"},895_791),slot("m6-24-512","Mac mini M6 / 24 GB / 512 GB",24_999_000,{model:"Mac mini M6",ram:"24GB",capacity:"512GB"},1_041_625),slot("m5pro-24-512","Mac mini M5 Pro / 24 GB / 512 GB",32_999_000,{model:"Mac mini M5 Pro",ram:"24GB",capacity:"512GB"},1_374_958),slot("studio-display","Apple Studio Display",29_499_000,{model:"Studio Display",standardTilt:true},1_229_125),
   ]},
   {id:"ipad-13",title:"iPad Air M4 & iPad Pro M5 13 inci",subtitle:"Wi-Fi dan Cellular · layar standar",masterFile:"ipad-13.docx",pdfFile:"ipad-13.pdf",previewFile:"ipad-13.png",slots:[
     ...[["128","128GB",18_999_000,22_199_000],["256","256GB",21_199_000,24_199_000],["512","512GB",24_999_000,28_199_000],["1tb","1TB",31_499_000,34_699_000]].flatMap(([id,capacity,wifi,cell])=>[
@@ -104,10 +106,10 @@ export const PRICE_TICKETS:PriceTicketTemplate[]=[
     ]),
   ]},
   {id:"apple-watch-se3-series12",title:"Apple Watch Series 12 & SE 3",subtitle:"Master tanpa Ultra 4",masterFile:"apple-watch-se3-series12.docx",pdfFile:"apple-watch-se3-series12.pdf",previewFile:"apple-watch-se3-series12.png",wordPriceFields:"monthly",slots:[
-    slot("series-42","Series 12 42 mm",7_199_000,{model:"Apple Watch Series 12",size:"42mm"}),slot("series-46","Series 12 46 mm",8_199_000,{model:"Apple Watch Series 12",size:"46mm"}),slot("se-40","SE 3 40 mm",4_699_000,{model:"Apple Watch SE 3",size:"40mm"}),slot("se-44","SE 3 44 mm",5_299_000,{model:"Apple Watch SE 3",size:"44mm"}),
+    slot("series-42","Series 12 42 mm",7_199_000,{model:"Apple Watch Series 12",size:"42mm",watchStarting:true}),slot("series-46","Series 12 46 mm",8_199_000,{model:"Apple Watch Series 12",size:"46mm",watchStarting:true}),slot("se-40","SE 3 40 mm",4_699_000,{model:"Apple Watch SE 3",size:"40mm",watchStarting:true}),slot("se-44","SE 3 44 mm",5_299_000,{model:"Apple Watch SE 3",size:"44mm",watchStarting:true}),
   ]},
   {id:"apple-watch",title:"Apple Watch Ultra 4, Series 12 & SE 3",subtitle:"Semua ukuran pada master asli",masterFile:"apple-watch.docx",pdfFile:"apple-watch.pdf",previewFile:"apple-watch.png",wordPriceFields:"monthly",slots:[
-    slot("ultra-49","Ultra 4 49 mm",16_499_000,{model:"Apple Watch Ultra 4",size:"49mm"}),slot("series-42","Series 12 42 mm",7_199_000,{model:"Apple Watch Series 12",size:"42mm"}),slot("series-46","Series 12 46 mm",8_199_000,{model:"Apple Watch Series 12",size:"46mm"}),slot("se-40","SE 3 40 mm",4_699_000,{model:"Apple Watch SE 3",size:"40mm"}),slot("se-44","SE 3 44 mm",5_299_000,{model:"Apple Watch SE 3",size:"44mm"}),
+    slot("ultra-49","Ultra 4 49 mm",16_499_000,{model:"Apple Watch Ultra 4",size:"49mm",watchStarting:true}),slot("series-42","Series 12 42 mm",7_199_000,{model:"Apple Watch Series 12",size:"42mm",watchStarting:true}),slot("series-46","Series 12 46 mm",8_199_000,{model:"Apple Watch Series 12",size:"46mm",watchStarting:true}),slot("se-40","SE 3 40 mm",4_699_000,{model:"Apple Watch SE 3",size:"40mm",watchStarting:true}),slot("se-44","SE 3 44 mm",5_299_000,{model:"Apple Watch SE 3",size:"44mm",watchStarting:true}),
   ]},
 ];
 
@@ -125,6 +127,22 @@ function matches(meta:ReturnType<typeof parsePromoSku>,match:TicketMatch){
   return true;
 }
 
+
+// The original Watch masters say "Mulai dari"; only the actual model, case
+// size, network and known case/band combinations can participate in the minimum.
+function watchStartingMatch(product:PromoProduct,match:TicketMatch){
+ const raw=String(product.sapDescription??"").trim().toUpperCase().replace(/\s+/g," "),size=match.size?.replace("mm","");
+ const code=match.model==="Apple Watch SE 3"?"SE 3":match.model==="Apple Watch Series 12"?"12":match.model==="Apple Watch Ultra 4"?"ULTRA4":"";
+ if(!code||!size||!raw.startsWith(`APPLE WATCH ${code} ${size} `))return false;
+ const rest=raw.slice(`APPLE WATCH ${code} ${size} `.length),parts=rest.split(/[ -]+/);
+ if(code==="ULTRA4"){
+  // Ultra 4 is Cellular by model, even when the source omits network wording.
+  return parts[1]==="TI"&&parts.slice(2).some(x=>["TML","OB","AL","TL"].includes(x))&&(!parts.includes("GPS")||parts.includes("CELLULAR"))&&/(?:-IND| 20\d{2})$/.test(raw);
+ }
+ return parts[1]==="AL"&&/ GPS(?:-IND| 20\d{2}|)$/.test(raw)&&!parts.some(x=>["CELLULAR","CELL","LTE"].includes(x))&&parts.slice(2,-1).some(x=>(code==="SE 3"?["SB"]:["SB","ML","MI","MIL"]).includes(x));
+}
+const standardTiltMatch=(product:PromoProduct)=>/^STUDIO DISPLAY STANDARD\/TILT\/1M(?:-IND)?(?: 20\d{2})?$/.test(String(product.sapDescription??"").trim().toUpperCase());
+
 // The ticket shows a standalone sell price, not the case/insurance bundle price.
 export function ticketSellPrice(product:PromoProduct){
   const {normalPrice,promotionPrice,promoStatus}=product;
@@ -141,7 +159,8 @@ export function resolvePriceTickets(products:PromoProduct[],templates=PRICE_TICK
   }
   return templates.map(ticket=>{
     const slots=ticket.slots.map<TicketSlotResult>(source=>{
-      const found=(byModel.get(source.match.model.toLowerCase())||[]).filter(entry=>matches(entry.meta,source.match)&&(!source.match.standardGlass||!/\bnano(?:[-\s]+(?:texture|glass))?\b/i.test(entry.product.sapDescription)));
+      const candidates=source.match.standardTilt?[...byModel.values()].flat():byModel.get(source.match.model.toLowerCase())||[];
+      const found=candidates.filter(entry=>(source.match.standardTilt?standardTiltMatch(entry.product):matches(entry.meta,source.match))&&(!source.match.watchStarting||watchStartingMatch(entry.product,source.match))&&(!source.match.standardGlass||!/\bnano(?:[-\s]+(?:texture|glass))?\b/i.test(entry.product.sapDescription)));
       const articles=found.map(({product})=>product.sapArticle);
       const missing=()=>({...source,status:"MISSING" as const,currentFullPrice:null,articles:[]});
       const conflict=()=>({...source,status:"CONFLICT" as const,currentFullPrice:null,articles});
@@ -160,6 +179,12 @@ export function resolvePriceTickets(products:PromoProduct[],templates=PRICE_TICK
           const colorPrices=new Set(entries.filter(entry=>entry.color===color).map(({price})=>price));
           if(!colorPrices.size)return missing();
           if(colorPrices.size>1)return conflict();
+        }
+      }else if(source.match.watchStarting){
+        const seen=new Map<string,number>();
+        for(const {article,price} of entries){
+          if(!/^[a-z0-9-]+(?:\/[a-z0-9-]+)?$/i.test(article)||seen.has(article)&&seen.get(article)!==price)return conflict();
+          seen.set(article,price);
         }
       }else if(prices.length!==1)return conflict();
       const currentFullPrice=Math.min(...prices);

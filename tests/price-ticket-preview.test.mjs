@@ -50,3 +50,40 @@ test("preview list labels and explicit write guards are present",()=>{
  assert.match(source("app/api/price-ticket/[id]/ready-pdf/route.ts"),/if\(isLoginDesignPreview\(\)\)return json/);
  assert.match(source("components/price-ticket-workspace.tsx"),/Nominal adalah contoh, bukan harga jual aktif/);
 });
+
+test("explicit isolated recovery lists masters, generates changed mapped PDF, rejects writes/manual/unknown IDs",async()=>{
+ const old={...process.env};const before=liveReads;
+ try{
+  delete process.env.VERCEL_ENV;process.env.CONTEXT="deploy-preview";
+  const {recoveryResponse,assertRecoveryCatalogUnavailable,recoveryEnabled}=load("lib/price-ticket-recovery.ts");
+  const query=new URLSearchParams(),scope={preview:true};
+  const list=await recoveryResponse([],query,scope),body=await list.json();
+  assert.equal(body.recovery,true);assert.equal(body.preview,true);assert.equal(body.tickets.length,19);assert.equal(body.canManage,false);
+  assert.ok(body.tickets.every(t=>t.slots.every(s=>s.currentFullPrice===null)));
+  const sync=await (await recoveryResponse(["sync"],query,scope)).json();assert.equal(sync.tickets.find(t=>t.id==="iphone-17").status,"CHANGED");
+  const pdf=await recoveryResponse(["iphone-17","pdf"],query,scope);assert.equal(pdf.status,200);assert.equal(pdf.headers.get("content-type"),"application/pdf");assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0,4).toString(),"%PDF"); 
+  const word=await recoveryResponse(["iphone-17","docx"],query,scope);assert.equal(word.status,200);
+  assert.equal((await recoveryResponse(["unknown","pdf"],query,scope)).status,404);
+  assert.equal((await recoveryResponse(["upload-00000000-0000-0000-0000-000000000001","docx"],query,scope)).status,404);
+  assert.equal((await recoveryResponse(["iphone-17","ready-pdf"],query,scope)).status,404);
+  assert.equal((await recoveryResponse(["iphone-17","pdf"],new URLSearchParams({prices:"256:1"}),scope)).status,400);
+  assert.equal(liveReads,before);
+  assert.equal(recoveryEnabled("another.vercel.app",{VERCEL_ENV:"production"}),false);
+  assert.equal(recoveryEnabled("m238-dashboard.vercel.app",{VERCEL_ENV:"preview"}),false);
+  assert.equal(recoveryEnabled("m238-dashboard.vercel.app",{VERCEL_ENV:"production"}),true);
+  await assert.rejects(assertRecoveryCatalogUnavailable(async()=>({manifest:{schema:1,entries:{"iphone-17":{archived:true}},ready:{}},etag:"known"})),/Katalog aktif/);
+  await assert.rejects(assertRecoveryCatalogUnavailable(async()=>{throw Error("Manifest Price Ticket tidak valid.")}),/Manifest katalog/);
+  await assertRecoveryCatalogUnavailable(async()=>{throw Error("Penyimpanan belum tersambung")});
+ }finally{for(const k of Object.keys(process.env))if(!(k in old))delete process.env[k];Object.assign(process.env,old)}
+});
+
+test("Studio mapped PDF never silently omits changed Mac mini configurations",async()=>{
+ const {ticketById}=load("lib/price-ticket.ts"),{renderPriceTicketPdf}=load("lib/price-ticket-pdf.ts");
+ const t=ticketById("mac-mini-studio-display");
+ const resolved=id=>({...t,status:"CHANGED",changedCount:1,warningCount:0,slots:t.slots.map(s=>({...s,status:s.id===id?"CHANGED":"CURRENT",currentFullPrice:s.oldFullPrice-(s.id===id?500_000:0),articles:[]}))});
+ const bytes=await renderPriceTicketPdf(t,resolved("studio-display"),{skipReadyPdf:true});
+ assert.equal(Buffer.from(bytes).subarray(0,4).toString(),"%PDF");
+ await assert.rejects(renderPriceTicketPdf(t,resolved("m6-16-256"),{skipReadyPdf:true}),/PDF harga terbaru/);
+ const blocked={...resolved("studio-display"),status:"BLOCKED"};
+ await assert.rejects(renderPriceTicketPdf(t,blocked,{skipReadyPdf:true}),/diblokir/);
+});
