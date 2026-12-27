@@ -55,3 +55,5 @@
  .shell{padding-top:0}
  .header{position:sticky;top:0;z-index:30;margin:0 -12px;padding:calc(14px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));background:#f5f7fb}
 }
+
+.fixedCandidate{width:100%;max-width:720px;margin:10px auto;overflow:hidden}.fixedCandidate canvas{display:block;width:100%;height:auto;max-width:100%;background:#fff}.fixedCandidate canvas[hidden]{display:none}.fixedCandidate p[role="alert"]{color:#be123c;font-size:13px}

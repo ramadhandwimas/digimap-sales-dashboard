@@ -13,7 +13,7 @@ test("direct feature reviews are preview-only, not production public surfaces",(
  assert.match(api,/canManage:false/);
 });
 test("direct review UI uses real components and no live data mutation",()=>{
- assert.match(read("app/price-ticket-preview/page.tsx"),/<PriceTicketWorkspace demo\/>/);
+ assert.match(read("app/price-ticket-preview/page.tsx"),/<FixedPriceTicketWorkspace demo\/>/);
  assert.match(read("app/transaction-preview/page.tsx"),/<TransactionQueue demo showExample\/>/);
  const ui=read("components/price-ticket-workspace.tsx");
  assert.match(ui,/demo\?"\/api\/price-ticket-preview":"\/api\/price-ticket"/);

@@ -18,7 +18,7 @@ async function readPayload(response:Response):Promise<Payload>{
 }
 const money=(value:number|null)=>value==null?"—":new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(value);
 
-function PriceTicketCardArt({ticket,src,manual,priceReady}:{ticket:Ticket;src:string;manual:string;priceReady:boolean}){
+export function PriceTicketCardArt({ticket,src,manual,priceReady}:{ticket:Ticket;src:string;manual:string;priceReady:boolean}){
  const frame=useRef<HTMLDivElement>(null),[visible,setVisible]=useState(false);
  const showLive=priceReady&&(ticket.uploaded?Boolean(ticket.hasPdf):ticket.status==="CHANGED"||Boolean(manual));
  useEffect(()=>{
@@ -46,7 +46,7 @@ function PriceTicketCardArt({ticket,src,manual,priceReady}:{ticket:Ticket;src:st
  </div>;
 }
 
-export default function PriceTicketWorkspace({demo=false}:{demo?:boolean}={}){
+export default function PriceTicketWorkspace({demo=false,uploadedOnly=false}:{demo?:boolean;uploadedOnly?:boolean}={}){
  const normalApiRoot=demo?"/api/price-ticket-preview":"/api/price-ticket";
  const recoveryApiRoot=demo?"/api/price-ticket-preview/recovery":"/api/price-ticket-recovery";
  const [recovery,setRecovery]=useState(false);
@@ -87,8 +87,8 @@ export default function PriceTicketWorkspace({demo=false}:{demo?:boolean}={}){
  useEffect(()=>{if(demo&&new URLSearchParams(window.location.search).get("recovery")==="1")switchRecovery(true);else void load();return()=>controller.current?.abort()},[]);
  const allTickets=useMemo(()=>{
   const prices=new Map((syncState==="ready"?sync.tickets||[]:[]).map(t=>[t.id,t]));
-  return(data.tickets||[]).map(t=>{const price=prices.get(t.id);return !t.uploaded&&price?{...t,...price}:t});
- },[data.tickets,sync.tickets,syncState]);
+  return(data.tickets||[]).filter(t=>!uploadedOnly||t.uploaded).map(t=>{const price=prices.get(t.id);return !t.uploaded&&price?{...t,...price}:t});
+ },[data.tickets,sync.tickets,syncState,uploadedOnly]);
  const tickets=useMemo(()=>{const needle=query.trim().toLowerCase();return allTickets.filter(item=>!needle||`${item.title} ${item.subtitle}`.toLowerCase().includes(needle))},[allTickets,query]);
  const saveFiles=async(event:FormEvent<HTMLFormElement>)=>{
   event.preventDefault();if(demo||recovery||!upload||manageBusy)return;
@@ -161,13 +161,13 @@ export default function PriceTicketWorkspace({demo=false}:{demo?:boolean}={}){
  };
  return <main className={styles.shell}>
   <header className={styles.header}><a href={backPath} className={styles.back} aria-label={backPath.includes("section=kasir")?"Kembali ke Kasir":"Kembali ke dashboard"}><ArrowLeft size={20}/> {backPath.includes("section=kasir")?"Kasir":"Dashboard"}</a><div><p>Digimap PIM 2</p><h1>Price Ticket</h1><span>Master DOCX asli · sinkron harga otomatis</span></div><button type="button" onClick={()=>void load()} disabled={loading} aria-label="Muat ulang"><RefreshCw size={20} className={loading?styles.spin:""}/></button></header>
-  {recovery?<section className={styles.rules}><strong>Master bawaan / pemulihan · baca saja</strong><p>19 master asli dari repository, bukan katalog unggahan aktif. Status arsip dan template pengganti belum terverifikasi. Upload, arsip, dan simpan PDF dinonaktifkan. Harga wajib terverifikasi; jika SKU hilang atau konflik, Word dan Print ditahan.</p><button type="button" className={styles.applyPrice} onClick={()=>switchRecovery(false)}>Kembali ke katalog aktif</button></section>:!loading&&(error||demo||data.preview)?<section className={styles.rules}><strong>Katalog master bawaan</strong><p>Gunakan hanya untuk pemulihan terpisah saat katalog aktif gagal dimuat. Template unggahan dan arsip tidak termasuk.</p><button type="button" className={styles.applyPrice} onClick={()=>switchRecovery(true)}>Buka master bawaan / pemulihan</button></section>:null}
+  {!uploadedOnly&&recovery?<section className={styles.rules}><strong>Master bawaan / pemulihan · baca saja</strong><p>19 master asli dari repository, bukan katalog unggahan aktif. Status arsip dan template pengganti belum terverifikasi. Upload, arsip, dan simpan PDF dinonaktifkan. Harga wajib terverifikasi; jika SKU hilang atau konflik, Word dan Print ditahan.</p><button type="button" className={styles.applyPrice} onClick={()=>switchRecovery(false)}>Kembali ke katalog aktif</button></section>:!uploadedOnly&&!loading&&(error||demo||data.preview)?<section className={styles.rules}><strong>Katalog master bawaan</strong><p>Gunakan hanya untuk pemulihan terpisah saat katalog aktif gagal dimuat. Template unggahan dan arsip tidak termasuk.</p><button type="button" className={styles.applyPrice} onClick={()=>switchRecovery(true)}>Buka master bawaan / pemulihan</button></section>:null}
   {data.preview?<p className={styles.notice} role="status">PREVIEW · master bawaan asli untuk uji format. Nominal adalah contoh, bukan harga jual aktif; perubahan hanya lokal dan tidak dapat disimpan.</p>:null}
   <section className={styles.source}><FileCheck2 size={22}/><div><strong>{sync.source?.fileName||"Pricelist Device existing"}</strong><span>{data.preview?"Harga contoh dari file master, bukan data toko":sync.source?.uploadedAt?`Upload aktif ${new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"}).format(new Date(sync.source.uploadedAt))} WIB`:syncState==="error"?"Harga otomatis belum dimuat. Template tetap tersedia.":"Menunggu sumber harga aktif"}</span></div></section>
   <section className={styles.rules}><strong>Original Format Preservation</strong><p>Sistem hanya mengganti nominal yang berubah. Nama produk, spesifikasi, susunan, font, tabel, disclaimer, dan ukuran cetak tidak disentuh.</p></section>
   {!recovery&&data.canManage?<section className={styles.manage} aria-label="Kelola template Price Ticket">
     <button type="button" className={styles.upload} onClick={()=>{setManageError("");setUpload({});}}><Upload size={17}/> Upload Price Ticket</button>
-    {!!data.archives?.length&&<details><summary>Arsip ({data.archives.length})</summary>{data.archives.map(item=><div className={styles.archiveRow} key={item.id}><span>{item.title}</span><button type="button" disabled={manageBusy} onClick={()=>void archive(item.id,false)}>Pulihkan</button></div>)}</details>}
+    {!!data.archives?.filter(item=>!uploadedOnly||item.id.startsWith("upload-")).length&&<details><summary>Arsip ({data.archives.length})</summary>{data.archives.filter(item=>!uploadedOnly||item.id.startsWith("upload-")).map(item=><div className={styles.archiveRow} key={item.id}><span>{item.title}</span><button type="button" disabled={manageBusy} onClick={()=>void archive(item.id,false)}>Pulihkan</button></div>)}</details>}
   </section>:null}
   {message?<p className={styles.notice} role="status">{message}</p>:null}
   {manageError&&!upload&&!remove?<div className={styles.error} role="alert">{manageError}</div>:null}

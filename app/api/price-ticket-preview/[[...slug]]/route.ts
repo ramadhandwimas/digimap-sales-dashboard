@@ -6,6 +6,7 @@ import {loadTicketPrices} from "@/lib/price-ticket-pricelist";
 import {applyPriceOverrides,parsePriceOverrides} from "@/lib/price-ticket-overrides";
 import {renderPriceTicketPdf,PriceTicketPdfError} from "@/lib/price-ticket-pdf";
 import {renderPriceTicketDocx,PriceTicketDocxError} from "@/lib/price-ticket-docx";
+import {fixedResponse} from "@/lib/price-ticket-fixed";
 import {recoveryResponse} from "@/lib/price-ticket-recovery";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -30,6 +31,7 @@ async function resolveDemoTicket(ticket:PriceTicketTemplate,manual:string|null){
 export async function GET(request:NextRequest,{params}:{params:Promise<{slug?:string[]}>}){
  if(!isLoginDesignPreview())return json({error:"Not found"},404);
  const parts=(await params).slug??[],search=request.nextUrl.searchParams;
+ if(parts[0]==="fixed")return fixedResponse(parts.slice(1),search,{preview:true,hostname:request.nextUrl.hostname});
  if(parts[0]==="recovery")return recoveryResponse(parts.slice(1),search,{preview:true});
  try{
   if(!parts.length){const {tickets}=await demoPrices();return json({ok:true,preview:true,tickets,canManage:false,archives:[]})}
