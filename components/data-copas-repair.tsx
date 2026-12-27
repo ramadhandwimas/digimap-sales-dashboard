@@ -1,5 +1,6 @@
 "use client";
 import {useRef,useState} from "react";
+import CopasVoucherCleanup from "./copas-voucher-cleanup";
 import {AlertTriangle,ArrowRight,CircleCheck,ListChecks,LoaderCircle,WandSparkles} from "lucide-react";
 
 type Scope="all"|"device"|"accessory-vas";
@@ -34,7 +35,14 @@ type Preview={
  message:string;
 };
 
-export default function DataCopasRepair({onBusyChange,scope="all"}:{onBusyChange?:(busy:boolean)=>void;scope?:Scope}={}){
+type Props={onBusyChange?:(busy:boolean)=>void;scope?:Scope;onChanged?:()=>void|Promise<void>};
+export default function DataCopasRepair({onBusyChange,scope="all",onChanged}:Props={}){
+ const [tab,setTab]=useState<"classification"|"voucher">("classification"),[busy,setBusy]=useState(false);
+ const changeBusy=(value:boolean)=>{setBusy(value);onBusyChange?.(value)};
+ if(scope!=="all")return <ClassificationRepair scope={scope} onBusyChange={onBusyChange}/>;
+ return <div className="space-y-3"><nav className="grid grid-cols-2 gap-1 rounded-xl border bg-white p-1 dark:bg-slate-950">{([["classification","Klasifikasi"],["voucher","Voucher"]] as const).map(([key,label])=><button key={key} type="button" disabled={busy} aria-pressed={tab===key} onClick={()=>setTab(key)} className={`min-h-11 rounded-lg text-sm font-bold ${tab===key?"bg-blue-600 text-white":"text-slate-500"}`}>{label}</button>)}</nav>{tab==="voucher"?<CopasVoucherCleanup onBusyChange={changeBusy} onChanged={onChanged}/>:<ClassificationRepair scope={scope} onBusyChange={changeBusy}/>}</div>;
+}
+function ClassificationRepair({onBusyChange,scope="all"}:Props={}){
  const scopeLabel=scope==="device"?"Device":scope==="accessory-vas"?"Aksesoris & VAS":"Semua kategori";
  const scopeDescription=scope==="device"?"Hanya Product Group DEVICES yang diperiksa. Aksesori, AirPods, dan VAS tidak termasuk.":scope==="accessory-vas"?"Hanya Product Group ACCESSORIES dan VAS yang diperiksa. Device tidak termasuk.":"Memeriksa semua kategori berdasarkan SAP Article di Master.";
  const rules=scope==="device"?"Type/model dan klasifikasi Device dibandingkan dengan Master terbaru.":scope==="accessory-vas"?"Klasifikasi aksesori/VAS dan Vendor dibandingkan dengan Master terbaru.":"Type/model, klasifikasi, dan Vendor dibandingkan dengan Master terbaru.";

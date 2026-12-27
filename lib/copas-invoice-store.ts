@@ -68,7 +68,7 @@ export async function acquireCopasLock(credentials:CopasCredentials,waitForQuota
  }
  return owner;
 }
-const unlock=(owner?:string)=>({deleteDeveloperMetadata:{dataFilter:{developerMetadataLookup:{metadataId:LOCK,...(owner?{metadataKey:LOCK_KEY,metadataValue:owner}:{})}}}});
+export const unlock=(owner?:string)=>({deleteDeveloperMetadata:{dataFilter:{developerMetadataLookup:{metadataId:LOCK,...(owner?{metadataKey:LOCK_KEY,metadataValue:owner}:{})}}}});
 type CutoffCommit={owner:string;sheet:Sheet;existingRows:number;values:unknown[][];dateKey:(value:unknown)=>string};
 export async function commitCutoffRows(credentials:CopasCredentials,plan:CutoffCommit){
  const {owner,sheet,existingRows,values,dateKey}=plan;

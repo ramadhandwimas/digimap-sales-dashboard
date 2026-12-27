@@ -313,7 +313,7 @@ test("UI shows Master article suggestions and no apply button for advisory-only 
  const React=require("react"),{act,create}=require("react-test-renderer");
  const src=fs.readFileSync(new URL("../components/data-copas-repair.tsx",import.meta.url),"utf8");
  const transpiled=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
- const ui={exports:{}};new Function("require","module","exports",transpiled)(require,ui,ui.exports);
+ const ui={exports:{}};new Function("require","module","exports",transpiled)(id=>id==="./copas-voucher-cleanup"?{default:()=>React.createElement("voucher-cleanup")}:require(id),ui,ui.exports);
  const plan=planDataCopasRepair(master,[copas("SDXE10 500G G25")],"all",true);
  const response={...plan,repairRows:plan.candidates.length,repairItems:plan.candidates,repairItemsTotal:0,planId:"test-plan"};
  const beforeFetch=globalThis.fetch;const beforeAct=globalThis.IS_REACT_ACT_ENVIRONMENT;globalThis.IS_REACT_ACT_ENVIRONMENT=true;

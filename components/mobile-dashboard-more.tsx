@@ -109,7 +109,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
    ["device-pricelist","Perbarui Master Device","Tambah artikel dan koreksi klasifikasi device",Upload],
    ["pricelist","Perbarui Master Aksesoris","Tambah artikel dan koreksi kategori/brand",FileSpreadsheet],
    ["vas-pricelist","Perbarui Master VAS","Tambah artikel Provider & Protection",FileSpreadsheet],
-   ["copas-repair","Perbaiki Data Copas","Cek dan perbaiki N/A dari Master",WandSparkles],
+   ["copas-repair","Perbaiki Data Copas","Klasifikasi & voucher",WandSparkles],
   ]],
   ["Cetak",[
    ["price-ticket","Price Ticket","Preview, Word, dan cetak",ReceiptText],
@@ -130,7 +130,7 @@ export default function MoreScreen({theme,motion,motionStyle,font,onTheme,onMoti
 
  if(screen==="vas-pricelist")return <div className="m238-settings m238-settings-tool">{pageHeader("kasir")}<VasPricelistUpload onBusyChange={changeBusy}/></div>;
  if(screen==="pricelist"||screen==="device-pricelist"||screen==="copas-repair"||screen==="copas-invoices")return <div className="m238-settings m238-settings-tool">{pageHeader(screen==="copas-invoices"?"sales-tools":"kasir")}
-  {screen==="copas-invoices"?<CopasInvoiceCheck onBusyChange={changeBusy} onChanged={onChanged}/>:screen==="copas-repair"?<DataCopasRepair onBusyChange={changeBusy}/>:<AccessoryPricelistUpload key={screen} kind={screen==="device-pricelist"?"device":"accessory"} onBusyChange={changeBusy}/>}
+  {screen==="copas-invoices"?<CopasInvoiceCheck onBusyChange={changeBusy} onChanged={onChanged}/>:screen==="copas-repair"?<DataCopasRepair onBusyChange={changeBusy} onChanged={onChanged}/>:<AccessoryPricelistUpload key={screen} kind={screen==="device-pricelist"?"device":"accessory"} onBusyChange={changeBusy}/>}
  </div>;
 
  if(screen==="exchange")return <div className="m238-settings m238-settings-tool">{pageHeader("sales-tools")}<section className="m238-settings-form"><ExchangeInvoiceInput onBusyChange={changeBusy} onSaved={()=>void onChanged?.()}/></section></div>;
