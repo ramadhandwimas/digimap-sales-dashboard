@@ -3,6 +3,9 @@ import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth-session";
 
 import { isLoginDesignPreview } from "@/lib/m238-login-preview";
 
+// Only bundled PDF.js runtime code and fonts, never ticket documents or data.
+const previewPdfAsset=/^\/pdf-assets\/\d+\.\d+\.\d+\/(?:pdf\.(?:worker|renderer)\.min\.mjs|(?:cmaps|standard_fonts|wasm|iccs)\/[a-z0-9_.-]+\.(?:bcmap|pfb|ttf|wasm|js|icc))$/i;
+
 const publicPaths = new Set(["/login", "/api/auth/login", "/manifest.webmanifest"]);
 
 export function proxy(request: NextRequest) {
@@ -12,6 +15,7 @@ export function proxy(request: NextRequest) {
     ((pathname === "/login-preview" || pathname === "/workspace-preview") && isLoginDesignPreview()) ||
     (pathname === "/data-review-preview" && isLoginDesignPreview()) ||
     ((pathname === "/price-ticket-preview" || pathname === "/transaction-preview" || pathname === "/staff-ar-preview" || pathname === "/sales-update-preview" || ((pathname === "/api/price-ticket-preview" || pathname.startsWith("/api/price-ticket-preview/")) && request.method === "GET")) && isLoginDesignPreview()) ||
+    (isLoginDesignPreview() && (request.method === "GET" || request.method === "HEAD") && previewPdfAsset.test(pathname)) ||
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.svg"
   )

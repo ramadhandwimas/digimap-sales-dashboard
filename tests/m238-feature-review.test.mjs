@@ -32,3 +32,16 @@ test("sales update preview is only the requested Daily Sales Staff renderer",()=
  assert.doesNotMatch(preview,/makeHomeAchievementPicture|Tabel Ringkas|Kartu Visual/);
  assert.doesNotMatch(read("lib/m238-home-achievement-picture.ts"),/SELLING KPI|homeAchievementKpis/);
 });
+
+test("public preview only permits static PDF.js GET/HEAD assets and leaves live docs private",async()=>{
+ const ts=(await import("typescript")).default,m={exports:{}};let preview=true;
+ const NextResponse={next:()=>({kind:"next"}),redirect:()=>({kind:"redirect"}),json:()=>({kind:"auth"})};
+ new Function("require","module","exports",ts.transpileModule(read("proxy.ts"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(id=>id==="next/server"?{NextResponse}:id==="@/lib/auth-session"?{SESSION_COOKIE:"session",verifySessionToken:()=>false}:id==="@/lib/m238-login-preview"?{isLoginDesignPreview:()=>preview}:null,m,m.exports);
+ const check=(pathname,method="GET")=>m.exports.proxy({nextUrl:{pathname,search:""},method,url:"https://preview.example"+pathname,cookies:{get:()=>undefined}}).kind;
+ for(const file of ["pdf.worker.min.mjs","cmaps/UniJIS-UTF16-H.bcmap","standard_fonts/FoxitFixed.pfb","wasm/openjpeg.wasm","iccs/CGATS001Compat-v2-micro.icc"]){assert.equal(check("/pdf-assets/6.5.438/"+file),"next");assert.equal(check("/pdf-assets/6.5.438/"+file,"HEAD"),"next")}
+ assert.equal(check("/pdf-assets/6.5.438/pdf.worker.min.mjs","POST"),"redirect");
+ assert.equal(check("/pdf-assets/6.5.438/private.docx"),"redirect");
+ assert.equal(check("/price-tickets/master/iphone-17.docx"),"redirect");
+ assert.equal(check("/api/price-ticket-recovery/iphone-17/pdf"),"auth");
+ preview=false;assert.equal(check("/pdf-assets/6.5.438/pdf.worker.min.mjs"),"redirect");assert.equal(check("/api/price-ticket-preview/recovery/iphone-17/pdf"),"auth");
+});
