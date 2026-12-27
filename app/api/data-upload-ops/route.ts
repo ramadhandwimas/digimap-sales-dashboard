@@ -4,7 +4,7 @@ import {archiveExclusions} from "@/lib/exchange-archive";
 import {excludeRemovedInvoices,planRawExchangeEntry} from "@/lib/copas-invoices";
 import {commitCutoffRows,acquireCopasLock,releaseCopasLock,readRemovedInvoiceFingerprints,saveRawExchangeInvoice,CopasInvoiceError} from "@/lib/copas-invoice-store";
 import type {SpwVoucherLine} from "@/lib/m238-fast-sales";
-import {expandActiveSpwForCutoff,chooseCutoffRows,CutoffConflictError,isCutoffVoucher} from "@/lib/m238-cutoff-source";
+import {expandActiveSpwForCutoff,chooseCutoffRows,CutoffConflictError,isCutoffVoucher,reconcileBookedSpwQty,type CutoffQtyReconciled} from "@/lib/m238-cutoff-source";
 import {acquireSpwLock,releaseSpwLock,SPW_MASTER_ID,SpwWriteError} from "@/lib/spw-store";
 import {NextRequest,NextResponse} from "next/server";
 import {createHash} from "node:crypto";
@@ -101,6 +101,7 @@ export async function GET(req:NextRequest){
 
 export async function POST(req:NextRequest){
  let copasLocked=false,copasUnlockSafe=true,cutoffOwner:string|undefined,spwOwner:string|undefined;
+ let qtyReconciled:CutoffQtyReconciled[]=[];
  let voucherExcluded={count:0,amount:0,storedCount:0,storedAmount:0};
  try{
   const body=await req.json(),action=text(body.action),{email,key}=creds();
@@ -147,7 +148,8 @@ export async function POST(req:NextRequest){
    const destination=table.slice(1);
    const [normalized,spw238,spw996]=await getSheetRangesFresh(SPW_MASTER_ID,["'SALES DASHBOARD DATA'!A2:Q65537","'SPW M238'!A2:C65537","'SPW M996'!A2:C65537"],email,key);
    const vouchers:SpwVoucherLine[]=[];
-   const active=expandActiveSpwForCutoff(normalized||[],spw238||[],spw996||[],row=>vouchers.push(row));
+   const estimatedQty=new Set<unknown[]>();
+   const active=expandActiveSpwForCutoff(normalized||[],spw238||[],spw996||[],row=>vouchers.push(row),row=>estimatedQty.add(row));
    const {history,sheets}=await readExchangeHistory({email,key}),excluded=archiveExclusions(history);
    const selectedPeriod=(r:unknown[])=>inCutoffPeriod(r,mode,value)&&validCutoffRow(r);
    const activeScopes=new Set([...active.map(r=>`${isoDate(r[0])}|${keyPart(r[15])}`),...vouchers.map(r=>`${r.date}|${r.store}`)]);
@@ -159,7 +161,9 @@ export async function POST(req:NextRequest){
    const activePeriod=active.filter(inPeriod);
    const legacyPeriod=(source||[]).map(cleanRow).filter(inPeriod);
    const bookedPeriod=destination.map(cleanRow).filter(inPeriod);
-   const cleanedSource=chooseCutoffRows(legacyPeriod,activePeriod,bookedPeriod,excluded,selectedVouchers.map(r=>`${r.date}|${r.store}`));
+   const reconciliation=reconcileBookedSpwQty(activePeriod,legacyPeriod,bookedPeriod,estimatedQty,excluded);
+   qtyReconciled=reconciliation.reconciled;
+   const cleanedSource=chooseCutoffRows(legacyPeriod,reconciliation.rows,bookedPeriod,excluded,selectedVouchers.map(r=>`${r.date}|${r.store}`));
 
    // Apply the same Master mapping to newly cut-off rows. This does not edit
    // RAW, and older Data Copas rows still use the reviewable repair flow.
@@ -183,7 +187,7 @@ export async function POST(req:NextRequest){
    selected=removed.rows;
    if(!selected.length){
     return NextResponse.json({
-     ok:true,dryRun:body.dryRun===true,voucherExcluded,rows:0,sourceCount:0,sourceAmount:0,currentCount:0,currentAmount:0,
+     ok:true,dryRun:body.dryRun===true,voucherExcluded,qtyReconciled,rows:0,sourceCount:0,sourceAmount:0,currentCount:0,currentAmount:0,
      newCount:0,newAmount:0,skippedCount:0,skippedAmount:0,ignoredCount,projectedCount:0,projectedAmount:0,
      differenceCount:0,differenceAmount:0,isBalanced:true,bulkSales:[],bulkSalesCount:0,planId:cutoffPlanId([],mode,value),
      excludedCount:removed.excludedCount,excludedAmount:removed.excludedAmount,
@@ -250,7 +254,7 @@ export async function POST(req:NextRequest){
     }));
    const planId=cutoffPlanId(newRows,mode,value);
    const check={
-    voucherExcluded,excludedCount:removed.excludedCount,excludedAmount:removed.excludedAmount,
+    voucherExcluded,qtyReconciled,excludedCount:removed.excludedCount,excludedAmount:removed.excludedAmount,
     sourceCount:selected.length,sourceAmount:selectedAmount,currentCount,currentAmount,
     newCount:newRows.length,newAmount,skippedCount,skippedAmount,ignoredCount,
     projectedCount,projectedAmount,differenceCount,differenceAmount,
@@ -301,6 +305,6 @@ export async function POST(req:NextRequest){
    return NextResponse.json({ok:true,added:saved.added,noExchange:saved.invoice,rowNumber:saved.rowNumber,message:saved.added?"Nomor invoice exchange berhasil disimpan ke kolom Y.":"Nomor invoice exchange sudah terdaftar di kolom Y."},{headers:{"cache-control":"no-store"}});
   }
   return NextResponse.json({error:"Action tidak dikenal"},{status:400});
- }catch(e){if(e instanceof CutoffConflictError)return NextResponse.json({error:e.message,differences:e.differences,voucherExcluded},{status:409,headers:{"cache-control":"no-store"}});if(e instanceof CopasInvoiceError)copasUnlockSafe=e.safeToUnlock;return NextResponse.json({error:e instanceof Error?e.message:"Operasi gagal"},{status:e instanceof CopasInvoiceError||e instanceof SpwWriteError?e.status:500})}
+ }catch(e){if(e instanceof CutoffConflictError)return NextResponse.json({error:e.message,differences:e.differences,voucherExcluded,qtyReconciled},{status:409,headers:{"cache-control":"no-store"}});if(e instanceof CopasInvoiceError)copasUnlockSafe=e.safeToUnlock;return NextResponse.json({error:e instanceof Error?e.message:"Operasi gagal"},{status:e instanceof CopasInvoiceError||e instanceof SpwWriteError?e.status:500})}
  finally{if(copasLocked&&copasUnlockSafe){const{email,key}=creds();await releaseCopasLock({email,key},cutoffOwner).catch(error=>console.error("Cutoff unlock failed",error))}if(spwOwner){const{email,key}=creds();await releaseSpwLock({email,key},spwOwner).catch(error=>console.error("SPW lock release failed",error))}}
 }

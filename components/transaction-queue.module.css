@@ -12,7 +12,7 @@
 .variantChips button:disabled small{color:#a05245}
 .pickerTitle .secondary{width:auto;min-height:36px;margin:8px 0;font-size:12px;padding:6px 10px}
 
-.root{max-width:980px}.grid{grid-template-columns:1fr;max-width:760px;margin:auto;gap:10px}.grid>.card:nth-child(2){position:static}.top h1{font-size:21px}.tabs button{min-width:0;font-size:13px;gap:4px}.tabs button svg{width:16px}.customer{display:grid;gap:5px;margin-bottom:16px}.customer label{margin:0}.customer>small{color:#65758a;font-size:11px}.customer .member{padding:9px}.categoryTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}.categoryTiles button{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:50px;padding:9px;border:1px solid #dde6f3;border-radius:13px;background:#eff5ff;color:#2448d5;font-weight:800;font-size:12px}.recommendFold{margin-top:12px}.recommendFold>summary{cursor:pointer;font-size:13px;font-weight:700;padding:10px 0}.picker{border-top:1px solid #e1e6f0;padding-top:12px;margin-top:9px}.checkout{position:sticky;bottom:0;background:white;border-top:1px solid #e8edf5;padding:6px 0 env(safe-area-inset-bottom);z-index:5}.checkout .total{margin:4px 0;padding:10px 12px}.checkout .total strong{font-size:22px}.checkout .primaryWide{margin:5px 0}.priceSurface :global(.pb-cart-surface){padding-bottom:0;background:transparent}.priceSurface :global(.pb-toolbar){position:relative;top:auto;z-index:1}.priceSurface :global(.pb-page)>div{padding:0}.overlay .camera{max-height:85vh;overflow:auto}
+.root{max-width:980px}.grid{grid-template-columns:1fr;max-width:760px;margin:auto;gap:10px}.grid>.card:nth-child(2){position:static}.top h1{font-size:21px}.tabs button{min-width:0;font-size:13px;gap:4px}.tabs button svg{width:16px}.customer{display:grid;gap:5px;margin-bottom:16px}.customer label{margin:0}.customer>small{color:#65758a;font-size:11px}.customer .member{padding:9px}.categoryTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}.categoryTiles button{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:50px;padding:9px;border:1px solid #dde6f3;border-radius:13px;background:#eff5ff;color:#2448d5;font-weight:800;font-size:12px}.recommendFold{margin-top:12px}.recommendFold>summary{cursor:pointer;font-size:13px;font-weight:700;padding:10px 0}.picker{border-top:1px solid #e1e6f0;padding-top:12px;margin-top:9px}.checkout{position:sticky;bottom:0;background:white;border-top:1px solid #e8edf5;padding:6px 0 env(safe-area-inset-bottom);z-index:5}.checkout .total{margin:4px 0;padding:10px 12px}.checkout .total strong{font-size:22px}.checkout .primaryWide{margin:5px 0}.priceSurface{display:block;width:100%;min-width:0;max-width:690px}.priceSurface :global(.pb-cart-surface){width:100%;min-width:0;max-width:100%;padding-bottom:0;background:transparent}.priceSurface :global(.pb-toolbar){position:relative;top:auto;z-index:1;margin:0;padding:0 0 9px!important}.priceSurface :global(.pb-page)>div{width:100%;min-width:0;max-width:100%;padding:0}.priceSurface :global(.pb-toolbar) :global(.pb-tabs){min-width:0;width:100%;margin-top:0}.priceSurface :global(.pb-filters),.priceSurface :global(.pb-product-ticket),.priceSurface :global(.pb-accessory-catalog),.priceSurface :global(.pb-promo-list){min-width:0;max-width:100%}.priceSurface :global(.pb-accessory-catalog){margin-inline:0}.priceSurface :global(.pb-filters)>div{min-width:0;max-width:100%}.overlay .camera{max-height:85vh;overflow:auto}
 
 /* Jualan: shared by the real queue page and the synthetic workspace preview. */
 .saleLayout{display:grid;gap:12px;max-width:1020px;margin:0 auto;padding-bottom:calc(88px + env(safe-area-inset-bottom));align-items:start}
@@ -130,3 +130,19 @@
 .singleVariant{display:inline-flex;align-items:center;padding:7px 11px;min-height:36px;border:1px solid #dce4ef;background:#f4f7fb;border-radius:9px;color:#34435d;font-size:13px;font-weight:750;max-width:100%;overflow-wrap:anywhere}
 
 .posReadOnly{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:#fff8e7;border:1px solid #f2d89c;border-radius:15px;color:#805510;font-size:13px;margin:8px 0 12px;} .posReadOnly div{display:flex;flex-direction:column;gap:4px;min-width:0;} .posReadOnly span{font-size:12px;line-height:1.4;} .posReadOnly button{display:inline-flex;align-items:center;gap:3px;flex-shrink:0;color:#1948bd;font-weight:700;padding:8px;border-radius:8px;background:white;}
+
+/* Promo Board is nested within the POS: no second viewport inset or intrinsic
+  min-content grid track. The horizontal LOB strip scrolls inside its own card. */
+.posPriceLayout.priceSurface{display:block;width:100%;min-width:0;max-width:690px}
+.root[data-pos-price="true"]{width:100%;min-width:0;max-width:780px}
+.root[data-pos-price="true"]>.posHeader,.root[data-pos-price="true"]>.posTabs{width:100%;min-width:0;max-width:690px;margin-inline:auto}
+.root[data-pos-price="true"]>.posTabs{margin-bottom:10px}
+@media(max-width:619px){.root[data-pos-price="true"]{padding-inline:12px}
+  .root[data-pos-price="true"]>.posHeader{margin-bottom:10px}
+  .root[data-pos-price="true"]>.posTabs button{min-height:44px;font-size:15px}
+  .priceSurface :global(.pb-toolbar){padding-top:0!important}
+  .priceSurface :global(.pb-filters)>div:global(.overflow-x-auto){width:100%;min-width:0;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .priceSurface :global(.pb-model-select) select{width:auto;min-width:0;flex:1}
+}
+
+.root.demoPhone[data-pos-price="true"]{max-width:420px}

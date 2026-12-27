@@ -854,7 +854,7 @@ html[data-m238-ios-webapp="true"] { --m238-webapp-safe-top: max(48px, env(safe-a
   html[data-m238-webapp="true"] .m238m-app:not(.lc-page) .m238m-home-tabs {
     top:calc(114px + var(--m238-webapp-safe-top)) !important;
   }
-  html[data-m238-webapp="true"] .pb-toolbar {
+  html[data-m238-webapp="true"] .pb-page:not(.pb-cart-surface) .pb-toolbar {
     padding-top:calc(8px + var(--m238-webapp-safe-top)) !important;
   }
   html[data-m238-webapp="true"] main > header[class*="price-ticket-module"][class*="header"] {

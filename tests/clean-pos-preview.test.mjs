@@ -64,3 +64,14 @@ test("production Pricelist opens the original standalone board directly; queue l
  const server=read("lib/transaction-queue-server.ts");
  assert.match(server,/queueCatalogReadReady[\s\S]*?!isLoginDesignPreview\(\)&&\(isPromoProduction\(host\)\|\|queueStorageReady\(host\)\)/);
 });
+
+test("embedded pricelist uses one width-bound layout, no second safe area, and production layout in synthetic demo",()=>{
+ const cart=read("components/transaction-queue.tsx"),css=read("components/transaction-queue.module.css"),globals=read("app/globals.css"),board=read("components/promo-board-v9.tsx");
+ assert.match(cart,/data-pos-price=\{tab==="pricelist"\?/);
+ assert.match(cart,/<PromoBoard surface="cart" previewCatalog\/>/);
+ assert.match(css,/\.posPriceLayout\.priceSurface\{display:block;width:100%;min-width:0;max-width:690px/);
+ assert.match(css,/\.priceSurface :global\(\.pb-toolbar\)\{position:relative;top:auto;z-index:1;margin:0;padding:0 0 9px!important/);
+ assert.match(globals,/\.pb-page:not\(\.pb-cart-surface\) \.pb-toolbar/);
+ assert.match(board,/if\(previewCatalog\|\|!enabled\)return;void load/);
+ assert.match(board,/enabled=\{enabled&&!previewCatalog\}/);
+});

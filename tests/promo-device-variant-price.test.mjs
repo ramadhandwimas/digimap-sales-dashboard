@@ -9,7 +9,7 @@ import ts from 'typescript';
 const require=createRequire(import.meta.url);
 function load(filename,mocks={}){
  const mod={exports:{}},src=fs.readFileSync(new URL('../'+filename,import.meta.url),'utf8');
- new Function('require','module','exports',ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText)(id=>id in mocks?mocks[id]:require(id),mod,mod.exports);return mod.exports;
+ new Function('require','module','exports',ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText)(id=>id==='@/lib/promo-board-demo'?{}:id in mocks?mocks[id]:require(id),mod,mod.exports);return mod.exports;
 }
 const insights=load('lib/promo-board-insights.ts');
 const catalog=load('lib/promo-board-catalog.ts');

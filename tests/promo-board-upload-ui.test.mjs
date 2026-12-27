@@ -8,7 +8,7 @@ import ts from 'typescript';
 const require=createRequire(import.meta.url);
 const source=fs.readFileSync(new URL('../components/promo-board-v9.tsx',import.meta.url),'utf8');
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,module={exports:{}};
-const mocks={'@/lib/promo-board-accessory-client':{activeAccessory:async()=>null},'@/lib/promo-board-insights':{activePromoPrice:p=>p.promotionPrice},'@/lib/promo-board-catalog':{buildPromoCatalog:()=>[],mergeFirstPartyAccessoryProducts:products=>products},'@/components/promo-board-promo-list':{default:()=>null},'@/components/promo-board-accessories':{default:()=>null}};
+const mocks={'@/lib/promo-board-demo':{},'@/lib/promo-board-accessory-client':{activeAccessory:async()=>null},'@/lib/promo-board-insights':{activePromoPrice:p=>p.promotionPrice},'@/lib/promo-board-catalog':{buildPromoCatalog:()=>[],mergeFirstPartyAccessoryProducts:products=>products},'@/components/promo-board-promo-list':{default:()=>null},'@/components/promo-board-accessories':{default:()=>null}};
 const cacheModule={exports:{}};new Function('module','exports',ts.transpileModule(fs.readFileSync(new URL('../lib/promo-board-client.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(cacheModule,cacheModule.exports);
 mocks['@/lib/promo-board-client']=cacheModule.exports;
 mocks['@/components/qoala-bundle-quote']={default:()=>null};

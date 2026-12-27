@@ -54,9 +54,10 @@ test('failed save keeps the pending invoice and double tapping submits only once
  }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch}
 });
 
-test("Exchange separates Input, Riwayat and Arsip instead of stacking panels",async()=>{
- let view;try{await act(async()=>{view=create(React.createElement(Input))});const archive=view.root.findByProps({"aria-label":"Compile exchange bulanan"});assert.equal(archive.props.hidden,true);
- await act(async()=>button(view,"Riwayat").props.onClick());assert.match(text(view.toJSON()),/Riwayat invoice/);assert.equal(view.root.findByProps({"aria-label":"Menu Exchange"}).findAllByType("button")[1].props["aria-pressed"],true);assert.equal(archive.props.hidden,true);
- await act(async()=>button(view,"Arsip").props.onClick());assert.equal(archive.props.hidden,false);assert.doesNotMatch(text(view.toJSON()),/Riwayat invoice/);
+test("Exchange provides a single visible Compile Exchange tab with archive workflow",async()=>{
+ let view;try{await act(async()=>{view=create(React.createElement(Input))});assert.equal(button(view,"Arsip"),undefined);
+ await act(async()=>button(view,"Compile Exchange").props.onClick());assert.match(text(view.toJSON()),/Riwayat invoice/);
+ assert.equal(view.root.findByProps({"aria-label":"Menu Exchange"}).findAllByType("button")[1].props["aria-pressed"],true);
+ await act(async()=>button(view,"Input").props.onClick());assert.doesNotMatch(text(view.toJSON()),/Riwayat invoice/);
  }finally{if(view)await act(async()=>view.unmount())}
 });

@@ -150,8 +150,8 @@ function BarcodeScanner({products,aliases,sourceDate,initialAudio,onLearn,onFoun
   </section></div>,document.body);
 }
 
-export default function PromoBoardAccessories({mode="catalog",enabled=true,onBack,scanToolbar,onBusyChange}:{onBusyChange?:(busy:boolean)=>void;scanToolbar?:HTMLDivElement|null;enabled?:boolean;mode?:"catalog"|"changes"|"history"|"upload";onBack?:()=>void}){
- const uploadLock=useRef(false);const [uploadNotice,setUploadNotice]=useState("");const[active,setActive]=useState<Stored|null>(()=>mode==="catalog"?peekActiveAccessory()??null:null),[history,setHistory]=useState<History[]>([]),[comparison,setComparison]=useState<AccessoryComparison|null>(null),[loading,setLoading]=useState(()=>mode!=="catalog"||peekActiveAccessory()===undefined),[error,setError]=useState("");const[partial,setPartial]=useState<PartialUpload|null>(null);
+export default function PromoBoardAccessories({mode="catalog",enabled=true,onBack,scanToolbar,onBusyChange,demoSnapshot}:{onBusyChange?:(busy:boolean)=>void;scanToolbar?:HTMLDivElement|null;enabled?:boolean;mode?:"catalog"|"changes"|"history"|"upload";onBack?:()=>void;demoSnapshot?:AccessoryParseResult}){
+ const uploadLock=useRef(false);const [uploadNotice,setUploadNotice]=useState("");const[active,setActive]=useState<Stored|null>(()=>demoSnapshot??(mode==="catalog"?peekActiveAccessory()??null:null)),[history,setHistory]=useState<History[]>([]),[comparison,setComparison]=useState<AccessoryComparison|null>(null),[loading,setLoading]=useState(()=>!demoSnapshot&&(mode!=="catalog"||peekActiveAccessory()===undefined)),[error,setError]=useState("");const[partial,setPartial]=useState<PartialUpload|null>(null);
   const[preview,setPreview]=useState<AccessoryParseResult|null>(null),[selectedFile,setSelectedFile]=useState<File|null>(null),[identical,setIdentical]=useState(false),[previewOnly,setPreviewOnly]=useState(false),[busy,setBusy]=useState(false);const[query,setQuery]=useState(""),[supplier,setSupplier]=useState(""),[brand,setBrand]=useState(""),[category,setCategory]=useState(""),[quickCategory,setQuickCategory]=useState(""),[sort,setSort]=useState<SortKind>("name-asc"),[filterOpen,setFilterOpen]=useState(false),[sortOpen,setSortOpen]=useState(false),[scannerOpen,setScannerOpen]=useState(false),[picker,setPicker]=useState<PickerKind|null>(null),[pickerQuery,setPickerQuery]=useState(""),[visible,setVisible]=useState(24),[detail,setDetail]=useState<Product|null>(null);const deferredQuery=useDeferredValue(query.trim());
  useEffect(()=>{onBusyChange?.(busy);return()=>onBusyChange?.(false)},[busy,onBusyChange]);
  const scannerAudioRef=useRef<AudioContext|null>(null);
@@ -161,7 +161,7 @@ export default function PromoBoardAccessories({mode="catalog",enabled=true,onBac
  }catch{scannerAudioRef.current=null}setScannerOpen(true)};
  const[barcodeAliases,setBarcodeAliases]=useState<Record<string,string>>({});
  const load=async(retry=false)=>{
-  if(mode==="upload")return;
+  if(demoSnapshot||mode==="upload")return;
   if(retry)clearPromoCache();
   setLoading(mode!=="catalog"||peekActiveAccessory()===undefined);setError("");
   try{

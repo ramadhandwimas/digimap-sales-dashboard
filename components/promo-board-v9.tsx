@@ -14,6 +14,7 @@ const loadAccessories=()=>import("@/components/promo-board-accessories");
 const PromoBoardAccessories=dynamic(loadAccessories,{loading:()=> <p className="p-4 text-sm text-slate-500">Memuat accessories…</p>});
 import QoalaBundleQuote from "@/components/qoala-bundle-quote";
 import type {AccessoryPriceProduct} from "@/lib/promo-board-accessory";
+import {demoPromoSnapshot,demoPromoSoh,demoAccessorySnapshot} from "@/lib/promo-board-demo";
 
 type Snapshot=PromoParseResult&{id?:string;uploadedAt?:string};
 type HistorySnapshot=Pick<Snapshot,"id"|"uploadedAt"|"fileName"|"priceListDate"|"totalRows"|"totalSku"|"warnings">;
@@ -180,12 +181,12 @@ function ProductTicket({items,onDetail}:{items:PromoCatalogItem[];onDetail:(choi
   </section>;
 }
 
-export default function PromoBoardV9({enabled=true,surface="legacy",promoOnly=false,backHref="/"}:{enabled?:boolean;surface?:"legacy"|"cart"|"upload";promoOnly?:boolean;backHref?:string}={}){
+export default function PromoBoardV9({enabled=true,surface="legacy",promoOnly=false,backHref="/",previewCatalog=false}:{enabled?:boolean;surface?:"legacy"|"cart"|"upload";promoOnly?:boolean;backHref?:string;previewCatalog?:boolean}={}){
   const uploadActive=useRef(false);
   const [accessoryBusy,setAccessoryBusy]=useState(false);
   const loadVersion=useRef(0);
-  const[active,setActive]=useState<Snapshot|null>(()=>peekPromo<PromoResponse>(DEVICE_URL)?.active||null),[history,setHistory]=useState<HistorySnapshot[]>([]),[comparison,setComparison]=useState<PromoComparison|null>(null),[soh,setSoh]=useState<SohResponse>(()=>peekPromo<SohResponse>(STOCK_URL)||{rows:[]}),[accessoryProducts,setAccessoryProducts]=useState<AccessoryPriceProduct[]>([]);
-  const[loading,setLoading]=useState(()=>!peekPromo<PromoResponse>(DEVICE_URL)),[busy,setBusy]=useState(false),[error,setError]=useState(""),[sohWarning,setSohWarning]=useState(""),[adminReady,setAdminReady]=useState(false),[accessoryReady,setAccessoryReady]=useState(false);
+  const[active,setActive]=useState<Snapshot|null>(()=>previewCatalog?demoPromoSnapshot:peekPromo<PromoResponse>(DEVICE_URL)?.active||null),[history,setHistory]=useState<HistorySnapshot[]>([]),[comparison,setComparison]=useState<PromoComparison|null>(null),[soh,setSoh]=useState<SohResponse>(()=>previewCatalog?demoPromoSoh:peekPromo<SohResponse>(STOCK_URL)||{rows:[]}),[accessoryProducts,setAccessoryProducts]=useState<AccessoryPriceProduct[]>([]);
+  const[loading,setLoading]=useState(()=>!previewCatalog&&!peekPromo<PromoResponse>(DEVICE_URL)),[busy,setBusy]=useState(false),[error,setError]=useState(""),[sohWarning,setSohWarning]=useState(""),[adminReady,setAdminReady]=useState(false),[accessoryReady,setAccessoryReady]=useState(false);
   const[partial,setPartial]=useState<PartialUpload|null>(null);
   const[previewOnly,setPreviewOnly]=useState(false),[correction,setCorrection]=useState<{count:number;baseId:string}|null>(null);
   const[preview,setPreview]=useState<PromoParseResult|null>(null),[previewComparison,setPreviewComparison]=useState<PromoComparison|null>(null),[selectedFile,setSelectedFile]=useState<File|null>(null);
@@ -201,16 +202,16 @@ export default function PromoBoardV9({enabled=true,surface="legacy",promoOnly=fa
     return()=>{document.body.style.overflow=previous};
   },[showUpdatePicker]);
 
-  const openTab=(tab:ViewMode)=>{if(tab==="accessories"){void activeAccessory().catch(()=>{});void loadAccessories().catch(()=>{});}setView(tab);};
+  const openTab=(tab:ViewMode)=>{if(!previewCatalog&&tab==="accessories"){void activeAccessory().catch(()=>{});void loadAccessories().catch(()=>{});}setView(tab);};
   const deferredModelQuery=useDeferredValue(modelQuery);
-  const load=useCallback(async(force=false)=>{if(force){clearPromoCache();setAdminReady(false);setAccessoryReady(false);setStockReady(false)}const run=++loadVersion.current;setLoading(!peekPromo<PromoResponse>(DEVICE_URL));setError("");setSohWarning("");
+  const load=useCallback(async(force=false)=>{if(previewCatalog)return;if(force){clearPromoCache();setAdminReady(false);setAccessoryReady(false);setStockReady(false)}const run=++loadVersion.current;setLoading(!peekPromo<PromoResponse>(DEVICE_URL));setError("");setSohWarning("");
     try{const p=await promoJson<PromoResponse>(DEVICE_URL);if(loadVersion.current===run)setActive(p.active||null)}catch(e){if(loadVersion.current===run){setActive(null);setError(e instanceof Error?e.message:"Gagal membaca pricelist.")}}finally{if(loadVersion.current===run)setLoading(false)}
-  },[]);
-  const [stockReady,setStockReady]=useState(()=>Boolean(peekPromo<SohResponse>(STOCK_URL)));
-  useEffect(()=>{if(!enabled||loading||view!=="pricelist"||!active||stockReady)return;let alive=true;const timer=window.setTimeout(()=>{void promoJson<SohResponse>(STOCK_URL).then(s=>{if(alive){setSoh(s);setStockReady(true)}}).catch(e=>{if(alive)setSohWarning(e instanceof Error?e.message:"Stok belum berhasil diperbarui.")});},120);return()=>{alive=false;window.clearTimeout(timer)};},[active,loading,view,stockReady,enabled]);
-  useEffect(()=>{if(view!=="manage"||(manageSection!=="changes"&&manageSection!=="history")||adminReady)return;let alive=true;void promoJson<PromoResponse>("/api/promo-board").then(p=>{if(!alive)return;setHistory(p.history||[]);setComparison(p.comparison||null);setAdminReady(true)}).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Riwayat belum berhasil dimuat.")});return()=>{alive=false}},[view,manageSection,adminReady]);
-  useEffect(()=>{if(accessoryReady||!(view==="promo"||(view==="pricelist"&&["AirPods","Pencil","Keyboard"].includes(lob))))return;let alive=true;void promoJson<AccessoryResponse>("/api/promo-board-accessories?view=first-party").then(a=>{if(!alive)return;setAccessoryProducts(a.active?.products||[]);setAccessoryReady(true)}).catch(e=>{if(alive)setSohWarning(e instanceof Error?e.message:"Harga aksesori Apple belum berhasil dimuat.")});return()=>{alive=false}},[lob,view,accessoryReady]);
-  useEffect(()=>{if(!enabled)return;void load();return()=>{loadVersion.current++}},[load,enabled]);
+  },[previewCatalog]);
+  const [stockReady,setStockReady]=useState(()=>previewCatalog||Boolean(peekPromo<SohResponse>(STOCK_URL)));
+  useEffect(()=>{if(previewCatalog||!enabled||loading||view!=="pricelist"||!active||stockReady)return;let alive=true;const timer=window.setTimeout(()=>{void promoJson<SohResponse>(STOCK_URL).then(s=>{if(alive){setSoh(s);setStockReady(true)}}).catch(e=>{if(alive)setSohWarning(e instanceof Error?e.message:"Stok belum berhasil diperbarui.")});},120);return()=>{alive=false;window.clearTimeout(timer)};},[active,loading,view,stockReady,enabled,previewCatalog]);
+  useEffect(()=>{if(previewCatalog||view!=="manage"||(manageSection!=="changes"&&manageSection!=="history")||adminReady)return;let alive=true;void promoJson<PromoResponse>("/api/promo-board").then(p=>{if(!alive)return;setHistory(p.history||[]);setComparison(p.comparison||null);setAdminReady(true)}).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Riwayat belum berhasil dimuat.")});return()=>{alive=false}},[view,manageSection,adminReady,previewCatalog]);
+  useEffect(()=>{if(previewCatalog||accessoryReady||!(view==="promo"||(view==="pricelist"&&["AirPods","Pencil","Keyboard"].includes(lob))))return;let alive=true;void promoJson<AccessoryResponse>("/api/promo-board-accessories?view=first-party").then(a=>{if(!alive)return;setAccessoryProducts(a.active?.products||[]);setAccessoryReady(true)}).catch(e=>{if(alive)setSohWarning(e instanceof Error?e.message:"Harga aksesori Apple belum berhasil dimuat.")});return()=>{alive=false}},[lob,view,accessoryReady,previewCatalog]);
+  useEffect(()=>{if(previewCatalog||!enabled)return;void load();return()=>{loadVersion.current++}},[load,enabled,previewCatalog]);
   const catalog=useMemo(()=>buildPromoCatalog(mergeFirstPartyAccessoryProducts(active?.products||[],accessoryProducts,soh.rows||[]),soh.rows||[]),[active,accessoryProducts,soh.rows]);
   const lobItems=useMemo(()=>catalog.filter(i=>i.lob===lob),[catalog,lob]);
   const allModels=useMemo(()=>Array.from(new Set(lobItems.map(i=>i.model))).sort((a,b)=>modelSort(lob,a,b)),[lobItems,lob]);
@@ -222,7 +223,7 @@ export default function PromoBoardV9({enabled=true,surface="legacy",promoOnly=fa
   const heldUpload=active?.warnings?.find(w=>/^\d+ SKU valid diproses;/.test(w));
   const clearPreview=()=>{setPartial(null);setPreviewOnly(false);setCorrection(null);setPreview(null);setPreviewComparison(null);setSelectedFile(null);setIdenticalToActive(false);setShowAllIssues(false);};
   const previewFile=async(file:File)=>{
-    if(uploadActive.current)return;
+    if(previewCatalog||uploadActive.current)return;
     if(!/\.xlsx?$/i.test(file.name)||file.size>8*1024*1024||!file.size){setError("Pilih file Excel .xlsx / .xls, maksimal 8 MB.");return}
     uploadActive.current=true;setBusy(true);setError("");setNotice("");setSelectedFile(file);setPartial(null);setPreviewOnly(false);setCorrection(null);setPreview(null);setPreviewComparison(null);setShowAllIssues(false);setIdenticalToActive(false);setShowUpdatePicker(false);
     try{
@@ -252,7 +253,7 @@ export default function PromoBoardV9({enabled=true,surface="legacy",promoOnly=fa
     {error?<div role="alert" className="mt-3 flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-700"><XCircle className="size-5"/>{error}{view==="pricelist"&&!selectedFile?<button type="button" onClick={()=>void load(true)} className="shrink-0 underline">Coba lagi</button>:null}</div>:null}{notice?<div role="status" className="mt-3 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-bold text-emerald-700"><CheckCircle2 className="size-5"/>{notice}</div>:null}{sohWarning&&view==="pricelist"?<div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-700">{sohWarning}</div>:null}
     {surface==="legacy"&&heldUpload&&view==="pricelist"?<button type="button" className="mt-2 w-full text-right text-xs font-semibold text-slate-500" onClick={()=>{setView("manage");setManageSection("overview")}}>Catatan upload terakhir · Lihat detail</button>:null}
     {heldUpload&&view==="manage"&&manageSection==="overview"?<details className="pb-upload-warning mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-950"><summary>Catatan upload terakhir · {active?.totalSku||0} SKU aktif</summary><p className="mt-2">{heldUpload} Ini adalah hasil pemeriksaan file sebelumnya, bukan status kegagalan memuat harga.</p><ul className="mt-2 list-disc pl-4">{active?.warnings?.filter(w=>w!==heldUpload).map((w,i)=><li key={i}>{w}</li>)}</ul></details>:null}
-    {view==="accessories"?<PromoBoardAccessories mode="catalog" enabled={enabled} scanToolbar={scanToolbar}/>:view==="promo"?<PromoBoardPromoList catalog={catalog}/>:view==="pricelist"?<>
+    {view==="accessories"?<PromoBoardAccessories mode="catalog" enabled={enabled&&!previewCatalog} demoSnapshot={previewCatalog?demoAccessorySnapshot:undefined} scanToolbar={scanToolbar}/>:view==="promo"?<PromoBoardPromoList catalog={catalog}/>:view==="pricelist"?<>
       <section className="pb-filters mt-4 rounded-3xl border bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-950"><div className="relative"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"/><input value={modelQuery} onChange={e=>setModelQuery(e.target.value)} aria-label="Cari device" placeholder="Cari model, warna, atau kode SAP" className="h-12 w-full rounded-2xl border bg-transparent pl-10 pr-4 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-200"/></div><div className="mt-3 flex gap-2 overflow-x-auto pb-1">{LOB_ORDER.map(x=><button key={x} type="button" data-pb-choice aria-pressed={lob===x} onClick={()=>{setLob(x);setModel("");setModelQuery("")}} className={`min-h-11 shrink-0 rounded-xl px-4 text-sm font-black ${lob===x?"bg-slate-950 text-white dark:bg-white dark:text-slate-950":"bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"}`}>{lobLabel[x]}</button>)}</div><div className="pb-model-select"><label htmlFor="pb-model">Model</label><select id="pb-model" value={visibleModels.includes(model)?model:""} onChange={event=>setModel(event.target.value)}><option value="" disabled>{visibleModels.length?"Pilih model":"Tidak ada model yang cocok"}</option>{visibleModels.map(m=><option key={m} value={m}>{m}</option>)}</select></div></section>
       <div className="mt-3 text-xs font-bold text-slate-500">{model?`${lobLabel[lob]} • ${model}`:"Pilih tipe untuk melihat harga"}{soh.updated?` • SOH ${soh.updated}`:""}</div>{loading?<div className="mt-4 rounded-3xl border bg-white p-8 text-center text-sm text-slate-400 dark:bg-slate-950">Memuat pricelist...</div>:selectedItems.length?<ProductTicket key={`${lob}-${model}`} items={selectedItems} onDetail={setDetail}/>:<div className="mt-4 rounded-3xl border border-dashed p-8 text-center text-sm text-slate-400">{error?"Harga belum bisa dimuat. Tekan Coba lagi.":modelQuery?"Tidak ada produk yang cocok. Coba model, warna, atau kode SAP lain.":`Belum ada data ${lobLabel[lob]} pada pricelist aktif.`}</div>}
     </>:<section className="mt-4">

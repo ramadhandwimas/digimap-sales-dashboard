@@ -9,7 +9,7 @@ const fail=()=>{throw new Error("SPW terbaru dan RAW/Data Copas belum cocok. Tid
 // The normalized cache aggregates repeated invoice/article lines. Re-expand the
 // original, store-scoped SPW snapshot so the existing occurrence-based Cut Off
 // never treats a legitimate repeated item as an already-booked transaction.
-export function expandActiveSpwForCutoff(normalized:unknown[][],spw238:unknown[][],spw996:unknown[][],onVoucher?:(row:SpwVoucherLine)=>void){
+export function expandActiveSpwForCutoff(normalized:unknown[][],spw238:unknown[][],spw996:unknown[][],onVoucher?:(row:SpwVoucherLine)=>void,onEstimatedQty?:(row:unknown[])=>void){
  const groups=new Map<string,unknown[]>();
  for(const r of normalized){
   if(!r.some(v=>String(v??"").trim()))continue;
@@ -20,9 +20,9 @@ export function expandActiveSpwForCutoff(normalized:unknown[][],spw238:unknown[]
  const collect=(legacy=false)=>{
   const expanded=new Map<string,unknown[][]>();
   for(const [store,raw] of [["M238",spw238],["M996",spw996]] as const){
-   const parsed=parseSpwToNormalized(raw,new Map(),store,(key,date,qty,amount)=>{
+   const parsed=parseSpwToNormalized(raw,new Map(),store,(key,date,qty,amount,qtyUncertain)=>{
     const r=groups.get(key);if(!r)return fail();
-    const cells=r.slice(0,16);cells[0]=date;cells[7]=qty;cells[8]=amount;cells[14]=appleFiscalWeek(date).label;cells[15]=store;cells[16]="Digimap";
+    const cells=r.slice(0,16);cells[0]=date;cells[7]=qty;cells[8]=amount;cells[14]=appleFiscalWeek(date).label;cells[15]=store;cells[16]="Digimap";if(!legacy&&qtyUncertain)onEstimatedQty?.(cells);
     const list=expanded.get(key)??[];list.push(cells);expanded.set(key,list);
    },legacy);
    if(!legacy)parsed.vouchers.forEach(row=>onVoucher?.(row));
@@ -49,7 +49,37 @@ function unmatched(reference:unknown[][],candidate:unknown[][]){
  for(const row of reference){const key=invoiceFingerprint(row);counts.set(key,(counts.get(key)||0)+1)}
  return candidate.filter(row=>{const key=invoiceFingerprint(row),count=counts.get(key)||0;if(!count)return true;counts.set(key,count-1);return false});
 }
-export type CutoffDifference={date:string;store:string;spw:ReturnType<typeof totals>;copas:ReturnType<typeof totals>;raw:ReturnType<typeof totals>;deltaAmount:number;copasOnly:ReturnType<typeof totals>;spwOnly:ReturnType<typeof totals>;rawOnly:ReturnType<typeof totals>};
+// SPW contains price, invoice and amount, not a native quantity field. If its
+// ratio fallback was uncertain, use already-booked Qty ONLY when both historical
+// sources agree on the exact single occurrence (including staff, date, store,
+// invoice, article, and nominal). This is a comparison-only adjustment: never
+// edits Data Copas, never changes a new line, and refuses ambiguous duplicates.
+export type CutoffQtyReconciled={date:string;store:string;invoice:string;article:string;description:string;spwQty:number;recordedQty:number;amount:number};
+export function reconcileBookedSpwQty(active:unknown[][],legacy:unknown[][],booked:unknown[][],uncertain:ReadonlySet<unknown[]>,excluded:(date:string,invoice:string)=>boolean){
+ const identity=(r:unknown[])=>{const copy=r.slice();copy[7]=0;return invoiceFingerprint(copy)};
+ const groups=(rows:unknown[][])=>{const map=new Map<string,unknown[][]>();for(const r of rows){const k=identity(r),list=map.get(k)??[];list.push(r);map.set(k,list)}return map};
+ const a=groups(active),l=groups(legacy),b=groups(booked),reconciled:CutoffQtyReconciled[]=[];
+ const rows=active.map(r=>{
+  const qty=Number(r[7]),amount=Number(r[8]),date=copasDate(r[0]),invoice=String(r[3]??"").trim(),article=String(r[4]??"").trim(),store=clean(r[15]);
+  if(!uncertain.has(r)||!date||!invoice||!article||!clean(r[1])||!store||!Number.isSafeInteger(qty)||qty<=0||!Number.isFinite(amount)||amount<=0||excluded(date,invoice))return r;
+  const key=identity(r),old=l.get(key),saved=b.get(key);
+  if(a.get(key)?.length!==1||old?.length!==1||saved?.length!==1)return r;
+  const recordedQty=Number(saved[0][7]);
+  if(!Number.isSafeInteger(recordedQty)||recordedQty<=0||recordedQty>100||recordedQty===qty||recordedQty!==Number(old[0][7]))return r;
+  const adjusted=r.slice();adjusted[7]=recordedQty;
+  reconciled.push({date,store,invoice,article,description:String(r[5]??""),spwQty:qty,recordedQty,amount});
+  return adjusted;
+ });
+ return {rows,reconciled};
+}
+export type CutoffReviewLine={invoice:string;article:string;description:string;staffId:string;qty:number;amount:number;occurrences:number};
+function reviewLines(rows:unknown[][]){
+ const map=new Map<string,CutoffReviewLine>();
+ for(const row of rows){const key=invoiceFingerprint(row),prior=map.get(key);if(prior){prior.occurrences++;continue}map.set(key,{invoice:String(row[3]??"").trim(),article:String(row[4]??"").trim(),description:String(row[5]??"").trim(),staffId:String(row[1]??"").trim(),qty:Number(row[7]),amount:Number(row[8]),occurrences:1})}
+ const all=[...map.values()];return {rows:all.slice(0,150),omitted:Math.max(0,all.length-150)};
+}
+export type CutoffReviewGroup=ReturnType<typeof reviewLines>;
+export type CutoffDifference={lineReview?:{spwVsCopas:CutoffReviewGroup;copas:CutoffReviewGroup;spwVsRaw:CutoffReviewGroup;raw:CutoffReviewGroup};date:string;store:string;spw:ReturnType<typeof totals>;copas:ReturnType<typeof totals>;raw:ReturnType<typeof totals>;deltaAmount:number;copasOnly:ReturnType<typeof totals>;spwOnly:ReturnType<typeof totals>;rawOnly:ReturnType<typeof totals>};
 export class CutoffConflictError extends Error{
  constructor(public differences:CutoffDifference[]){super("SPW terbaru dan RAW/Data Copas belum cocok. Tidak ada transaksi yang ditambahkan. Cek rincian selisih per tanggal.")}
 }
@@ -60,7 +90,7 @@ function findDifferences(active:unknown[][],legacy:unknown[][],booked:unknown[][
   const spw=a.get(key)??[],raw=l.get(key)??[],copas=b.get(key)??[],copasOnly=unmatched(spw,copas),rawOnly=unmatched(spw,raw);
   if(!copasOnly.length&&!rawOnly.length)continue;
   const [date,store]=key.split("|"),spwOnly=unmatched(copas,spw);
-  result.push({date,store,spw:totals(spw),raw:totals(raw),copas:totals(copas),deltaAmount:sum(spw,8)-sum(copas,8),copasOnly:totals(copasOnly),spwOnly:totals(spwOnly),rawOnly:totals(rawOnly)});
+  result.push({date,store,spw:totals(spw),raw:totals(raw),copas:totals(copas),deltaAmount:sum(spw,8)-sum(copas,8),copasOnly:totals(copasOnly),spwOnly:totals(spwOnly),rawOnly:totals(rawOnly),lineReview:{spwVsCopas:reviewLines(spwOnly),copas:reviewLines(copasOnly),spwVsRaw:reviewLines(unmatched(raw,spw)),raw:reviewLines(rawOnly)}});
  }
  return result.sort((a,b)=>a.date.localeCompare(b.date)||a.store.localeCompare(b.store));
 }

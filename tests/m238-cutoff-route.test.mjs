@@ -205,3 +205,19 @@ test("monthly conflict lists all affected dates, including amount-only and qty-o
  assert.equal(state.appended.length,0);
  }finally{route.restore()}
 });
+
+test("discounted SPW ratio fallback reconciles already-booked exact rows and does not append historical rows",async()=>{
+ const prior=sale({qty:2,amount:1500000}),estimated=sale({qty:1,amount:1500000});
+ const fresh=sale({invoice:"INV-NEW",article:"APP002",amount:2000000});
+ const spw=rawSnapshot([estimated,fresh]);spw[3][0]=1000000; // 1.5 ratio, qty fallback to 1
+ const state={source:[prior],destination:[prior],normalized:[normalized(estimated),normalized(fresh)],spw238:spw,appended:[]},r=loadRoute(state);
+ try{
+  const res=await cutoff(r.POST);assert.equal(res.status,200);assert.equal(res.body.qtyReconciled.length,1);
+  assert.equal(res.body.qtyReconciled[0].spwQty,1);assert.equal(res.body.qtyReconciled[0].recordedQty,2);
+  assert.equal(res.body.newCount,1);assert.equal(res.body.skippedCount,1);
+  const write=await cutoff(r.POST,{dryRun:false,planId:res.body.planId});assert.equal(write.status,200);
+  assert.deepEqual(state.appended[0][2].map(x=>x[3]),["INV-NEW"]);assert.equal(prior[7],2);
+  const subsequent={...state,destination:[prior,...state.appended[0][2]],appended:[]};const second=loadRoute(subsequent);
+  try{const check=await cutoff(second.POST);assert.equal(check.body.newCount,0);assert.equal(check.body.isBalanced,true);assert.equal(subsequent.appended.length,0)}finally{second.restore()}
+ }finally{r.restore()}
+});

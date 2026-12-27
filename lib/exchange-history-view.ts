@@ -17,12 +17,12 @@ export function buildExchangeHistory(period:string,state:ExchangeState,logs:unkn
  const wanted=new Set([...state.legacy,...state.history.filter(r=>text(r[0])===period).map(r=>text(r[1])),...confirmed.map(r=>text(r[8]))]);
  // Prefer a complete snapshot for each invoice/date/store, never concatenate copies.
  const evidence=new Map<string,Evidence[]>(), allDates=new Set<string>();
- const owners=new Map<string,Set<string>>();
+ const owners=new Map<string,Set<string>>(), descriptions=new Map<string,Set<string>>();
  const ownerKey=(invoice:string,date:string,store:string,article:string,id:string|null)=>JSON.stringify([invoice,date,store,article.toUpperCase(),id]);
  for(const rows of sources){
   const bucket=new Map<string,Evidence[]>();
   for(const raw of rows){if(!wanted.has(text(raw[3])))continue;const item=parse(raw);if(!item)continue;allDates.add(item.invoice);if(item.date.slice(0,7)!==period)continue;
-   if(item.salesId&&item.salesName){const ok=ownerKey(item.invoice,item.date,item.store,item.article,item.salesId),names=owners.get(ok)??new Set<string>();names.add(item.salesName);owners.set(ok,names)}
+   if(item.salesId){const ok=ownerKey(item.invoice,item.date,item.store,item.article,item.salesId);if(item.salesName){const names=owners.get(ok)??new Set<string>();names.add(item.salesName);owners.set(ok,names)}if(item.description){const labels=descriptions.get(ok)??new Set<string>();labels.add(item.description);descriptions.set(ok,labels)}}
    const k=[item.invoice,item.date,item.store].join("|");const list=bucket.get(k)??[];list.push(item);bucket.set(k,list);
   }
   for(const [k,items] of bucket)if(!evidence.has(k))evidence.set(k,items);
@@ -32,8 +32,8 @@ export function buildExchangeHistory(period:string,state:ExchangeState,logs:unkn
   const date=copasDate(r[5]),store=text(r[6]),invoice=text(r[8]),article=text(r[9]);if(!date||date.slice(0,7)!==period||!invoice||!article)continue;
   const k=[invoice,date,store].join("|"),row=detail.get(k)??{key:"detail:"+k,invoice,date,store,period,status:"Exchange sebagian",source:"Detail Exchange",confirmedAt:text(r[1])||null,confirmedBy:text(r[2])||null,items:[]};
   const originalQty=number(r[11]),exchangeQty=number(r[13]),amount=number(r[14]);
-  const salesId=text(r[7])||null,names=salesId?owners.get(ownerKey(invoice,date,store,article,salesId)):undefined;
-  row.items.push({article,description:"",salesId,salesName:names?.size===1?[...names][0]:null,confirmedBy:text(r[2])||null,originalQty,exchangeQty,amount,status:exchangeQty===0?"No Exchange (barang tetap dihitung)":exchangeQty===null?"Tidak diketahui":"Exchange"});
+  const salesId=text(r[7])||null,match=salesId?ownerKey(invoice,date,store,article,salesId):"",names=owners.get(match),labels=descriptions.get(match);
+  row.items.push({article,description:labels?.size===1?[...labels][0]:"",salesId,salesName:names?.size===1?[...names][0]:null,confirmedBy:text(r[2])||null,originalQty,exchangeQty,amount,status:exchangeQty===0?"No Exchange (barang tetap dihitung)":exchangeQty===null?"Tidak diketahui":"Exchange"});
   if(text(r[1])>(row.confirmedAt??""))row.confirmedAt=text(r[1]);detail.set(k,row);
  }
  for(const row of detail.values()){const actors=new Set(row.items.map(i=>i.confirmedBy).filter(Boolean));row.confirmedBy=actors.size===1&&row.items.every(i=>i.confirmedBy)?[...actors][0]:null;if(row.items.every(i=>i.exchangeQty!==null&&i.originalQty===i.exchangeQty))row.status="Exchange penuh"}
