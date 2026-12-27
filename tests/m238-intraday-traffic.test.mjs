@@ -29,3 +29,21 @@ test("invoice from latest SPW report survives absent, invalid, stale and mismatc
  for(const intradayTraffic of [null,snapshot,{...snapshot,sf:{...snapshot.sf,verified:false}},{...snapshot,spw:{...snapshot.spw,distinctInvoices:37,verified:true,asOf:"16:00"}}]) {const result=evaluateIntradayTraffic({...report,intradayTraffic});assert.equal(result.invoices,37);assert.equal(result.cvr,null);}
  assert.equal(evaluateIntradayTraffic({...report,total:{invoices:0}}).invoices,0);assert.equal(evaluateIntradayTraffic({...report,total:{invoices:-1}}).invoices,null);
 });
+
+test("latest SPW invoices / verified SF traffic displays automatic provisional CVR without cutoff; official stays unknown",()=>{
+ const s=sample.intradayTraffic,report={date:sample.date,total:{invoices:38},intradayTraffic:{...s,mode:"live",spw:{...s.spw,verified:false,asOf:""},sf:{...s.sf,traffic:289,openingTime:"08:00",asOf:"16:00",intervals:[{from:"08:00",to:"10:00",traffic:0},{from:"10:00",to:"12:00",traffic:57},{from:"12:00",to:"14:00",traffic:63},{from:"14:00",to:"16:00",traffic:169}]}}};
+ const v=evaluateIntradayTraffic(report);assert.equal(v.cvr,null);assert.equal(intradayCvr(v.provisionalCvr),"13,1%");assert.equal(v.invoices,38);assert.equal(v.traffic,289);assert.equal(v.spwAsOf,null);
+ const updated=evaluateIntradayTraffic({...report,total:{invoices:40}});assert.equal(intradayCvr(updated.provisionalCvr),"13,8%");
+ for(const sf of [{...report.intradayTraffic.sf,verified:false},{...report.intradayTraffic.sf,date:"2026-12-25"},{...report.intradayTraffic.sf,traffic:0},{...report.intradayTraffic.sf,traffic:290},{...report.intradayTraffic.sf,intervals:[]}])assert.equal(evaluateIntradayTraffic({...report,intradayTraffic:{...report.intradayTraffic,sf}}).provisionalCvr,null);
+ assert.equal(evaluateIntradayTraffic({...report,total:{invoices:-1}}).provisionalCvr,null);
+ assert.equal(evaluateIntradayTraffic(sample).provisionalCvr,null);
+ assert.equal(lib.intradayInsights(report).salesPerVisitor,null);
+});
+
+test("card labels the provisional value rather than asking user to confirm",async()=>{
+ const React=(await import("react")).default,{act,create}=await import("react-test-renderer");globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+ const Card=load("components/intraday-traffic-card.tsx",{"@/lib/m238-intraday-traffic":lib}).default;
+ const report={...sample,intradayTraffic:{...sample.intradayTraffic,spw:{...sample.intradayTraffic.spw,verified:false,asOf:""}}};
+ const flatten=n=>typeof n==="string"?n:Array.isArray(n)?n.map(flatten).join(""):n?.children?flatten(n.children):"";
+ let view;try{await act(async()=>{view=create(React.createElement(Card,{report}))});const t=flatten(view.toJSON());assert.match(t,/CVR sementara/);assert.match(t,/7,8%/);assert.match(t,/otomatis berubah saat data diperbarui/);assert.match(t,/SPW data terakhir/);}finally{if(view)await act(async()=>view.unmount());}
+});

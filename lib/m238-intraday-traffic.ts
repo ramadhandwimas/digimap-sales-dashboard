@@ -17,7 +17,7 @@ export function intradayNumber(value:number|null){return value===null?"—":new 
 export function intradayCvr(value:number|null){return value===null?"—":new Intl.NumberFormat("id-ID",{minimumFractionDigits:1,maximumFractionDigits:1}).format(value)+"%";}
 export function evaluateIntradayTraffic(report:IntradayReportInput){
  const snap=report.intradayTraffic;
- const missing={traffic:null as number|null,cvr:null as number|null,invoices:whole(report.total.invoices)?report.total.invoices:null,spwAsOf:null as string|null,sfAsOf:null as string|null,intervals:[] as IntradayTrafficInterval[],peak:[] as IntradayTrafficInterval[],reason:"CVR menunggu update traffic SF.",intervalReason:"Rincian traffic belum tersedia."};
+ const missing={traffic:null as number|null,cvr:null as number|null,provisionalCvr:null as number|null,invoices:whole(report.total.invoices)?report.total.invoices:null,spwAsOf:null as string|null,sfAsOf:null as string|null,intervals:[] as IntradayTrafficInterval[],peak:[] as IntradayTrafficInterval[],reason:"CVR menunggu update traffic SF.",intervalReason:"Rincian traffic belum tersedia."};
  if(!snap||snap.mode!==(report.demo===true?"preview":"live"))return missing;
  const {spw,sf}=snap;
  if(!spw||!sf)return missing;
@@ -47,8 +47,13 @@ export function evaluateIntradayTraffic(report:IntradayReportInput){
  else if(sf.traffic===0)reason="CVR menunggu update traffic SF (traffic masih nol).";
  else if(intervalsConflict)reason="CVR menunggu update traffic SF; rincian belum sinkron.";
  const cvr=reason||traffic===null||invoices===null?null:invoices/traffic*100;
+ // Operational display uses the latest independently verified SF traffic and
+ // the latest Daily Sales SPW invoice count, without pretending cutoffs match.
+ // Only a fully aligned period is the official CVR; the provisional ratio must
+ // never drive aligned-period insights or be labelled as verified.
+ const provisionalCvr=cvr===null&&traffic!==null&&traffic>0&&invoices!==null&&!intervalsConflict&&intervals.length>0?invoices/traffic*100:null;
  const peak=intervals.length&&Math.max(...intervals.map(r=>r.traffic))>0?intervals.filter(r=>r.traffic===Math.max(...intervals.map(s=>s.traffic))):[];
- return {traffic,cvr,invoices,spwAsOf,sfAsOf,intervals,peak,reason,intervalReason};
+ return {traffic,cvr,provisionalCvr,invoices,spwAsOf,sfAsOf,intervals,peak,reason,intervalReason};
 }
 
 export function intradayInsights(report:IntradayReportInput){

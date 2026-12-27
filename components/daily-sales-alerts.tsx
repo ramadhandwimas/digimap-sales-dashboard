@@ -89,7 +89,7 @@ export async function makeDailySalesPicture(data:DailyPayload,focusOverride?:Dai
  cleanText(x,"M238 / SALES UPDATE",134,58,700,21,800,"#2155d9");cleanText(x,"Digimap PIM 2",134,109,900,47,800);
  cleanText(x,new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(data.date+"T12:00:00+07:00")),p,154,900,27,500,"#64748b");
  cleanBox(x,W-p-380,47,380,53,"#e5edfd","",17);cleanText(x,data.demo?`${stamp} WIB • ILUSTRASI`:`Foto dibuat ${stamp} WIB`,W-p-190,82,346,23,800,"#2155d9","center");
- cleanText(x,`SPW data s.d. ${intradayTime(intraday.spwAsOf)} · SF data s.d. ${intradayTime(intraday.sfAsOf)}`,W-p,161,880,21,500,"#64748b","right");
+ cleanText(x,`SPW ${intraday.spwAsOf?"data s.d. "+intradayTime(intraday.spwAsOf):"data terakhir"} · SF data s.d. ${intradayTime(intraday.sfAsOf)}`,W-p,161,880,21,500,"#64748b","right");
  const heroY=181,heroH=245,heroW=965,trafficX=p+heroW+g,trafficW=inner-heroW-g;
  cleanBox(x,p,heroY,heroW,heroH,"#1945b5","",28);
  cleanText(x,"TOTAL SALES",p+34,heroY+50,heroW-68,27,800,"#dce7ff");
@@ -102,11 +102,11 @@ export async function makeDailySalesPicture(data:DailyPayload,focusOverride?:Dai
  cleanText(x,"TRAFFIC & CONVERSION",trafficX+30,heroY+49,trafficW-60,26,800,"#64748b");
  const half=(trafficW-60)/2,mid=trafficX+30+half;
  cleanText(x,intradayNumber(intraday.traffic),trafficX+30,heroY+130,half-24,67,800);
- cleanText(x,intradayCvr(intraday.cvr),mid+30,heroY+130,half-25,67,800,"#2155d9");
+ cleanText(x,intradayCvr(intraday.cvr??intraday.provisionalCvr),mid+30,heroY+130,half-25,67,800,"#2155d9");
  cleanText(x,intraday.traffic===null?"Traffic belum terverifikasi":"Pengunjung",trafficX+30,heroY+166,half-20,25,500,"#64748b");
- cleanText(x,intraday.invoices===null?"Invoice SPW —":`${intradayNumber(intraday.invoices)} invoice SPW`,mid+30,heroY+166,half-25,25,500,"#64748b");
+ cleanText(x,intraday.invoices===null?"Invoice SPW —":`${intradayNumber(intraday.invoices)} invoice SPW${intraday.provisionalCvr!==null?" · CVR sementara":""}`,mid+30,heroY+166,half-25,25,500,"#64748b");
  x.fillStyle="#d9e2ef";x.fillRect(mid,heroY+73,2,92);x.fillRect(trafficX+30,heroY+181,trafficW-60,2);
- if(intraday.peak.length){const peak=intraday.peak.map(r=>r.from.replace(":00","")+"–"+r.to.replace(":00","")).join(", ");cleanText(x,intraday.cvr===null?`Peak ${peak} · ${intradayNumber(intraday.peak[0].traffic)} pengunjung`:`Peak ${peak}`,trafficX+30,heroY+222,half+10,24,800);cleanText(x,intraday.cvr===null?intraday.reason:`${intradayNumber(intraday.peak[0].traffic)} pengunjung`,trafficX+trafficW-30,heroY+222,half-15,24,500,"#64748b","right");}
+ if(intraday.peak.length){const peak=intraday.peak.map(r=>r.from.replace(":00","")+"–"+r.to.replace(":00","")).join(", ");cleanText(x,intraday.cvr===null?`Peak ${peak} · ${intradayNumber(intraday.peak[0].traffic)} pengunjung`:`Peak ${peak}`,trafficX+30,heroY+222,half+10,24,800);cleanText(x,intraday.provisionalCvr!==null?"Periode belum sinkron":intraday.cvr===null?intraday.reason:`${intradayNumber(intraday.peak[0].traffic)} pengunjung`,trafficX+trafficW-30,heroY+222,half-15,24,500,"#64748b","right");}
  else cleanText(x,intraday.reason||"Peak belum terverifikasi",trafficX+30,heroY+222,trafficW-60,21,600,"#64748b");
  // KPI row exactly follows approved ACC, VAS and UPT ordering and thresholds.
  const kpiY=446,kpiW=(inner-2*g)/3,kpis=[{label:"AR ACC",value:arText(accAR,ACC_AR_TARGET),target:"Target ≥ 10%",tone:color(accAR,ACC_AR_TARGET),sub:cleanMoney(t.accessories)},{label:"AR VAS",value:arText(vasAR,VAS_AR_TARGET),target:"Target ≥ 5%",tone:color(vasAR,VAS_AR_TARGET),sub:cleanMoney(t.vas)},{label:"UPT",value:metricText(storeUpt,UPT_TARGET),target:"Target ≥ 2,0",tone:color(storeUpt,UPT_TARGET),sub:`${num(t.qty)} unit / ${num(t.invoices)} invoice`}];

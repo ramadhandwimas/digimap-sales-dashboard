@@ -82,6 +82,8 @@ test("daily share image keeps original KPI layout and adds verified SF/SPW traff
  for(const text of ["TRAFFIC & CONVERSION","320","25 invoice SPW","7,8%","SPW data s.d. 14.00 WIB · SF data s.d. 14.00 WIB","Peak 12–14","210 pengunjung","Rp280.800.000","Target Rp620.000.000","45,3%","10,29%","4,95%","1,8","Daily Sales Staff","ACC Fokus","VAS"])assert.ok(good.writes.some(w=>w.s===text),text);
  const bad=await capture({...demo,intradayTraffic:{...demo.intradayTraffic,sf:{...demo.intradayTraffic.sf,asOf:"16:00"}}},null);
  assert.ok(bad.writes.some(w=>w.s==="—"&&w.y===311));assert.ok(!bad.writes.some(w=>w.s==="7,8%"));assert.ok(bad.writes.some(w=>w.s==="25 invoice SPW"));
+ const provisional=await capture({...demo,intradayTraffic:{...demo.intradayTraffic,spw:{...demo.intradayTraffic.spw,verified:false,asOf:""}}},null);
+ assert.ok(provisional.writes.some(w=>w.s==="7,8%"));assert.ok(provisional.writes.some(w=>w.s==="25 invoice SPW · CVR sementara"));assert.ok(provisional.writes.some(w=>w.s==="Periode belum sinkron"));
 });
 
 test("clean photo preserves all staff fields, wraps long names and status and retains full nominal without ellipsis",async()=>{
