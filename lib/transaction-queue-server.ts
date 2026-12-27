@@ -1,4 +1,5 @@
 import {isLoginDesignPreview} from "./m238-login-preview";
+import {isPromoProduction} from "./promo-partial-upload";
 import {getStore} from "@netlify/blobs";
 import {readPromoSoh} from "./promo-board-soh";
 import {sharedStorageEnabled,sharedStorageReady,sharedStore,sharedProductionHosts} from "./m238-shared-blob-store";
@@ -20,6 +21,11 @@ export function queueStorageReady(host:string){
  if(vercelNativeStorageEnabled())return vercelNativeStorageReady(process.env,host);
  if(sharedStorageEnabled())return sharedProductionHosts.has(host)&&sharedStorageReady();
  return host==="m238.netlify.app"&&process.env.M238_NETLIFY_RELEASE_READY==="1"&&(!process.env.CONTEXT||process.env.CONTEXT==="production");
+}
+// Reading official pricing is independent of the queue database. Keep previews
+// and non-canonical hosts isolated, but do not gate production price lookup on writes.
+export function queueCatalogReadReady(host:string){
+ return !isLoginDesignPreview()&&(isPromoProduction(host)||queueStorageReady(host));
 }
 export function queueStore(host:string){
  if(!queueStorageReady(host))throw Error("Penyimpanan antrean belum diaktifkan pada hosting ini.");

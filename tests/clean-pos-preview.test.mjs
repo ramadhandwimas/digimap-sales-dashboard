@@ -54,3 +54,13 @@ test("authenticated cart preview uses separate demo storage and still protects r
  assert.match(cart,/cashierReturnPath\(window.location.search/);
  assert.match(read("components/price-ticket-workspace.tsx"),/cashierReturnPath\(window.location.search/);
 });
+
+test("production Pricelist opens the original standalone board directly; queue loading is scoped to sales",()=>{
+ const cart=read("components/transaction-queue.tsx");
+ assert.match(cart,/tab==="pricelist"&&!demo\?<div className=\{styles\.posPriceLayout\+" "\+styles\.priceSurface\}><PromoBoard surface="cart"\/><\/div>/);
+ assert.match(cart,/initialized&&!demo&&tab==="cart"&&!catalogDate/);
+ assert.match(cart,/checkoutReady=Boolean\(queueReady&&lines.length/);
+ assert.match(cart,/if\(lock.current\|\|\(!demo&&!queueReady\)\)return/);
+ const server=read("lib/transaction-queue-server.ts");
+ assert.match(server,/queueCatalogReadReady[\s\S]*?!isLoginDesignPreview\(\)&&\(isPromoProduction\(host\)\|\|queueStorageReady\(host\)\)/);
+});

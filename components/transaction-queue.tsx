@@ -47,7 +47,8 @@ export default function TransactionQueue({demo=false,showExample=false,demoScope
  const demoKey=demoScope==="authenticated"?"m238-authenticated-preview-queue-v1":DEMO_KEY;
  const [backPath,setBackPath]=useState(demo&&demoScope==="workspace"?"/workspace-preview":"/");
  useEffect(()=>setBackPath(cashierReturnPath(window.location.search,demo&&demoScope==="workspace"?"/workspace-preview":"/")),[demo,demoScope]);
- const queueSummary=useHomeQueueSummary(!demo&&tab!=="queue",0);
+ const queueSummary=useHomeQueueSummary(!demo&&tab==="cart",0);
+ const [queueReady,setQueueReady]=useState(demo);
  useEffect(()=>{const node=priceDialog.current;if(priceDetail&&node&&!node.open)node.showModal();return()=>{if(node?.open)node.close()}},[priceDetail]);
  useEffect(()=>{setPriceLimit(4)},[priceQuery,priceCategory,priceLob]);
  useEffect(()=>{
@@ -62,9 +63,9 @@ export default function TransactionQueue({demo=false,showExample=false,demoScope
  const[queueLoaded,setQueueLoaded]=useState(demo);const loadLock=useRef(false);
  const load=async()=>{if(demo){const next=readDemo();setOrders(next);refreshDemoStock(next);setQueueLoaded(true);return}if(loadLock.current)return;loadLock.current=true;try{const r=await api("/api/transaction-queue");setOrders(r.orders);setActor(r.actor);setQueueLoaded(true)}catch(e){setQueueLoaded(false);setError((e as Error).message)}finally{loadLock.current=false}};
  const catalogLock=useRef(false);const [initialized,setInitialized]=useState(demo);
- const refreshCatalog=async()=>{if(demo){refreshDemoStock(readDemo());return}if(catalogLock.current)return;catalogLock.current=true;setLoading(true);setError("");try{const r=await api("/api/transaction-queue/catalog");setProducts(r.products);setAliases(r.aliases);setStaff(r.staff);setCatalogDate(r.updatedAt);setStockUpdated(r.stockUpdated||"");setActor(r.actor);const selected=r.staff.find((s:{id:string;name:string})=>s.id===(salesCode||r.actor.id));setSalesName(selected?.name||"");setSalesCode(selected?.id||"");if(lines.some(l=>r.products.find((p:QueueProduct)=>p.id===l.product.id)?.price!==l.product.price))setError("Ada harga atau barang yang berubah. Hapus dan tambahkan ulang barang tersebut sebelum membuat antrean.")}catch(e){setProducts(prev=>prev.map(p=>isStockTracked(p)?{...p,soh:null,availableStock:null}:p));setStockUpdated("");setError((e as Error).message)}finally{setLoading(false);catalogLock.current=false}};
+ const refreshCatalog=async()=>{if(demo){refreshDemoStock(readDemo());return}if(catalogLock.current)return;catalogLock.current=true;setLoading(true);setError("");try{const r=await api("/api/transaction-queue/catalog");setProducts(r.products);setAliases(r.aliases);setStaff(r.staff);setCatalogDate(r.updatedAt);setStockUpdated(r.stockUpdated||"");setQueueReady(r.queueReady===true);setActor(r.actor);const selected=r.staff.find((s:{id:string;name:string})=>s.id===(salesCode||r.actor.id));setSalesName(selected?.name||"");setSalesCode(selected?.id||"");if(lines.some(l=>r.products.find((p:QueueProduct)=>p.id===l.product.id)?.price!==l.product.price))setError("Ada harga atau barang yang berubah. Hapus dan tambahkan ulang barang tersebut sebelum membuat antrean.")}catch(e){setQueueReady(false);setProducts(prev=>prev.map(p=>isStockTracked(p)?{...p,soh:null,availableStock:null}:p));setStockUpdated("");setError((e as Error).message)}finally{setLoading(false);catalogLock.current=false}};
  useEffect(()=>{const initial=new URLSearchParams(window.location.search).get("view");if(initial==="queue"||initial==="pricelist")setTab(initial);if(demo){void load();return}setInitialized(true)},[demo]);
- useEffect(()=>{if(initialized&&!demo&&!catalogDate)void refreshCatalog()},[initialized,tab,demo,catalogDate]);
+ useEffect(()=>{if(initialized&&!demo&&tab==="cart"&&!catalogDate)void refreshCatalog()},[initialized,tab,demo,catalogDate]);
  useEffect(()=>{if(tab!=="queue")return;void load();const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void load()},30000);return()=>window.clearInterval(timer)},[tab,demo]);
  const find=useMemo(()=>createQueueLookup(products,aliases),[products,aliases]);
  const accProducts=useMemo(()=>products.filter(p=>p.category==="Accessories"),[products]);
@@ -91,7 +92,7 @@ export default function TransactionQueue({demo=false,showExample=false,demoScope
   const line=lines.find(l=>l.product.id===id);if(!line)return;
   try{if(delta>0)assertStockQty(currentStock(line.product),line.qty+delta);setLines(prev=>prev.map(l=>l.product.id===id?{...l,qty:Math.min(99,l.qty+delta)}:l).filter(l=>l.qty>0));setError("")}catch(e){setError((e as Error).message)}
  };
- const submit=async()=>{if(lock.current)return;lock.current=true;setBusy(true);setError("");try{
+ const submit=async()=>{if(lock.current||(!demo&&!queueReady))return;lock.current=true;setBusy(true);setError("");try{
   if(!nonMember&&!member.trim())throw Error("Isi nomor member MAP atau pilih non-member.");
   if(demo&&!nonMember&&member!=="DEMO1234")throw Error("Untuk preview gunakan DEMO1234, jangan nomor member customer asli.");
   for(const line of lines)assertStockQty(currentStock(line.product),line.qty);
@@ -113,7 +114,7 @@ export default function TransactionQueue({demo=false,showExample=false,demoScope
  const displayMember=(o:QueueOrder)=>o.member.startsWith("••••")?o.member:maskMember(o.member);
  const cartQty=lines.reduce((sum,line)=>sum+line.qty,0),cartTotal=totalLines(lines);
  const stockError=lines.some(line=>line.qty>stockLimit(currentStock(line.product)));
- const checkoutReady=Boolean(lines.length&&salesName&&salesCode&&(nonMember||member.trim())&&!stockError);
+ const checkoutReady=Boolean(queueReady&&lines.length&&salesName&&salesCode&&(nonMember||member.trim())&&!stockError);
  const saleCategories=[["Device","Device",Smartphone],["Accessories","ACC",Headphones],["Protection","VAS / Qoala",Shield]] as const;
  const queueCount=tab==="queue"||demo?active.length:queueSummary?queueSummary.waiting+queueSummary.checking:active.length;
  const lobOf=(p:QueueProduct)=>p.deviceMeta?.lob||p.lob||"Lainnya";
@@ -128,7 +129,8 @@ export default function TransactionQueue({demo=false,showExample=false,demoScope
  <header className={styles.posHeader}><a href={backPath} aria-label={backPath.includes("section=kasir")?"Kembali ke Kasir":"Kembali ke dashboard"}><ArrowLeft size={22}/></a><div><span>M238 · STORE POS</span><h1>{tab==="pricelist"?"Pricelist & Promo":tab==="queue"?"Antrean Kasir":"Transaksi"}</h1></div><button type="button" className={styles.posCartButton} aria-label={queueCount?queueCount+" antrean aktif":"Buka antrean kasir"} onClick={()=>{setTab("queue");setSelected(null);setError("");setNotice("")}}><ShoppingCart size={26}/>{queueCount>0?<b>{queueCount}</b>:null}</button></header>
  <div className={styles.posTabs}><button onClick={()=>{setTab("cart");setError("");setNotice("")}} aria-pressed={tab==="cart"}>Jualan</button><button onClick={()=>{setTab("queue");setSelected(null);setError("");setNotice("")}} aria-pressed={tab==="queue"}>Antrean{queueCount?" ("+queueCount+")":""}</button><button onClick={()=>{setTab("pricelist");setError("");setNotice("")}} aria-pressed={tab==="pricelist"}>Pricelist</button></div>
  {demo?<aside className={styles.demo}><b>PREVIEW · data contoh (bukan transaksi toko)</b>{tab==="queue"?<div><button onClick={()=>{setActor(sampleActor);setTab("cart")}} aria-pressed={!actor?.cashier}>Mode Sales</button><button onClick={()=>{setActor(sampleCashier);setTab("queue")}} aria-pressed={actor?.cashier}>Mode Kasir</button></div>:null}</aside>:null}
- {error&&<aside className={styles.error} role="alert">{error}</aside>}{notice&&<aside className={styles.notice} role="status"><Check size={17}/>{notice}</aside>}
+ {error&&tab!=="pricelist"&&<aside className={styles.error} role="alert">{error}</aside>}{notice&&<aside className={styles.notice} role="status"><Check size={17}/>{notice}</aside>}
+ {!demo&&tab==="cart"&&!loading&&!queueReady?<aside className={styles.posReadOnly} role="status"><div><b>Antrean belum tersedia</b><span>Harga dan promo tetap bisa dicek seperti biasa.</span></div><button type="button" onClick={()=>{setTab("pricelist");setError("");setNotice("")}}>Cek harga <ChevronRight size={17}/></button></aside>:null}
  {tab==="cart"?<div className={styles.posLayout} data-picker-open={pickerOpen?"true":undefined}>
  <div className={styles.posCustomer}>
   <label className={styles.posCustomerField}><span>SALES CODE</span><select aria-label="Pilih Sales Code M238" value={salesCode} onChange={e=>{const choice=staff.find(s=>s.id===e.target.value);setSalesCode(choice?.id||"");setSalesName(choice?.name||"")}}><option value="">Pilih staff M238</option>{staff.map(s=><option key={s.id} value={s.id}>{s.name} · {s.id}</option>)}</select></label>
@@ -160,7 +162,7 @@ export default function TransactionQueue({demo=false,showExample=false,demoScope
   {stockError&&<p className={styles.error}>Stok tidak cukup. Sesuaikan qty atau cek kembali stok.</p>}
  </section>
  <div className={styles.posCheckout} aria-label="Ringkasan checkout"><div className={styles.posTotal}><span>Estimasi total</span><strong>{rupiah(cartTotal)}</strong></div><p>{cartQty} item · Verifikasi di kasir</p><button type="button" className={styles.posPrimary} disabled={busy||!checkoutReady} onClick={()=>setReviewOpen(true)}>{busy?"Menyimpan…":"Cek & Kirim ke Antrean"}</button><small>{demo?"SIMULASI HARGA & STOK":"SOH TERAKHIR · VERIFIKASI DI POS"}</small></div>
- </div>:tab==="pricelist"?<div className={styles.posPriceLayout}>
+ </div>:tab==="pricelist"&&!demo?<div className={styles.posPriceLayout+" "+styles.priceSurface}><PromoBoard surface="cart"/></div>:tab==="pricelist"?<div className={styles.posPriceLayout}>
   {priceCategory!=="Promo"&&!fullPrice?<div className={styles.posPriceSearch}><Search size={22}/><input aria-label="Cari pricelist" value={priceQuery} onChange={e=>{setPriceQuery(e.target.value);setFullPrice(false)}} placeholder="Cari model, nama atau artikel"/></div>:null}
   <div className={styles.posTabs}>{(["Device","Accessories","Promo"] as const).map(c=><button key={c} aria-pressed={priceCategory===c} onClick={()=>{setPriceCategory(c);setPriceQuery("");setFullPrice(false)}}>{c==="Accessories"?"Aksesoris":c}</button>)}</div>
   {priceCategory==="Promo"?demo?<p className={styles.posMuted}>Promo asli tidak dimuat pada preview. Data ilustrasi saja.</p>:<PromoBoard surface="cart" promoOnly/>:fullPrice&&!demo?<><button className={styles.secondary} onClick={()=>setFullPrice(false)}>Kembali ke daftar ringkas</button><PromoBoard surface="cart"/></>:<>

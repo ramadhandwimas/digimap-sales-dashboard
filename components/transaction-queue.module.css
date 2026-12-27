@@ -128,3 +128,5 @@
 .posLayout[data-picker-open=true] .posCheckout{position:static;bottom:auto;box-shadow:none}
 @media(max-width:370px){.deviceSelected{flex-wrap:wrap}.deviceSelected>strong{font-size:18px}.compactVariantChips>button{padding-inline:8px}}
 .singleVariant{display:inline-flex;align-items:center;padding:7px 11px;min-height:36px;border:1px solid #dce4ef;background:#f4f7fb;border-radius:9px;color:#34435d;font-size:13px;font-weight:750;max-width:100%;overflow-wrap:anywhere}
+
+.posReadOnly{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:#fff8e7;border:1px solid #f2d89c;border-radius:15px;color:#805510;font-size:13px;margin:8px 0 12px;} .posReadOnly div{display:flex;flex-direction:column;gap:4px;min-width:0;} .posReadOnly span{font-size:12px;line-height:1.4;} .posReadOnly button{display:inline-flex;align-items:center;gap:3px;flex-shrink:0;color:#1948bd;font-weight:700;padding:8px;border-radius:8px;background:white;}
