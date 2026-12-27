@@ -2,8 +2,9 @@
 
 The existing Daily Sales staff photo and mobile Daily Sales card accept an
 optional `intradayTraffic` payload. The demo is synthetic and is only used
-inside the preview; this patch does not connect SF, write Sheets, or add a
-production sync job.
+inside the preview. The application reads only a separately provisioned
+private source; this code neither writes SF/Sheets nor logs into SF, and
+no production activation is implied by deploying a preview.
 
 A future authorized server-side adapter can return the following **illustrative**
 object with the existing daily report:
@@ -109,3 +110,21 @@ same-day adjacent cutoff confirmations within this same session; reopening the
 app does not reconstruct old snapshots. No persistence or extra production
 writes are introduced. Cross-slot comparisons are unavailable by default.
 The approved clean report format is preserved.
+
+## Weekly Reason / Staff Coverage
+
+`GET /api/weekly-traffic-insights?date=YYYY-MM-DD` has the same canonical
+production and session gates. The existing daily master traffic is used for
+matching fiscal weekdays (coverage is shown; missing is not zero). Only
+complete, reconciled historical SF buckets enter the peak-hour cohort. The
+separate private worksheet `Staff Coverage SF` has header A1:I1:
+`date, store, start, end, staffHours, scheduledHeadcount, scope, source, capturedAt`.
+It contains only aggregate published shift overlaps, gross prior to breaks,
+not attendance or actual on-floor availability. `scope` is `all scheduled staff`
+and `source` is `StoreForce At-a-Glance`. The SF cohort never mixes with the
+fallback SA/DW planned roster. The application does not save staff names from SF.
+
+Out-of-band capture must use the authorized account/session or an official
+read-only integration, and must preserve prior snapshots if access expires.
+Automatic extraction is not equivalent to permanent automatic sign-in. No user
+credentials or private spreadsheet IDs belong in Git or public previews.

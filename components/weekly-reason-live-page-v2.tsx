@@ -1,6 +1,7 @@
 "use client";
 
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import WeeklyTrafficInsights from "./weekly-traffic-insights";
 import {exportReportPdf} from "@/lib/dashboard-export";
 
 const money=new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0});
@@ -9,7 +10,7 @@ const pct=(v:number)=>`${new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}
 type Agg={qty:number;amount:number};
 type Analysis={review:string;actionPlan:string;target:number;achievement:number;gap:number};
 type Weekly={labelA:string;labelB:string;availableWeeks:string[];a:{lob:Record<string,Record<string,Agg>>};b:{lob:Record<string,Record<string,Agg>>};analysis:Record<string,Analysis>;feedbackSummary:string;error?:string};
-type Side={label:string;period:{start:string;end:string};traffic:number;transactions:number;qty:number;upt:number;sales:number};
+type Side={label:string;period:{start:string;end:string};traffic:number|null;trafficCoverage?:{days:number;expected:number;salesAligned:boolean};transactions:number;qty:number;upt:number;sales:number};
 type Product={article:string;description:string;type:string;lob:string;prevQty:number;currQty:number;stockQty:number};
 type Metrics={a:Side;b:Side;products:Product[];error?:string};
 type Theme={key:string;count:number};
@@ -575,7 +576,10 @@ export default function WeeklyReasonLivePageV2({mobile=false}:{mobile?:boolean}=
  useEffect(()=>{void(async()=>{try{const w=await fetch(`/api/weekly?t=${Date.now()}`,{cache:"no-store"}).then(r=>r.json()) as Weekly;if(w.error)throw new Error(w.error);const list=[...(w.availableWeeks||[])].sort((a,b)=>rank(a)-rank(b));setWeeks(list);const current=w.labelB||list.at(-1)||"";setSelected(current);await load(current,false,list)}catch(e){setError(e instanceof Error?e.message:"Weekly Reason gagal dibuka");setLoading(false)}})()},[]);
  useEffect(()=>{if(mobile||!selected||selected!==latest)return;const id=setInterval(()=>void load(selected,false),60000);return()=>clearInterval(id)},[selected,latest,load,mobile]);
  useEffect(()=>{if(!mobile||!selected)return;const refresh=()=>void load(selected,true);window.addEventListener("m238:weekly-reason-refresh",refresh);return()=>window.removeEventListener("m238:weekly-reason-refresh",refresh)},[mobile,selected,load]);
- const cvrA=metrics?.a.traffic?metrics.a.transactions/metrics.a.traffic*100:0,cvrB=metrics?.b.traffic?metrics.b.transactions/metrics.b.traffic*100:0,salesGrowth=metrics?growth(metrics.a.sales,metrics.b.sales):0,trafficGrowth=metrics?growth(metrics.a.traffic,metrics.b.traffic):0;
+ const cvrA=metrics?.a.traffic&&metrics.a.trafficCoverage?.salesAligned&&metrics.a.trafficCoverage.days===metrics.a.trafficCoverage.expected?metrics.a.transactions/metrics.a.traffic*100:null,cvrB=metrics?.b.traffic&&metrics.b.trafficCoverage?.salesAligned&&metrics.b.trafficCoverage.days===metrics.b.trafficCoverage.expected?metrics.b.transactions/metrics.b.traffic*100:null,salesGrowth=metrics?growth(metrics.a.sales,metrics.b.sales):0;
+ const trafficGrowth=metrics&&metrics.a.traffic!==null&&metrics.a.traffic>0&&metrics.b.traffic!==null&&metrics.a.trafficCoverage&&metrics.b.trafficCoverage&&metrics.a.trafficCoverage.days===metrics.a.trafficCoverage.expected&&metrics.b.trafficCoverage.days===metrics.b.trafficCoverage.expected&&metrics.a.trafficCoverage.expected===metrics.b.trafficCoverage.expected?growth(metrics.a.traffic,metrics.b.traffic):null;
+ const fmtTraffic=(side:Side)=>side.traffic===null?'—':`${num.format(side.traffic)}${side.trafficCoverage?` (${side.trafficCoverage.days}/${side.trafficCoverage.expected} hari)`:''}`;
+ const fmtCvr=(value:number|null)=>value===null?'—':pct(value);
  const blocks=useMemo(()=>lobOrder.map(([key,label])=>{
  const a=weekly?.a?.lob?.[key]||{};
  const b=weekly?.b?.lob?.[key]||{};
@@ -656,28 +660,28 @@ export default function WeeklyReasonLivePageV2({mobile=false}:{mobile?:boolean}=
   ``,
   `*Traffic & Conversion*`,
   `*${weekly.labelA}*`,
-  `• Traffic ${num.format(metrics.a.traffic)}`,
+  `• Traffic ${fmtTraffic(metrics.a)}`,
   `• ${num.format(metrics.a.transactions)} transaksi`,
-  `• CVR ${pct(cvrA)}`,
+  `• CVR ${fmtCvr(cvrA)}`,
   `• UPT ${metrics.a.upt.toFixed(1).replace(".",",")}`,
   ``,
   `*${weekly.labelB}*`,
-  `• Traffic ${num.format(metrics.b.traffic)}`,
+  `• Traffic ${fmtTraffic(metrics.b)}`,
   `• ${num.format(metrics.b.transactions)} transaksi`,
-  `• CVR ${pct(cvrB)}`,
+  `• CVR ${fmtCvr(cvrB)}`,
   `• UPT ${metrics.b.upt.toFixed(1).replace(".",",")}`,
   ``,
   `*Feedback*`,
-  `Traffic week ini ${metrics.b.traffic>=metrics.a.traffic?"naik":"turun"} dari ${num.format(metrics.a.traffic)} menjadi ${num.format(metrics.b.traffic)}, transaksi ${metrics.b.transactions>=metrics.a.transactions?"juga naik":"turun"} dari ${num.format(metrics.a.transactions)} menjadi ${num.format(metrics.b.transactions)} transaksi.`,
-  cvrB<cvrA
+  trafficGrowth===null?`Perubahan traffic belum dapat dibandingkan pada cakupan hari yang sama. Transaksi ${num.format(metrics.a.transactions)} → ${num.format(metrics.b.transactions)}.`:`Traffic week ini ${trafficGrowth>=0?"naik":"turun"} dari ${fmtTraffic(metrics.a)} menjadi ${fmtTraffic(metrics.b)}, transaksi ${metrics.b.transactions>=metrics.a.transactions?"juga naik":"turun"} dari ${num.format(metrics.a.transactions)} menjadi ${num.format(metrics.b.transactions)} transaksi.`,
+  cvrB===null||cvrA===null?"CVR belum dapat dibandingkan karena data traffic belum lengkap atau nol.":cvrB<cvrA
    ? (
       Object.values(context?.byLob||{}).some(x =>
        (x.themes||[]).some(t => t.key==="survey" || t.key==="price")
       )
-       ? `Untuk CVR turun dari ${pct(cvrA)} menjadi ${pct(cvrB)} karena masih terdapat customer yang survey dan compare terlebih dahulu sebelum menentukan pembelian.`
-       : `Untuk CVR turun dari ${pct(cvrA)} menjadi ${pct(cvrB)}.`
+       ? `Untuk CVR turun dari ${fmtCvr(cvrA)} menjadi ${fmtCvr(cvrB)} karena masih terdapat customer yang survey dan compare terlebih dahulu sebelum menentukan pembelian.`
+       : `Untuk CVR turun dari ${fmtCvr(cvrA)} menjadi ${fmtCvr(cvrB)}.`
      )
-   : `Untuk CVR naik dari ${pct(cvrA)} menjadi ${pct(cvrB)}.`,
+   : `Untuk CVR naik dari ${fmtCvr(cvrA)} menjadi ${fmtCvr(cvrB)}.`,
   metrics.b.upt>=metrics.a.upt
    ? (
       Object.values(context?.byLob||{}).some(x =>
@@ -733,9 +737,9 @@ export default function WeeklyReasonLivePageV2({mobile=false}:{mobile?:boolean}=
   <div className="rounded-xl border bg-slate-50 p-4 dark:bg-slate-900">
    <p className="text-base font-black">{weekly.labelA}</p>
    <div className="mt-3 space-y-2 text-sm">
-    <div className="flex justify-between gap-4"><span>Traffic</span><b>{num.format(metrics.a.traffic)}</b></div>
+    <div className="flex justify-between gap-4"><span>Traffic</span><b>{fmtTraffic(metrics.a)}</b></div>
     <div className="flex justify-between gap-4"><span>Trx</span><b>{num.format(metrics.a.transactions)}</b></div>
-    <div className="flex justify-between gap-4"><span>CVR</span><b>{pct(cvrA)}</b></div>
+    <div className="flex justify-between gap-4"><span>CVR</span><b>{fmtCvr(cvrA)}</b></div>
     <div className="flex justify-between gap-4"><span>UPT</span><b>{metrics.a.upt.toFixed(1)}</b></div>
    </div>
   </div>
@@ -743,18 +747,19 @@ export default function WeeklyReasonLivePageV2({mobile=false}:{mobile?:boolean}=
   <div className="rounded-xl border bg-slate-50 p-4 dark:bg-slate-900">
    <p className="text-base font-black">{weekly.labelB}</p>
    <div className="mt-3 space-y-2 text-sm">
-    <div className="flex justify-between gap-4"><span>Traffic</span><b>{num.format(metrics.b.traffic)}</b></div>
+    <div className="flex justify-between gap-4"><span>Traffic</span><b>{fmtTraffic(metrics.b)}</b></div>
     <div className="flex justify-between gap-4"><span>Trx</span><b>{num.format(metrics.b.transactions)}</b></div>
-    <div className="flex justify-between gap-4"><span>CVR</span><b>{pct(cvrB)}</b></div>
+    <div className="flex justify-between gap-4"><span>CVR</span><b>{fmtCvr(cvrB)}</b></div>
     <div className="flex justify-between gap-4"><span>UPT</span><b>{metrics.b.upt.toFixed(1)}</b></div>
    </div>
   </div>
  </div>
 
- <p className={`mt-4 text-sm font-black ${trafficGrowth>=0?"text-emerald-600":"text-rose-600"}`}>
-  Traffic Growth {trafficGrowth>=0?"+":""}{pct(trafficGrowth)}
+ <p className={`mt-4 text-sm font-black ${trafficGrowth===null?"text-slate-500":trafficGrowth>=0?"text-emerald-600":"text-rose-600"}`}>
+  Traffic Growth {trafficGrowth===null?"— (cakupan belum setara)":`${trafficGrowth>=0?"+":""}${pct(trafficGrowth)}`}
  </p>
 </section>
+ <WeeklyTrafficInsights date={metrics.b.period?.start||""}/>
  <section className="rounded-2xl border bg-white p-5 shadow-sm dark:bg-slate-950">
  <h3 className="font-black">Compile Reason Staff</h3>
  {context?.feedbackCount ? <>

@@ -3,6 +3,7 @@ import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "reac
 import {ChevronRight,Copy,FileDown,FileSpreadsheet,RefreshCw,Share2,X} from "lucide-react";
 import dynamic from "next/dynamic";
 import WeeklyTargetReport from "./m238-weekly-target-report";
+import WeeklyTrafficInsights from "./weekly-traffic-insights";
 import type {WeekPeriod} from "@/lib/m238-week-periods";
 import {exportReportPdf,exportReportPng,exportReportXlsx} from "@/lib/dashboard-export";
 
@@ -122,6 +123,7 @@ function WeeklyView({weeklyData,summary,target}:{weeklyData:Weekly|null;summary:
   <div data-html2canvas-ignore="true">{target}</div>
   {!weeklyData?<Skeleton/>:<>{summary?<><div className="m238m-section-head"><h2>Key Metrics</h2><span>{weekly.labelB}</span></div><div className="m238m-weekly-kpi-grid"><Metric label="Traffic" value={num.format(summary.summary.traffic)}/><Metric label="CVR" value={pct(summary.summary.cvr)}/><Metric label="UPT" value={summary.summary.upt.toFixed(1)}/><Metric label="Transaction" value={num.format(summary.summary.transaction)}/></div></>:null}
 
+  <WeeklyTrafficInsights date={weekly.periodB?.start||""}/>
   <div className="m238m-section-head"><h2>LOB Performance</h2><button className="m238m-link-button" onClick={()=>{setDetailTab("lob");setShowDetail(true)}}>Lihat Detail</button></div>
   <div className="m238m-weekly-lob-list">{lobSummary.map(r=><button key={r.key} className="m238m-click-card" onClick={()=>{setSelectedLob({name:r.name,key:r.key});setDetailTab("lob");setShowDetail(true)}}><Card className="m238m-weekly-lob-row"><div><strong>{r.name}</strong><span>{num.format(r.a.qty)} → {num.format(r.b.qty)} unit</span></div><div><b className={r.growth>=0?"positive":"negative"}>{r.growth>=0?"+":""}{pct(r.growth)}</b><small>{money.format(r.b.amount)}</small></div></Card></button>)}</div>
 

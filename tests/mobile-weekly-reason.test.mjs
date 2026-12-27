@@ -25,7 +25,7 @@ const find=(view,type,text)=>view.root.findAllByType(type).find(node=>label(node
 test('Report → Weekly Reason loads the existing report only after tapping the tab',async()=>{
  const Report=load('components/mobile-dashboard-report.tsx',{
   'next/dynamic':loader=>props=>React.createElement(loader.toString().includes('weekly-reason-live-page')?'weekly-reason-fixture':'wrong-view',props),
-  'lucide-react':icon,'./m238-weekly-target-report':()=>null,'@/lib/dashboard-export':{},
+  'lucide-react':icon,'./m238-weekly-target-report':()=>null,'./weekly-traffic-insights':()=>null,'@/lib/dashboard-export':{},
  }).default;
  function Harness(){const [mode,setMode]=useState('weekly');return React.createElement(Report,{mode,setMode,staff:[],period:'2026-12'});}
  let view;
@@ -50,7 +50,7 @@ test('mobile reads current and historical Weekly Reason and refreshes without wr
   const data=url.pathname==='/api/weekly-reason-metrics'?metrics:url.pathname==='/api/weekly-reason-context'?{byLob:{},feedbackCount:0}:url.pathname==='/api/weekly-reason-snapshot'?{snapshot:{data:weekly(w11)}}:weekly(url.searchParams.get('to')??w12);
   return Response.json(data);
  };
- const Reason=load('components/weekly-reason-live-page-v2.tsx',{'@/lib/dashboard-export':{}}).default;
+ const Reason=load('components/weekly-reason-live-page-v2.tsx',{'@/lib/dashboard-export':{},'./weekly-traffic-insights':()=>null}).default;
  let view;
  try{
   await act(async()=>{view=create(React.createElement(Reason,{mobile:true}));});

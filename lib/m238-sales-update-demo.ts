@@ -2,7 +2,7 @@ import type {IntradayTrafficSnapshot} from "./m238-intraday-traffic";
 import type {DailyFocusReport} from "./daily-focus-report";
 // Approved clean concept, synthetic values only, never actual store data.
 const date="2026-12-27";
-export const demoIntradayTraffic:IntradayTrafficSnapshot={mode:"preview",spw:{source:"SPW",store:"M238",date,asOf:"14:00",verified:true,distinctInvoices:25},sf:{source:"SF",store:"M238",date,asOf:"14:00",verified:true,traffic:320,openingTime:"10:00",intervals:[{from:"10:00",to:"12:00",traffic:110},{from:"12:00",to:"14:00",traffic:210}]}};
+export const demoIntradayTraffic:IntradayTrafficSnapshot={mode:"preview",spw:{source:"SPW",store:"M238",date,asOf:"14:00",verified:true,distinctInvoices:25},sf:{source:"SF",store:"M238",date,asOf:"14:00",verified:true,traffic:320,openingTime:"10:00",intervals:[{from:"10:00",to:"12:00",traffic:110},{from:"12:00",to:"14:00",traffic:210}],sourceAsOf:date+"T14:30:00+07:00",capturedAt:date+"T07:35:00Z"}};
 export const demoDailyReport={intradayTraffic:demoIntradayTraffic,
  demo:true,date,staff:[
   {id:"DEMO-01",name:"Staff 01",position:"Sales Advisor",status:"D103",amount:83200000,accessories:8900000,vas:4200000,qty:13,invoices:7,target:120000000},
