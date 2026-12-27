@@ -174,3 +174,34 @@ test("Vercel preview permits checking but cannot write real Data Copas",async()=
  const row=sale(),state={source:[row],destination:[],appended:[]},r=loadRoute(state),prior=process.env.VERCEL_ENV;process.env.VERCEL_ENV="preview";
  try{const check=await cutoff(r.POST);assert.equal(check.status,200);const write=await cutoff(r.POST,{dryRun:false,planId:check.body.planId});assert.equal(write.status,403);assert.equal(state.appended.length,0);assert.equal(state.spwReleased,undefined)}finally{r.restore();if(prior===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=prior}
 });
+
+test("voucher groups are excluded completely from Cut Off and reported separately",async()=>{
+ const old=sale(),voucher=sale({invoice:"V-1",article:"ZZZMAPTVCR1",description:"MAP VOUCHER 100,000",qty:50,amount:5000000}),voucher2=sale({invoice:"V-2",article:voucher[4],description:voucher[5],qty:20,amount:2000000});
+ const spw=rawSnapshot([old]).concat([[voucher[5],voucher[4]],[100000,voucher[3],voucher[8]],[100000,voucher2[3],voucher2[8]]]);
+ const state={source:[old,voucher,voucher2],destination:[old,voucher,voucher2],appended:[],normalized:[normalized(old)],spw238:spw};const route=loadRoute(state);
+ try{const res=await cutoff(route.POST);assert.equal(res.status,200);assert.equal(res.body.sourceAmount,old[8]);assert.equal(res.body.currentAmount,old[8]);assert.equal(res.body.newCount,0);assert.deepEqual(res.body.voucherExcluded,{count:2,amount:7000000,storedCount:2,storedAmount:7000000});assert.equal(state.appended.length,0)}finally{route.restore()}
+});
+
+test("old voucher ghost normalization can be safely read but not appended",async()=>{
+ const old=sale(),voucher=sale({invoice:"V-1",article:"ZZZMAPTVCR1",description:"MAP VOUCHER 100,000",qty:50,amount:5000000}),voucher2=sale({invoice:"V-2",article:voucher[4],description:voucher[5],qty:20,amount:2000000});
+ const spw=rawSnapshot([old]).concat([[voucher[5],voucher[4]],[100000,voucher[3],voucher[8]],[100000,voucher2[3],voucher2[8]]]);
+ const ghost=normalized(sale({invoice:"V-2",article:"V-1",description:"100000",qty:20,amount:2000000}));
+ const result=cutoffSource.expandActiveSpwForCutoff([normalized(old),ghost],spw,[]);assert.equal(result.length,1);assert.equal(result[0][3],old[3]);
+});
+
+test("conflict gives date, net delta and unmatched amounts even for qty-only differences",async()=>{
+ const old=sale({qty:2}),incoming=sale({qty:1});
+ const state={source:[old],destination:[old],appended:[],normalized:[normalized(incoming)],spw238:rawSnapshot([incoming])};const route=loadRoute(state);
+ try{const res=await cutoff(route.POST);assert.equal(res.status,409);assert.equal(res.body.differences.length,1);const diff=res.body.differences[0];assert.equal(diff.date,"2026-09-30");assert.equal(diff.deltaAmount,0);assert.equal(diff.spw.qty,1);assert.equal(diff.copas.qty,2);assert.equal(diff.copasOnly.amount,1000000);assert.equal(diff.spwOnly.amount,1000000);const save=await cutoff(route.POST,{dryRun:false});assert.equal(save.status,409);assert.equal(state.appended.length,0);assert.equal(state.released,true)}finally{route.restore()}
+});
+
+test("monthly conflict lists all affected dates, including amount-only and qty-only differences",async()=>{
+ const first=sale({date:"02-12-2026",invoice:"I-1",qty:2,amount:2000000}),second=sale({date:"13-12-2026",invoice:"I-2",amount:4000000});
+ const firstNew=sale({date:first[0],invoice:first[3],qty:1,amount:first[8]}),secondNew=sale({date:second[0],invoice:second[3],amount:3000000});
+ const state={source:[first,second],destination:[first,second],appended:[],normalized:[normalized(firstNew),normalized(secondNew)],spw238:rawSnapshot([firstNew]).concat(rawSnapshot([secondNew]))};
+ const route=loadRoute(state);try{
+ const res=await route.POST({json:async()=>({action:"cutoff",mode:"month",value:"2026-12",dryRun:true})});
+ assert.equal(res.status,409);assert.deepEqual(res.body.differences.map(r=>[r.date,r.deltaAmount]),[["2026-12-02",0],["2026-12-13",-1000000]]);
+ assert.equal(state.appended.length,0);
+ }finally{route.restore()}
+});

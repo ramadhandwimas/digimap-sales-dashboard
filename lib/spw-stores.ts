@@ -10,7 +10,7 @@ export function isSpwStore(value:string):value is SpwStore{return SPW_STORES.som
 export function combineSpw(snapshots:Record<SpwStore,unknown[][]>,classification:Map<string,Classification>){
  const reports=SPW_STORES.map(store=>({store,...parseSpwToNormalized(snapshots[store],classification,store)}));
  const rows=reports.flatMap(report=>report.rows.map(row=>({...row,store:"M238"})));
- return{rows,raw:SPW_STORES.flatMap(store=>snapshots[store]),unknownClassification:reports.reduce((sum,r)=>sum+r.unknownClassification,0),sources:reports.map(report=>({store:report.store,rows:report.rows.length,amount:report.rows.reduce((sum,row)=>sum+row.amount,0),qty:report.rows.reduce((sum,row)=>sum+row.qty,0)}))};
+ return{rows,raw:SPW_STORES.flatMap(store=>snapshots[store]),unknownClassification:reports.reduce((sum,r)=>sum+r.unknownClassification,0),voucherCount:reports.reduce((sum,r)=>sum+r.voucherCount,0),voucherAmount:reports.reduce((sum,r)=>sum+r.voucherAmount,0),sources:reports.map(report=>({store:report.store,rows:report.rows.length,voucherCount:report.voucherCount,voucherAmount:report.voucherAmount,amount:report.rows.reduce((sum,row)=>sum+row.amount,0),qty:report.rows.reduce((sum,row)=>sum+row.qty,0)}))};
 }
 
 

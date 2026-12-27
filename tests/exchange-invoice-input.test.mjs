@@ -9,7 +9,7 @@ const require=createRequire(import.meta.url);
 function load(path,mocks={}){const code=ts.transpileModule(fs.readFileSync(new URL(`../${path}`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;const loaded={exports:{}};new Function('require','module','exports',code)(id=>mocks[id]??require(id),loaded,loaded.exports);return loaded.exports}
 const shared=load('components/exchange-invoice-input.tsx',{'./exchange-detail-input':()=>null}),Input=shared.default;
 const stub={default:()=>null};
-const mocks={'@/components/exchange-invoice-input':shared,'@/components/spw-store-select':{SpwStoreSelect:()=>null},'@/components/copas-invoice-check':stub,'react-dom':{createPortal:children=>children}};
+const mocks={'@/components/cutoff-differences':load('components/cutoff-differences.tsx'),'@/components/exchange-invoice-input':shared,'@/components/spw-store-select':{SpwStoreSelect:()=>null},'@/components/copas-invoice-check':stub,'react-dom':{createPortal:children=>children}};
 const Desktop=load('components/m238-data-actions.tsx',mocks).DailySalesDataActions;
 const DataPage=load('app/data-tools/page.tsx',mocks).default;
 const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.children?text(node.children):'';

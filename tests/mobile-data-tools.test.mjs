@@ -8,7 +8,7 @@ import ts from 'typescript';
 const require=createRequire(import.meta.url);
 function load(path,mocks={}){const code=ts.transpileModule(fs.readFileSync(new URL(`../${path}`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,loaded={exports:{}};new Function('require','module','exports',code)(id=>mocks[id]??require(id),loaded,loaded.exports);return loaded.exports}
 const SpwStoreSelect=load('components/spw-store-select.tsx');
-const {DailySalesDataActions:Daily,SohDataActions:Soh}=load('components/m238-data-actions.tsx',{'@/components/exchange-invoice-input':{default:()=>null},'@/components/copas-invoice-check':{default:()=>null},'@/components/spw-store-select':SpwStoreSelect});
+const {DailySalesDataActions:Daily,SohDataActions:Soh}=load('components/m238-data-actions.tsx',{'@/components/cutoff-differences':load('components/cutoff-differences.tsx'),'@/components/exchange-invoice-input':{default:()=>null},'@/components/copas-invoice-check':{default:()=>null},'@/components/spw-store-select':SpwStoreSelect});
 const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.children?text(node.children):'';
 const button=(view,label)=>view.root.findAllByType('button').find(node=>text(node).includes(label));
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -90,4 +90,14 @@ test('SPW save stays confirmed if the report refresh fails',async()=>{
   assert.doesNotMatch(text(view.toJSON()),/Status simpan SPW belum terkonfirmasi/);
   assert.equal(fileInput.value,'');assert.equal(refreshed,1);
  }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=originalFetch;globalThis.window=originalWindow}
+});
+
+test("Cut Off shows date and both totals for a voucher-excluded conflict without allowing confirmation",async()=>{
+ const previousFetch=globalThis.fetch,previousWindow=globalThis.window;let view;
+ const t=(qty)=>({count:1,qty,amount:3325000});
+ globalThis.window={dispatchEvent:()=>true};globalThis.fetch=async()=>({ok:false,status:409,json:async()=>({error:"Cek rincian",voucherExcluded:{count:2,amount:7000000,storedCount:2,storedAmount:7000000},differences:[{date:"2026-12-02",store:"M238",spw:t(1),copas:t(2),raw:t(2),deltaAmount:0,spwOnly:t(1),copasOnly:t(2),rawOnly:t(2)}]})});
+ try{await act(async()=>{view=create(React.createElement(Daily,{tool:"cutoff",onChanged:()=>{}}))});await act(async()=>{await button(view,"Cek Data Terlebih Dahulu").props.onClick()});
+ const rendered=text(view.toJSON());assert.match(rendered,/2 Des 2026/);assert.match(rendered,/Rp0 · Detail berbeda/);assert.match(rendered,/3\.325\.000/);assert.match(rendered,/7\.000\.000/);assert.match(rendered,/1 qty/);assert.match(rendered,/2 qty/);assert.equal(button(view,"Konfirmasi Cut Off"),undefined);
+ await act(async()=>view.root.findByProps({"aria-label":"Tanggal atau bulan Cut Off"}).props.onChange({target:{value:"2026-12-03"}}));assert.equal(view.root.findAllByProps({"aria-label":"Rincian selisih Cut Off"}).length,0);
+ }finally{if(view)await act(async()=>view.unmount());globalThis.fetch=previousFetch;globalThis.window=previousWindow}
 });

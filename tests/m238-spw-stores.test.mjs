@@ -141,3 +141,19 @@ test('upload includes both summary ranges in the same commit, and summary prepar
  assert.equal(h.state.writes.length,1);
  assert.equal(h.state.locked,false);
 });
+
+test("SPW upload reports voucher separately and does not include any voucher line in sales cache",async()=>{
+ const h=uploadHarness();h.state.legacy=[];
+ const rows=report(200).concat([["MAP VOUCHER 100,000","ZZZMAPTVCR1"],[100000,"V-1",5000000],[100000,"V-2",2000000],["iPhone 18","APP002"],[300,"INV-2",300]]);
+ const result=await h.send("M238",rows);assert.equal(result.status,200);assert.equal(result.body.combinedAmount,500);assert.equal(result.body.uploadedSalesAmount,500);assert.equal(result.body.uploadedVoucherAmount,7000000);assert.equal(result.body.uploadedVoucherCount,2);assert.equal(result.body.voucherAmount,7000000);
+ const normalized=h.state.writes[0].find(r=>r.title==="SALES DASHBOARD DATA").values;
+ assert.deepEqual(normalized.map(r=>r[4]),["APP001","APP002"]);
+ assert.equal(normalized.reduce((s,r)=>s+r[8],0),500);
+});
+
+test("Vercel preview simulates SPW voucher notice without locking or writing live sheets",async()=>{
+ const h=uploadHarness(),old=process.env.VERCEL_ENV;process.env.VERCEL_ENV="preview";
+ try{const result=await h.send("M238",report(200).concat([["MAP VOUCHER 100,000","ZZZMAPTVCR1"],[100000,"V-1",5000000]]));
+ assert.equal(result.status,200);assert.equal(result.body.previewOnly,true);assert.equal(result.body.uploadedSalesAmount,200);assert.equal(result.body.uploadedVoucherAmount,5000000);assert.equal(h.state.writes.length,0);assert.equal(h.state.locked,false);
+ }finally{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old}
+});

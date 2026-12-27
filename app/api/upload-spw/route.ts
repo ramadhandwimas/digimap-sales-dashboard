@@ -28,6 +28,11 @@ export async function POST(req:NextRequest){
   if(report.rows.length>65536)return NextResponse.json({error:"File SPW melebihi kapasitas 65.536 baris."},{status:400});
   const dates=report.rows.filter(r=>typeof r[0]==="string"&&/^\d{2}-\d{2}-\d{4}$/.test(String(r[0]))).length,staff=report.rows.filter(r=>typeof r[0]==="string"&&/^\d{6,}\s*\/\s*\S+/.test(String(r[0]))).length;if(!dates||!staff)return NextResponse.json({error:"Pola file SPW tidak valid."},{status:422});
 
+  // Preview can validate a real file locally without replacing live sheets.
+  if(process.env.VERCEL_ENV==="preview"){
+   const parsed=parseSpwToNormalized(report.rows,new Map(),store);
+   return NextResponse.json({ok:true,previewOnly:true,store,uploadedSalesAmount:parsed.rows.reduce((sum,row)=>sum+row.amount,0),uploadedVoucherAmount:parsed.voucherAmount,uploadedVoucherCount:parsed.voucherCount,processedRows:parsed.rows.length,message:"Simulasi upload. Data toko belum diubah."},{headers:{"cache-control":"no-store"}});
+  }
   lockOwner=await acquireSpwLock(credentials);locked=true;
   await ensureSheets(MASTER_ID,[{title:spwSheet("M238"),headers:["Report","Article / Invoice","Amount"]},{title:spwSheet("M996"),headers:["Report","Article / Invoice","Amount"]}],email,key);
   const [saved238,saved996,legacy]=await getSheetRangesFresh(MASTER_ID,["'SPW M238'!A2:C65537","'SPW M996'!A2:C65537","'SPW'!A1:C65536"],email,key);
@@ -67,7 +72,7 @@ export async function POST(req:NextRequest){
    rememberDailySummaryReplacement(summaryPlan);
    timing.total=Date.now()-started;const apiRequests=getGoogleSheetRequestCount()-apiStart;console.info("M238_PERF",{op:"upload-spw",timing,apiRequests,rows:report.rows.length,processed:parsed.rows.length,validation});
    const warning=validation==="MISMATCH"?"Fast processing mismatch detected":validation==="PENDING_CLASSIFICATION"?`${combined.unknownClassification} article belum memiliki mapping classification existing`:null;
-   return NextResponse.json({ok:true,store,sources:combined.sources,combinedRows:combined.rows.length,combinedAmount:netRows.reduce((sum,row)=>sum+row.amount,0),fast:{ok:true,validation,warning},dailySummaryCache:{ok:true,warning:null},rows:report.rows.length,processedRows:parsed.rows.length,newRows:parsed.rows.length,updatedRows:0,duplicateSkipped:parsed.duplicateSkipped,processingMs:timing.total,masterSales,debug,performance:{...timing,apiRequests},message:"SPW berhasil diupload dan Daily Sales sudah diperbarui."},{headers:{"cache-control":"no-store"}})
+   return NextResponse.json({ok:true,store,sources:combined.sources,combinedRows:combined.rows.length,voucherCount:combined.voucherCount,voucherAmount:combined.voucherAmount,uploadedVoucherCount:parsed.voucherCount,uploadedVoucherAmount:parsed.voucherAmount,uploadedSalesAmount:parsed.rows.reduce((sum,row)=>sum+row.amount,0),combinedAmount:netRows.reduce((sum,row)=>sum+row.amount,0),fast:{ok:true,validation,warning},dailySummaryCache:{ok:true,warning:null},rows:report.rows.length,processedRows:parsed.rows.length,newRows:parsed.rows.length,updatedRows:0,duplicateSkipped:parsed.duplicateSkipped,processingMs:timing.total,masterSales,debug,performance:{...timing,apiRequests},message:"SPW berhasil diupload dan Daily Sales sudah diperbarui."},{headers:{"cache-control":"no-store"}})
   }catch(fastError){
    if(fastError instanceof SpwWriteError&&!fastError.safeToUnlock)locked=false;
    const message=friendly(fastError);return NextResponse.json({error:message,ok:false,rows:reportRows},{status:fastError instanceof SpwWriteError?fastError.status:500});

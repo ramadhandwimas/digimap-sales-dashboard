@@ -1,4 +1,4 @@
-import {parseSpwToNormalized} from "./m238-fast-sales";
+import {parseSpwToNormalized,isSpwVoucher,type SpwVoucherLine} from "./m238-fast-sales";
 import {appleFiscalWeek} from "./m238-week-periods";
 import {copasDate,invoiceFingerprint} from "./copas-invoices";
 
@@ -9,7 +9,7 @@ const fail=()=>{throw new Error("SPW terbaru dan RAW/Data Copas belum cocok. Tid
 // The normalized cache aggregates repeated invoice/article lines. Re-expand the
 // original, store-scoped SPW snapshot so the existing occurrence-based Cut Off
 // never treats a legitimate repeated item as an already-booked transaction.
-export function expandActiveSpwForCutoff(normalized:unknown[][],spw238:unknown[][],spw996:unknown[][]){
+export function expandActiveSpwForCutoff(normalized:unknown[][],spw238:unknown[][],spw996:unknown[][],onVoucher?:(row:SpwVoucherLine)=>void){
  const groups=new Map<string,unknown[]>();
  for(const r of normalized){
   if(!r.some(v=>String(v??"").trim()))continue;
@@ -17,27 +17,63 @@ export function expandActiveSpwForCutoff(normalized:unknown[][],spw238:unknown[]
   if(!d||!['M238','M996'].includes(store)||!clean(r[1])||!clean(r[3])||!clean(r[4])||!Number.isFinite(Number(r[7]))||!Number.isFinite(Number(r[8]))||key!==`${store}|${d}|${String(r[3]).trim()}|${clean(r[4])}|${String(r[1]).trim()}`||groups.has(key))fail();
   groups.set(key,r);
  }
- const expanded=new Map<string,unknown[][]>();
- for(const [store,raw] of [["M238",spw238],["M996",spw996]] as const){
-  parseSpwToNormalized(raw,new Map(),store,(key,date,qty,amount)=>{
-   const r=groups.get(key);if(!r)return fail();
-   const cells=r.slice(0,16);cells[0]=date;cells[7]=qty;cells[8]=amount;cells[14]=appleFiscalWeek(date).label;cells[15]=store;cells[16]="Digimap";
-   const list=expanded.get(key)??[];list.push(cells);expanded.set(key,list);
-  });
- }
- if(expanded.size!==groups.size)fail();
- for(const [key,rows] of expanded){const r=groups.get(key)!;if(sum(rows,7)!==Number(r[7])||Math.abs(sum(rows,8)-Number(r[8]))>=.01)fail()}
+ const collect=(legacy=false)=>{
+  const expanded=new Map<string,unknown[][]>();
+  for(const [store,raw] of [["M238",spw238],["M996",spw996]] as const){
+   const parsed=parseSpwToNormalized(raw,new Map(),store,(key,date,qty,amount)=>{
+    const r=groups.get(key);if(!r)return fail();
+    const cells=r.slice(0,16);cells[0]=date;cells[7]=qty;cells[8]=amount;cells[14]=appleFiscalWeek(date).label;cells[15]=store;cells[16]="Digimap";
+    const list=expanded.get(key)??[];list.push(cells);expanded.set(key,list);
+   },legacy);
+   if(!legacy)parsed.vouchers.forEach(row=>onVoucher?.(row));
+  }
+  return expanded;
+ };
+ const matches=(expanded:Map<string,unknown[][]>,exact:boolean)=>{
+  if(exact&&expanded.size!==groups.size)return false;
+  for(const [key,rows] of expanded){const r=groups.get(key)!;if(sum(rows,7)!==Number(r[7])||Math.abs(sum(rows,8)-Number(r[8]))>=.01)return false}
+  return true;
+ };
+ const expanded=collect();
+ // Old normalized snapshots can contain invoice IDs masquerading as voucher
+ // articles. Accept them only after validating the entire old parser output.
+ // The returned rows always come from the corrected parser.
+ if(!matches(expanded,false)||(!matches(expanded,true)&&!matches(collect(true),true)))fail();
  return [...expanded.values()].flat();
+}
+
+export const isCutoffVoucher=(row:unknown[])=>isSpwVoucher(row[4],[row[5],row[6],row[9],row[10],row[12]].join(" "));
+const totals=(rows:unknown[][])=>({count:rows.length,qty:sum(rows,7),amount:sum(rows,8)});
+function unmatched(reference:unknown[][],candidate:unknown[][]){
+ const counts=new Map<string,number>();
+ for(const row of reference){const key=invoiceFingerprint(row);counts.set(key,(counts.get(key)||0)+1)}
+ return candidate.filter(row=>{const key=invoiceFingerprint(row),count=counts.get(key)||0;if(!count)return true;counts.set(key,count-1);return false});
+}
+export type CutoffDifference={date:string;store:string;spw:ReturnType<typeof totals>;copas:ReturnType<typeof totals>;raw:ReturnType<typeof totals>;deltaAmount:number;copasOnly:ReturnType<typeof totals>;spwOnly:ReturnType<typeof totals>;rawOnly:ReturnType<typeof totals>};
+export class CutoffConflictError extends Error{
+ constructor(public differences:CutoffDifference[]){super("SPW terbaru dan RAW/Data Copas belum cocok. Tidak ada transaksi yang ditambahkan. Cek rincian selisih per tanggal.")}
+}
+function findDifferences(active:unknown[][],legacy:unknown[][],booked:unknown[][],coveredScopes:Set<string>){
+ const grouped=(rows:unknown[][])=>{const map=new Map<string,unknown[][]>();for(const row of rows){const k=scope(row),list=map.get(k)??[];list.push(row);map.set(k,list)}return map};
+ const a=grouped(active),l=grouped(legacy),b=grouped(booked),result:CutoffDifference[]=[];
+ for(const key of coveredScopes){
+  const spw=a.get(key)??[],raw=l.get(key)??[],copas=b.get(key)??[],copasOnly=unmatched(spw,copas),rawOnly=unmatched(spw,raw);
+  if(!copasOnly.length&&!rawOnly.length)continue;
+  const [date,store]=key.split("|"),spwOnly=unmatched(copas,spw);
+  result.push({date,store,spw:totals(spw),raw:totals(raw),copas:totals(copas),deltaAmount:sum(spw,8)-sum(copas,8),copasOnly:totals(copasOnly),spwOnly:totals(spwOnly),rawOnly:totals(rawOnly)});
+ }
+ return result.sort((a,b)=>a.date.localeCompare(b.date)||a.store.localeCompare(b.store));
 }
 
 // Same-date/store active SPW is authoritative ONLY when it is a verified
 // superset of the previous gross and booked occurrences. A corrected or smaller
 // snapshot is not an append-only migration and must never silently duplicate or
 // delete rows. Old periods without an active SPW continue using legacy RAW.
-export function chooseCutoffRows(legacy:unknown[][],active:unknown[][],booked:unknown[][],excluded:(date:string,invoice:string)=>boolean){
- const activeScopes=new Set(active.map(scope));
+export function chooseCutoffRows(legacy:unknown[][],active:unknown[][],booked:unknown[][],excluded:(date:string,invoice:string)=>boolean,coveredScopes:Iterable<string>=[]){
+ const activeScopes=new Set([...active.map(scope),...coveredScopes]);
  const allowed=(r:unknown[])=>!excluded(copasDate(r[0]),String(r[3]??"").trim());
  const activeAllowed=active.filter(allowed),legacyAllowed=legacy.filter(allowed),bookedAllowed=booked.filter(allowed);
+ const differences=findDifferences(activeAllowed,legacyAllowed,bookedAllowed,activeScopes);if(differences.length)throw new CutoffConflictError(differences);
  const counts=new Map<string,number>();for(const r of activeAllowed){const f=invoiceFingerprint(r);counts.set(f,(counts.get(f)||0)+1)}
  const matchedLegacy=new Map<string,unknown[][]>();
  const checkSubset=(rows:unknown[][],collect=false)=>{const left=new Map(counts);for(const r of rows){if(!activeScopes.has(scope(r)))continue;const f=invoiceFingerprint(r),n=left.get(f)||0;if(n<=0)fail();left.set(f,n-1);if(collect){const list=matchedLegacy.get(f)??[];list.push(r);matchedLegacy.set(f,list)}}};
