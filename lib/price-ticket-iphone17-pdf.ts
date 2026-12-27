@@ -96,7 +96,7 @@ export async function renderMappedTicketPdf(ticket:PriceTicketTemplate,result:Ti
  const config=maps[ticket.id];
  if(!config||ticket.pdfFile!==`${ticket.id}.pdf`)return null;
  // Refuse partial output if any changed slot has an unmapped price.
- if(result.slots.some(slot=>slot.status==="CHANGED"&&(!config.fields.some(f=>f[1]===slot.id&&f[2])&&!ticket.id.startsWith("ipad")||!config.fields.some(f=>f[1]===slot.id&&!f[2])&&!ticket.id.startsWith("apple-watch"))))return null;
+ if((result.slots as TicketSlotResult[]).some(slot=>slot.status==="CHANGED"&&(!config.fields.some(f=>f[1]===slot.id&&f[2])&&!ticket.id.startsWith("ipad")||!config.fields.some(f=>f[1]===slot.id&&!f[2])&&!ticket.id.startsWith("apple-watch"))))return null;
  try{
   const source=await readOriginalTicket("pdf",ticket.pdfFile);
   if(hash(source)!==config.digest)return null;

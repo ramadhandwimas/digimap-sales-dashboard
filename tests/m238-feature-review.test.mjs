@@ -17,8 +17,12 @@ test("direct review UI uses real components and no live data mutation",()=>{
  assert.match(read("app/transaction-preview/page.tsx"),/<TransactionQueue demo showExample\/>/);
  const ui=read("components/price-ticket-workspace.tsx");
  assert.match(ui,/demo\?"\/api\/price-ticket-preview":"\/api\/price-ticket"/);
- assert.match(ui,/if\(demo\|\|!upload\|\|manageBusy\)return/);
- assert.match(ui,/if\(demo\|\|!selected\|\|readyBusy\)return/);
+ assert.match(ui,/if\(demo\|\|recovery\|\|!upload\|\|manageBusy\)return/);
+ assert.match(ui,/if\(demo\|\|recovery\|\|!selected\|\|readyBusy\)return/);
+ assert.match(ui,/if\(demo\|\|recovery\|\|manageBusy\)return/);
+ const recovery=read("app/api/price-ticket-recovery/[[...slug]]/route.ts");
+ assert.doesNotMatch(recovery,/export async function (POST|PUT|PATCH|DELETE)/);
+ assert.match(recovery,/verifySessionToken/);
  for(const p of ["components/dashboard-access-tracker.tsx","components/dashboard-presence-tracker.tsx"])assert.match(read(p),/path==="\/transaction-preview"\|\|path==="\/price-ticket-preview"\|\|path==="\/staff-ar-preview"\|\|path==="\/sales-update-preview"\)return/);
  assert.match(read("app/workspace-preview/workspace-preview.tsx"),/href="\/price-ticket-preview"/);
 });
