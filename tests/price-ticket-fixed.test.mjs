@@ -65,14 +65,28 @@ test("actual fixed workspace demo previews before confirmation; confirms only in
   for(let i=0;i<20&&!flatten(view.toJSON()).includes("Simulasi Pricelist Device");i++)await act(async()=>new Promise(r=>setTimeout(r,30)));
   assert.match(flatten(view.toJSON()),/19 Master tetap/);assert.match(flatten(view.toJSON()),/Simulasi Pricelist Device/);
   const card=view.root.findAllByType("article").find(x=>flatten(x).includes("iPhone 17")&&!flatten(x).includes("Pro")&&!flatten(x).includes("17e"));assert.ok(card);
-  await act(async()=>card.findAllByType("button").find(b=>flatten(b).includes("Preview")).props.onClick());
-  const select=view.root.findAllByType("select")[0];await act(async()=>select.props.onChange({target:{value:"256"}}));
-  await act(async()=>view.root.findByProps({"aria-label":"Harga Rupiah baru"}).props.onChange({target:{value:"20999000"}}));
+  await act(async()=>card.findAllByType("button").find(b=>flatten(b).includes("Edit harga manual")).props.onClick());
+  assert.equal(view.root.findAllByType("select").length,0);
+  assert.equal(view.root.findByProps({"aria-label":"Harga Rupiah 256 GB"}).props.value,"19999000");
+  assert.equal(view.root.findByProps({"aria-label":"Harga Rupiah 512 GB"}).props.value,"23499000");
+  await act(async()=>view.root.findByProps({"aria-label":"Harga Rupiah 256 GB"}).props.onChange({target:{value:"20999000"}}));
+  await act(async()=>view.root.findByProps({"aria-label":"Harga Rupiah 512 GB"}).props.onChange({target:{value:"24499000"}}));
   await act(async()=>view.root.findByProps({"aria-label":"Alasan koreksi"}).props.onChange({target:{value:"Harga contoh perlu koreksi"}}));
   assert.equal(button("Konfirmasi simulasi koreksi"),undefined);
   await act(async()=>{button("Tinjau perubahan").props.onClick()});for(let i=0;i<30&&!flatten(view.toJSON()).includes("Sebelum → Sesudah");i++)await act(async()=>new Promise(r=>setTimeout(r,30)));
   assert.match(flatten(view.toJSON()),/Sebelum → Sesudah/);assert.match(flatten(view.toJSON()),/belum tersimpan/);assert.ok(button("Konfirmasi simulasi koreksi"));
   await act(async()=>button("Konfirmasi simulasi koreksi").props.onClick());
-  assert.match(flatten(view.toJSON()),/tidak tersimpan ke data toko/);assert.ok(calls.every(([,method])=>method!=="POST"));assert.ok(calls.some(([url])=>url.includes("/candidate?")));
+  assert.match(flatten(view.toJSON()),/tidak tersimpan ke data toko/);assert.ok(calls.every(([,method])=>method!=="POST"));assert.ok(calls.some(([url])=>url.includes("/candidate-batch?")));
  }finally{if(view)await act(async()=>view.unmount());global.fetch=originalFetch;global.window=originalWindow;}
+});
+
+test("all configuration changes are atomic in one audit row; stale ticket version or one stale fingerprint rejects every field",async()=>{
+ const env={...process.env};try{configure();const t=(await sync(live)).tickets.find(t=>t.id==="iphone-17"),[a,b]=t.fields,reason="Compare two capacities";const changes=[inputFor(t,a,21999000),inputFor(t,b,25999000)],body={version:t.version,reason,changes};
+ const candidate=await get(t,"candidate-batch",live,{changes:JSON.stringify(changes)});assert.equal(candidate.status,200);const pdf=await PDFDocument.load(await candidate.arrayBuffer());assert.equal(pdf.getPageCount(),1);
+ assert.equal((await core.saveFixedCorrection(t.id,{...body,changes:[changes[0],{...changes[1],fingerprint:"0".repeat(64)}]},live)).status,409);assert.equal(writes,0);
+ const saved=await core.saveFixedCorrection(t.id,body,live);assert.equal(saved.status,200,await saved.clone().text());assert.equal(writes,1);const record=(await saved.json()).ticket;assert.deepEqual(record.fields.map(f=>f.currentPrice),[21999000,25999000]);assert.equal(audit.parseOverrideRows(sheet)[0].action,"BATCH");assert.equal((await core.saveFixedCorrection(t.id,body,live)).status,409);assert.equal(writes,1);
+ const raw={...t,slots:t.slots.map(s=>({...s,currentFullPrice:t.fields.find(f=>f.id===s.id).officialPrice}))};const initial=audit.resolveFixedFields(raw,t.revision,[]);const batch=audit.buildBatchOverrideEvent(t.id,t.revision,audit.validateBatchInput(body,t.revision,t.version,initial.fields),spv);const one=audit.buildOverrideEvent(t.id,initial.fields[0],inputFor(t,a,22999000),spv);const replay=audit.resolveFixedFields(raw,t.revision,[one,batch]);assert.equal(replay.fields[0].currentPrice,22999000);assert.equal(replay.fields[1].currentPrice,b.officialPrice);
+ const reset={version:record.version,reason:"Reset one configuration",changes:[inputFor(record,record.fields[0],record.fields[0].officialPrice,"RESET")]};const resetResult=await core.saveFixedCorrection(t.id,reset,live);assert.equal(resetResult.status,200);assert.equal((await resetResult.json()).ticket.fields[1].currentPrice,25999000);assert.equal(writes,2);
+ revisionId="new-batch-revision";const fresh=(await sync(live)).tickets.find(t=>t.id===t.id&&t.id==="iphone-17");assert.equal(fresh.fields[1].stale,true);assert.equal(fresh.fields[1].currentPrice,fresh.fields[1].officialPrice);assert.equal(fresh.fields[0].stale,false);
+ }finally{restore(env)}
 });

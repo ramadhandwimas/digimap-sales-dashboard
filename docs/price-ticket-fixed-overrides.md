@@ -42,3 +42,6 @@ available with an explicit storage warning; new manual edits are disabled.
 Output versions bind the displayed ticket state, so a stale list never silently
 prints a new official revision. Preview uses only synthetic official amounts and
 local page state; no live audit read/write or persisted change is performed.
+
+## Multiple capacity correction
+The same 14-column audit schema also accepts `BATCH` events (`fieldId=batch`, `fieldFingerprint=whole ticket version`, numeric columns set to sentinel 1, `reason` contains a JSON object with common human reason and exact per-field old/new/official prices and expected fingerprints). The row is appended RAW as one operation. Replay accepts all changes or none if any constituent or ticket version is stale; original SET/RESET rows remain compatible. No individual write happens for a multi-field edit. Both Word and PDF are preflight-rendered before append, then all field operation IDs and active official revision are checked after readback. The UI edits configurations concurrently, previews only changed rows and the original PDF, and allows a single reset while retaining other prices. New revisions never silently carry manual changes forward.

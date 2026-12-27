@@ -6,7 +6,7 @@ import {applyPriceOverrides,type ManualPriceOverrides} from "@/lib/price-ticket-
 import {readOriginalTicket} from "@/lib/price-ticket-platform";
 import {renderPriceTicketDocx,PriceTicketDocxError} from "@/lib/price-ticket-docx";
 import {renderPriceTicketPdf,PriceTicketPdfError} from "@/lib/price-ticket-pdf";
-import {priceHash,resolveFixedFields,validateOverrideInput,buildOverrideEvent,positivePrice,type FixedField,type OverrideEvent} from "@/lib/price-ticket-fixed-audit";
+import {priceHash,resolveFixedFields,validateOverrideInput,buildOverrideEvent,validateBatchInput,buildBatchOverrideEvent,positivePrice,type FixedField,type OverrideEvent} from "@/lib/price-ticket-fixed-audit";
 import {readFixedOverrideStore,appendFixedOverride,type OverrideStore} from "@/lib/price-ticket-fixed-store";
 import {createHash} from "node:crypto";
 type Actor={nik:string;name:string;isSpv?:boolean};
@@ -51,6 +51,10 @@ function candidateRecord(r:Awaited<ReturnType<typeof fixedPrices>>["records"][nu
  const all={...r.overrides,...demoOverrides,[validated.fieldId]:validated.price};
  return {field:field!,validated,resolved:applyPriceOverrides(r.template,r.ticket,all)};
 }
+function batchCandidate(r:Awaited<ReturnType<typeof fixedPrices>>["records"][number],input:unknown,demoOverrides:ManualPriceOverrides={}){
+ const validated=validateBatchInput(input,r.revision,r.version,r.fields),all={...r.overrides,...demoOverrides};for(const c of validated.changes)all[c.input.fieldId]=c.input.price;
+ return{validated,resolved:applyPriceOverrides(r.template,r.ticket,all)};
+}
 async function preflight(template:PriceTicketTemplate,result:TicketSyncResult){return Promise.all([renderPriceTicketDocx(template,result),renderPriceTicketPdf(template,result,{skipReadyPdf:true})]);}
 export async function fixedResponse(parts:string[],search:URLSearchParams,scope:FixedScope){
  if(!authorized(scope))return json({error:"Master tetap hanya tersedia pada dashboard utama."},404);
@@ -72,11 +76,16 @@ export async function fixedResponse(parts:string[],search:URLSearchParams,scope:
    for(const record of data.records){if(versions?.[record.template.id]!==record.version)return json({error:"Versi harga berubah. Muat ulang daftar sebelum cetak."},409);const result=scope.preview?applyPriceOverrides(record.template,record.resolved,readDemoOverrides(search,record.template)):record.resolved;const bytes=await renderPriceTicketPdf(record.template,result,{skipReadyPdf:true}),pdf=await PDFDocument.load(bytes);for(const p of await merged.copyPages(pdf,pdf.getPageIndices()))merged.addPage(p);}
    return file(await merged.save({useObjectStreams:false}),pdfType,"price-ticket-master-tetap.pdf");
   }
-  if(parts.length!==2||!["pdf","docx","candidate"].includes(parts[1]))return json({error:"Tidak tersedia."},404);
+  if(parts.length!==2||!["pdf","docx","candidate","candidate-batch"].includes(parts[1]))return json({error:"Tidak tersedia."},404);
   const template=ticketById(parts[0]);if(!template||!active.has(template.id))return json({error:"Master tetap tidak ditemukan atau sudah diarsipkan."},404);
   const {records:[record],store}=await fixedPrices(scope,[template]);
   if(search.get("v")!==record.version)return json({error:"Versi harga berubah. Muat ulang daftar sebelum membuat file."},409);
   const demoOverrides=scope.preview?readDemoOverrides(search,template):{};
+  if(parts[1]==="candidate-batch"){
+   if(!canEdit(scope)||!store.ready)return json({error:"Koreksi hanya untuk SPV dengan penyimpanan privat aktif."},403);
+   const input=JSON.parse(search.get("changes")||"null");const candidate=batchCandidate(record,{version:search.get("v"),changes:input,reason:"Pratinjau sebelum konfirmasi"},demoOverrides);
+   const [,pdf]=await preflight(template,candidate.resolved);return file(pdf,pdfType,"price-ticket-pratinjau-batch.pdf");
+  }
   if(parts[1]==="candidate"){
    if(!canEdit(scope)||!store.ready)return json({error:"Koreksi hanya untuk SPV dengan penyimpanan privat aktif."},403);
    const input={fieldId:search.get("field"),revision:search.get("revision"),fingerprint:search.get("fingerprint"),price:Number(search.get("price")),action:search.get("action"),reason:"Pratinjau sebelum konfirmasi"};
@@ -93,15 +102,16 @@ export async function saveFixedCorrection(ticketId:string,input:unknown,scope:Fi
   const registry=await readMasterRegistry(scope);if(registry.configured&&!registry.ready)return json({error:registry.warning},503);
   const template=ticketById(ticketId);if(!template||!registry.masters.some(m=>m.id===ticketId&&!m.archived))return json({error:"Master tetap tidak ditemukan."},404);
   const data=await fixedPrices(scope,[template]);if(!data.store.ready)return json({error:data.store.warning},503);
-  const record=data.records[0],candidate=candidateRecord(record,input);
-  await preflight(template,candidate.resolved);
-  const event=buildOverrideEvent(ticketId,candidate.field,candidate.validated,scope.actor);
+  const record=data.records[0],isBatch=Array.isArray((input as {changes?:unknown})?.changes);
+  const batch=isBatch?batchCandidate(record,input):null,single=batch?null:candidateRecord(record,input);
+  await preflight(template,(batch??single!).resolved);
+  const event=batch?buildBatchOverrideEvent(ticketId,record.revision,batch.validated,scope.actor):buildOverrideEvent(ticketId,single!.field,single!.validated,scope.actor);
+  const fieldIds=batch?batch.validated.changes.map(c=>c.field.id):[single!.field.id];
+  const acceptedBy=(fields:FixedField[])=>fieldIds.every(id=>fields.find(f=>f.id===id)?.operationId===event.operationId);
   const latest=await appendFixedOverride(event);if(!latest.ready)return json({error:"Koreksi belum terverifikasi. Muat ulang sebelum mencoba lagi."},503);
-  const accepted=resolveFixedFields(record.ticket,record.revision,latest.events).fields.find(f=>f.id===candidate.field.id);
-  if(accepted?.operationId!==event.operationId)return json({error:"Versi koreksi berubah. Simpan tidak terkonfirmasi; muat ulang daftar."},409);
-  // Recheck active official revision after append; stale events are never applied.
+  if(!acceptedBy(resolveFixedFields(record.ticket,record.revision,latest.events).fields))return json({error:"Versi koreksi berubah. Seluruh batch tidak diterapkan; muat ulang daftar."},409);
   const fresh=await fixedPrices(scope,[template]);const current=fresh.records[0];
-  if(!fresh.store.ready||current.revision!==record.revision||current.fields.find(f=>f.id===candidate.field.id)?.operationId!==event.operationId)return json({error:"Pricelist atau koreksi berubah. Koreksi lama tidak diterapkan; muat ulang."},409);
+  if(!fresh.store.ready||current.revision!==record.revision||!acceptedBy(current.fields))return json({error:"Pricelist atau koreksi berubah. Muat ulang daftar."},409);
   return json({ok:true,message:"Koreksi harga terverifikasi tersimpan.",ticket:publicRecord(current,scope)});
  }catch(error){return json({error:error instanceof Error?error.message:"Koreksi belum tersimpan."},409)}
 }
