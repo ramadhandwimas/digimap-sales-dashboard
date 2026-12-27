@@ -1,9 +1,12 @@
 import {dailyTargetFromConfig} from "@/lib/daily-target-plan";
-import {canShareNetlifyReads,getSheetReadGeneration,getSheetRanges} from "@/lib/google-sheets";
+import {canShareNetlifyReads,getSheetReadGeneration,getSheetRanges,getSheetRangesFresh} from "@/lib/google-sheets";
 import {NextRequest,NextResponse} from "next/server";
 import {GET as originalGET} from "@/app/api/daily-summary-fast/route";
 import {aggregateSales,vasKey,saleKind} from "@/lib/m238-sales-sanitize";
 import {getCachedSalesSource} from "@/lib/m238-sales-source-cache";
+import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
+import {SF_DAILY_RANGE,validIntradayDate} from "@/lib/m238-sf-intraday-source";
+import {dailyTotalsForRange,mergeSummarySfTraffic} from "@/lib/m238-summary-traffic";
 
 const TTL=120_000,STALE_TTL=15*60_000;
 const responseCache=new Map<string,{at:number;data:any;generation:string}>();
@@ -14,6 +17,21 @@ const baseHeaders={"cache-control":"private, max-age=30, stale-while-revalidate=
 const outHeaders=(cache:string,started:number)=>({...baseHeaders,"x-m238-cache":cache,"x-m238-total-ms":String(Date.now()-started),"server-timing":`m238;dur=${Date.now()-started}`});
 
 export async function GET(req:NextRequest){
+ // Fresh private traffic overlay is not stored in the shared sales cache.
+ if(process.env.VERCEL_ENV==="production"&&!process.env.CONTEXT&&req.nextUrl.hostname==="m238-dashboard.vercel.app"){
+  if(!verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value))return NextResponse.json({error:"Sesi login berakhir."},{status:401,headers:{"cache-control":"private, no-store"}});
+  const from=req.nextUrl.searchParams.get("from")||"",to=req.nextUrl.searchParams.get("to")||"";
+  const id=process.env.M238_SF_SPREADSHEET_ID,email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
+  const config=!!id&&/^[A-Za-z0-9_-]{20,}$/.test(id)&&id!=="1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk"&&!!email&&!!key;
+  const validRange=validIntradayDate(from)&&validIntradayDate(to)&&from<=to;
+  const dailyPromise=config&&validRange?getSheetRangesFresh(id!,[SF_DAILY_RANGE],email!,key!).then(([rows])=>rows??[]).catch(()=>null):Promise.resolve(null);
+  const [base,daily]=await Promise.all([computeSummary(req),dailyPromise]);
+  if(!base.ok)return base;
+  const payload=await base.json();
+  const overlay=mergeSummarySfTraffic(payload,dailyTotalsForRange(daily??[],from,to));
+  const headers=new Headers(base.headers);headers.set("cache-control","private, no-store");headers.delete("content-length");
+  return NextResponse.json({...overlay,sfTrafficWarning:daily===null?"Total SF Daily belum dapat diperbarui; cek sumber traffic.":undefined},{status:base.status,headers});
+ }
  if(!canShareNetlifyReads?.())return computeSummary(req);
  // Share only serialized data/status, never a consumed HTTP Response body.
  const key=rangeKey(req)+":"+summaryGeneration();

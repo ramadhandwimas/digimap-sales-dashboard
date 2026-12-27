@@ -33,6 +33,7 @@ test("Adjusted summary reuses verified daily targets; stale fallback is exact-ra
   "@/lib/google-sheets":{getSheetRanges:async()=>{configReads++;return [[]]}},
   "@/app/api/daily-summary-fast/route":{GET:async()=>fail?response.json({error:"429"},{status:500}):response.json(base)},
   "@/lib/m238-sales-sanitize":sanitize,
+  "@/lib/auth-session":{},"@/lib/m238-sf-intraday-source":{},"@/lib/m238-summary-traffic":{},
   "@/lib/m238-sales-source-cache":{getCachedSalesSource:async()=>{if(fail)throw Error("429");return {dataCopas:[sanitize.parseSalesRow(raw)]}}},
  });
  const first=await route.GET(req("&focus=0")),data=await first.json();
@@ -46,7 +47,7 @@ test("Adjusted summary reuses verified daily targets; stale fallback is exact-ra
 test("Mobile Summary waits for the server and shows only its own error",()=>{
  const src=fs.readFileSync(new URL("../components/mobile-dashboard-app.tsx",import.meta.url),"utf8");
  assert.match(src,/scope:"summary",timeoutMs:30000,retries:0/);
- assert.match(src,/loadSummary\(false,salesMode==="lob"\)/);
+ assert.match(src,/loadSummary\(false,salesMode==="lob",salesMode==="summary"\)/);
  assert.match(src,/const sequence=\+\+summaryRequest.current,isCurrent/);
  assert.match(src,/error&&\(tab==="home"\|\|tab==="team"\|\|tab==="report"\)/);
  assert.match(src,/if\(tab==="home"\|\|tab==="team"\|\|tab==="report"\)void loadOverview/);

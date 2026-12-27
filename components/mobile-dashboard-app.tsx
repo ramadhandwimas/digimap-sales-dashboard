@@ -78,7 +78,12 @@ type Overview={
 };
 type Traffic={total:number;daily?:{date:string;traffic:number}[]};
 type Daily={intradayTraffic?:IntradayTrafficSnapshot|null;date:string;staff:Staff[];total:{amount:number;target:number;accessories:number;accTarget:number;vas:number;vasTarget:number;qty:number;invoices:number;upt:number};fastUpdatedAt?:string;fastSource?:string;fastWarning?:string;targetRecovery?:TargetRecovery;targetRecoveryWarning?:string};
-type DailyRow={
+type SummaryTrafficMeta={trafficAvailable?:boolean;cvrAvailable?:boolean;cvrProvisional?:boolean;trafficSource?:"sf-daily"|"master"|"missing";sfPeriod?:string|null;sfCapturedAt?:string|null;trafficCoveredDays?:number;trafficTotalDays?:number;cvrCoveredDays?:number};
+const summaryTrafficText=(r:SummaryTrafficMeta&{traffic:number})=>(r.trafficAvailable??(r.traffic>0))?num.format(r.traffic):"—";
+const summaryCvrText=(r:SummaryTrafficMeta&{traffic:number;cvr:number})=>(r.cvrAvailable??(r.traffic>0))?pct(r.cvr):"—";
+const summaryTrafficCoverage=(r:SummaryTrafficMeta)=>r.trafficTotalDays!==undefined?`${r.trafficCoveredDays??0}/${r.trafficTotalDays} hari berdata`:undefined;
+const summaryCvrCoverage=(r:SummaryTrafficMeta)=>r.trafficTotalDays!==undefined&&r.cvrCoveredDays!==r.trafficTotalDays?`${r.cvrCoveredDays??0}/${r.trafficTotalDays} hari berdata`:undefined;
+type DailyRow=SummaryTrafficMeta&{
  date:string;day?:string;totalSales:number;target:number;achievementPct:number;traffic:number;cvr:number;upt:number;atv:number;transaction:number;invoice:number;qty:number;
  breakdown:{device:number;accessories:number;vas:number};
  lob:{iphoneQty:number;macbookQty:number;ipadQty:number;appleWatchQty:number;airpodsQty:number};
@@ -86,9 +91,9 @@ type DailyRow={
 };
 type LobFocus={lob?:Record<string,{target:number|null;achievement:number}>;types?:unknown[];configuredFocusKeys?:string[]};
 type DailySummary={
- summary:{totalSales:number;target:number;achievementPct:number;transaction:number;invoice:number;qty:number;upt:number;atv:number;traffic:number;cvr:number;growthPct:number|null;previousTotal?:number;bestDay?:{date:string;amount:number}|null;lowestDay?:{date:string;amount:number}|null};
+ summary:SummaryTrafficMeta&{totalSales:number;target:number;achievementPct:number;transaction:number;invoice:number;qty:number;upt:number;atv:number;traffic:number;cvr:number;growthPct:number|null;previousTotal?:number;bestDay?:{date:string;amount:number}|null;lowestDay?:{date:string;amount:number}|null};
  breakdown:{device:number;accessories:number;vas:number;lob:{iphone:number;macbook:number;ipad:number;appleWatch:number;airpods:number}};
- lobFocus?:LobFocus;dailyRows?:DailyRow[];staleWarning?:string;focusWarning?:string;generatedAt?:string;
+ lobFocus?:LobFocus;dailyRows?:DailyRow[];staleWarning?:string;focusWarning?:string;sfTrafficWarning?:string;generatedAt?:string;
 };
 type Weekly={labelA:string;labelB:string;availableWeeks?:string[];periodA?:{start:string;end:string};periodB:{start:string;end:string};a:{scheme:Record<string,{qty:number;amount:number}>;vas:Record<string,{qty:number;amount:number}>;lob:Record<string,Record<string,{qty:number;amount:number}>>};b:{scheme:Record<string,{qty:number;amount:number}>;vas:Record<string,{qty:number;amount:number}>;lob:Record<string,Record<string,{qty:number;amount:number}>>};targets:{configured?:boolean;sourceWeek?:string;lob:Record<string,number>;types?:Record<string,Record<string,{target:number;focus:boolean}>>;grandTotal:number};analysis:Record<string,{review:string;actionPlan:string;target:number;achievement:number;gap:number}>;feedbackCount?:number;feedbackSummary?:string};
 type Feedback={rows:{date:string;staffId:string;name:string;category:string;raw:string;professional:string}[];summary?:string};
@@ -280,15 +285,15 @@ export default function MobileDashboardApp(){
     catch(e){warn();throw e}
   },[]);
   const summaryRequest=useRef(0);
-  const loadSummary=useCallback(async(force=false,includeFocus=false)=>{
+  const loadSummary=useCallback(async(force=false,includeFocus=false,revalidate=false)=>{
     force=force||dirtyViews.current.summary;dirtyViews.current.summary=false;
     const sequence=++summaryRequest.current,isCurrent=()=>sequence===summaryRequest.current;
-    const mode=periodMode==="week"&&activeRange?"range":"monthly",archiveRevision=activeDates.from<"2026-01-01"?"&archiveRev=20251024d":"",baseUrl=`/api/daily-summary-fast?from=${activeDates.from}&to=${activeDates.to}&mode=${mode}${archiveRevision}`;
+    const mode=periodMode==="week"&&activeRange?"range":"monthly",archiveRevision=activeDates.from<"2026-01-01"?"&archiveRev=20251024d":"",baseUrl=`/api/daily-summary-fast?from=${activeDates.from}&to=${activeDates.to}&mode=${mode}${archiveRevision}&sfDailyRev=1`;
     const url=includeFocus?baseUrl:`${baseUrl}&focus=0`;
     const previous=peekJsonCache<DailySummary>(url)||(!includeFocus?peekJsonCache<DailySummary>(baseUrl):null);
     setSummary(previous?.data??null);setSummaryError(previous?.data?.staleWarning||"");
     const warn=()=>{if(isCurrent()){dirtyViews.current.summary=true;setSummaryError("Sumber data sedang sibuk. Ringkasan Sales belum bisa diperbarui.")}};
-    try{return await swrJson<DailySummary>(force?`${url}&refresh=1`:url,180000,(data,meta)=>{if(isCurrent()){setSummary(data);if(data.staleWarning)dirtyViews.current.summary=true;setSummaryError(data.staleWarning||(meta.stale?"Menampilkan data terakhir sementara sinkronisasi berjalan.":includeFocus?data.focusWarning:"")||"")}}, {force,scope:"summary",timeoutMs:30000,retries:0,onRefreshError:warn})}
+    try{return await swrJson<DailySummary>(force?`${url}&refresh=1`:url,180000,(data,meta)=>{if(isCurrent()){setSummary(data);if(data.staleWarning)dirtyViews.current.summary=true;setSummaryError(data.staleWarning||(meta.stale?"Menampilkan data terakhir sementara sinkronisasi berjalan.":includeFocus?data.focusWarning:"")||"")}}, {force:force||revalidate,scope:"summary",timeoutMs:30000,retries:0,onRefreshError:warn})}
     catch(e){warn();throw e}
   },[periodMode,activeRange,activeDates]);
   const loadWeekly=useCallback(async(force=false)=>{
@@ -327,7 +332,7 @@ export default function MobileDashboardApp(){
     return()=>{cancelled=true;window.clearTimeout(warmModules)};
   },[overview]);
 
-  useEffect(()=>{if(tab!=="sales")return;if(salesMode==="daily")void loadDaily().catch(()=>undefined);if(salesMode==="summary"||salesMode==="lob")void loadSummary(false,salesMode==="lob").catch(()=>undefined)},[tab,salesMode,loadDaily,loadSummary]);
+  useEffect(()=>{if(tab!=="sales")return;if(salesMode==="daily")void loadDaily().catch(()=>undefined);if(salesMode==="summary"||salesMode==="lob")void loadSummary(false,salesMode==="lob",salesMode==="summary").catch(()=>undefined)},[tab,salesMode,loadDaily,loadSummary]);
   useEffect(()=>{if(tab!=="report")return;if(reportMode==="weekly")void loadWeekly();if(reportMode==="feedback")void loadFeedback();if(reportMode==="cx")void loadCx()},[tab,reportMode,loadWeekly,loadFeedback,loadCx]);
   const loadWeekPeriods=useCallback(async(force=false)=>{
     setWeekPeriodsState("loading");
@@ -530,7 +535,7 @@ export default function MobileDashboardApp(){
       {error&&(tab==="home"||tab==="team"||tab==="report")?<Card className="m238m-error">{error}</Card>:null}
       {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
       {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
-      {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily?.date===today()?{...daily,intradayTraffic:intraday.snapshot}:null} intradayControl={intraday} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob")).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day")}} onShare={()=>setSheet("share")}/>:null}
+      {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily?.date===today()?{...daily,intradayTraffic:intraday.snapshot}:null} intradayControl={intraday} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob")).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day");void loadSummary(false,false,true).catch(()=>undefined)}} onShare={()=>setSheet("share")}/>:null}
       {tab==="team"&&overview?<TeamScreen view={teamView} setView={setTeamView} incentiveDates={activeDates} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
       {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly} weeklySummary={weeklySummary} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
       {tab==="admin"?<AdminScreen initialTab={adminStart} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
@@ -606,7 +611,7 @@ export default function MobileDashboardApp(){
       {staffDetail?<StaffDetail staff={staffDetail} mode={staffDetailMode}/>:<Skeleton/>}
     </Sheet>
     <Sheet open={sheet==="day"} onClose={()=>setSheet(null)} title={dayDetail?`Daily Detail • ${dayDetail.date}`:"Daily Detail"}>
-      {dayDetail?<DailyDetail row={dayDetail}/>:<Skeleton/>}
+      {dayDetail?<DailyDetail row={summary?.dailyRows?.find(r=>r.date===dayDetail.date)??dayDetail}/>:<Skeleton/>}
     </Sheet>
     <Sheet open={sheet==="more"} onClose={()=>setSheet(null)} title={moreKind==="incentive"?"Estimasi Incentive":moreKind==="bnpl"?"BNPL & Trade-In":moreKind==="soh"?"Stock On Hand":moreKind==="stokan"?"Stokan":moreKind==="mading"?"Mading Performance":moreKind==="checklist"?"Checklist Store":moreKind==="add-feedback"?"Tambah Feedback":moreKind==="add-cx"?"Input CX & Member":"Detail"}>
       {moreBusy?<Skeleton/>:<MoreDetail kind={moreKind} data={moreData} period={period}/>}
@@ -907,11 +912,12 @@ function SalesScreen({mode,setMode,daily,intradayControl,summary,loadError,onRet
     </div>
   </>:loadError?null:<Skeleton/>):mode==="summary"?(summary?<>
     <Card className="m238m-hero compact m238m-sales-hero"><span>Daily Summary</span><strong>{money.format(summary.summary.totalSales)}</strong><p>{pct(summary.summary.achievementPct)} dari Target • {summary.summary.growthPct==null?"No comparison":`${summary.summary.growthPct>=0?"+":""}${pct(summary.summary.growthPct)} vs periode sebelumnya`}</p><Progress value={summary.summary.achievementPct}/></Card>
-    <div className="m238m-grid"><Metric label="Target" value={money.format(summary.summary.target)}/><Metric label="Traffic" value={num.format(summary.summary.traffic)}/><Metric label="Transaction" value={num.format(summary.summary.transaction)}/><Metric label="CVR" value={pct(summary.summary.cvr)}/><Metric label="ATV" value={money.format(summary.summary.atv)}/><Metric label="UPT" value={summary.summary.upt.toFixed(1)}/><Metric label="Qty" value={num.format(summary.summary.qty)}/><Metric label="Invoice" value={num.format(summary.summary.invoice)}/></div>
+    <div className="m238m-grid"><Metric label="Target" value={money.format(summary.summary.target)}/><Metric label="Traffic" value={summaryTrafficText(summary.summary)} sub={summaryTrafficCoverage(summary.summary)}/><Metric label="Transaction" value={num.format(summary.summary.transaction)}/><Metric label={summary.summary.cvrProvisional?"CVR sementara":"CVR"} value={summaryCvrText(summary.summary)} sub={summaryCvrCoverage(summary.summary)}/><Metric label="ATV" value={money.format(summary.summary.atv)}/><Metric label="UPT" value={summary.summary.upt.toFixed(1)}/><Metric label="Qty" value={num.format(summary.summary.qty)}/><Metric label="Invoice" value={num.format(summary.summary.invoice)}/></div>
     <div className="m238m-section-head"><h2>Breakdown</h2></div>
     <div className="m238m-grid"><Metric label="Device" value={money.format(summary.breakdown.device)}/><Metric label="ACC" value={money.format(summary.breakdown.accessories)}/><Metric label="VAS" value={money.format(summary.breakdown.vas)}/></div>
-    <div className="m238m-section-head"><h2>Per Hari</h2><span>Urut dari tanggal 1</span></div>
-    <div className="m238m-list">{dailyRows.map(r=><button key={r.date} className="m238m-day-row" onClick={()=>onDay(r)}><div className="m238m-day-main"><strong>{salesDateLabel(r.date)}</strong><b>{money.format(r.totalSales)}</b><small>Achievement {pct(r.achievementPct)} • CVR {pct(r.cvr)} • UPT {r.upt.toFixed(1)}</small></div><ChevronRight size={17}/></button>)}</div>
+    {summary.sfTrafficWarning?<p role="status" className="m238m-empty">{summary.sfTrafficWarning}</p>:null}
+     <div className="m238m-section-head"><h2>Per Hari</h2><span>Urut dari tanggal 1</span></div>
+    <div className="m238m-list">{dailyRows.map(r=><button key={r.date} className="m238m-day-row" onClick={()=>onDay(r)}><div className="m238m-day-main"><strong>{salesDateLabel(r.date)}</strong><b>{money.format(r.totalSales)}</b><small>Achievement {pct(r.achievementPct)} • {r.cvrProvisional?"CVR sementara":"CVR"} {summaryCvrText(r)} • UPT {r.upt.toFixed(1)}</small></div><ChevronRight size={17}/></button>)}</div>
   </>:loadError?null:<Skeleton/>):mode==="champion"?<LobChampion/>:(summary?<FocusProductView summary={summary} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:loadError?null:<Skeleton/>)}
 
   <Sheet open={showTodayDetail} onClose={()=>setShowTodayDetail(false)} title="Detail Sales Today">
@@ -1170,7 +1176,7 @@ function DailyDetail({row}:{row:DailyRow}){
  };
  return <div className="m238m-stack">
   <Card className="m238m-hero compact m238m-sales-hero"><span>{salesDateLabel(row.date)}</span><strong>{money.format(row.totalSales)}</strong><p>Target {money.format(row.target)} • {pct(row.achievementPct)}</p><Progress value={row.achievementPct}/></Card>
-  <div className="m238m-grid"><Metric label="Traffic" value={num.format(row.traffic)}/><Metric label="CVR" value={pct(row.cvr)}/><Metric label="Transaction" value={num.format(row.transaction)}/><Metric label="Qty" value={num.format(row.qty)}/><Metric label="UPT" value={row.upt.toFixed(1)}/><Metric label="ATV" value={money.format(row.atv)}/></div>
+  <div className="m238m-grid"><Metric label="Traffic" value={summaryTrafficText(row)} sub={row.trafficSource==="sf-daily"?"SF Daily":row.trafficAvailable===false?"Belum tersedia":undefined}/><Metric label={row.cvrProvisional?"CVR sementara":"CVR"} value={summaryCvrText(row)} sub={row.cvrProvisional?"Invoice SPW ÷ SF Daily":undefined}/><Metric label="Transaction" value={num.format(row.transaction)}/><Metric label="Qty" value={num.format(row.qty)}/><Metric label="UPT" value={row.upt.toFixed(1)}/><Metric label="ATV" value={money.format(row.atv)}/></div>
   <div className="m238m-section-head"><h2>Sales Breakdown</h2><span>Tap untuk detail</span></div>
   <div className="m238m-grid">
    <button className="m238m-metric-button" onClick={()=>setCategoryPick("device")}><Card className="m238m-metric m238m-drill-card"><span>Device</span><strong>{money.format(row.breakdown.device)}</strong><small>Tap detail</small><ChevronRight size={15}/></Card></button>
