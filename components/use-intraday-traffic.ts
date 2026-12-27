@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {confirmSpwCutoff,evidenceMatches,snapshotForReport,compatibleSlotChange,type IntradayComparableReport,type IntradayRead,type SpwCutoffConfirmation} from "@/lib/m238-intraday-join";
+import {confirmSpwCutoff,spwCutoffOptions,evidenceMatches,snapshotForReport,compatibleSlotChange,type IntradayComparableReport,type IntradayRead,type SpwCutoffConfirmation} from "@/lib/m238-intraday-join";
 export async function fetchIntradayRead(date:string):Promise<IntradayRead|null>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  try{const res=await fetch("/api/intraday-traffic?date="+encodeURIComponent(date),{cache:"no-store",signal:controller.signal});if(!res.ok)return null;const data=await res.json() as IntradayRead;return data.mode==="live"&&data.date===date?data:null}
@@ -22,6 +22,6 @@ export function useIntradayTraffic(report:IntradayComparableReport|null,active:b
   else if(confirmed&&confirmed.asOf!==next.asOf)setPrevious(null);
   setConfirmed(next);return true;
  };
- return {snapshot,confirmed,previous,slotChange:compatibleSlotChange(confirmed,previous,snapshot),options:current?.sf?.buckets.map(b=>b.to)??[],busy,refresh,confirm,matching,spw:current?.spw??null,warning:busy?"Memeriksa sumber SF dan SPW…":current?.warning||(!current?"Snapshot intraday belum tersedia.":!matching?"Ringkasan Daily Sales tidak sama dengan snapshot SPW aktif; muat ulang dan cek cutoff.":null)};
+ return {snapshot,confirmed,previous,slotChange:compatibleSlotChange(confirmed,previous,snapshot),options:date?spwCutoffOptions(date):[],busy,refresh,confirm,matching,spw:current?.spw??null,warning:busy?"Memeriksa sumber SF dan SPW…":current?.warning||(!current?"Snapshot intraday belum tersedia.":!current.spw?"Periode SPW belum terkonfirmasi; invoice tetap mengikuti Daily Sales.":!matching?"Ringkasan Daily Sales tidak sama dengan snapshot SPW aktif; muat ulang dan cek cutoff.":null)};
 }
 export type IntradayController=ReturnType<typeof useIntradayTraffic>;

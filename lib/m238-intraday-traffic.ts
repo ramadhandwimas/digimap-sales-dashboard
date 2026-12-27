@@ -17,7 +17,7 @@ export function intradayNumber(value:number|null){return value===null?"—":new 
 export function intradayCvr(value:number|null){return value===null?"—":new Intl.NumberFormat("id-ID",{minimumFractionDigits:1,maximumFractionDigits:1}).format(value)+"%";}
 export function evaluateIntradayTraffic(report:IntradayReportInput){
  const snap=report.intradayTraffic;
- const missing={traffic:null as number|null,cvr:null as number|null,invoices:null as number|null,spwAsOf:null as string|null,sfAsOf:null as string|null,intervals:[] as IntradayTrafficInterval[],peak:[] as IntradayTrafficInterval[],reason:"Snapshot intraday SF/SPW belum tersedia.",intervalReason:"Rincian traffic belum tersedia."};
+ const missing={traffic:null as number|null,cvr:null as number|null,invoices:whole(report.total.invoices)?report.total.invoices:null,spwAsOf:null as string|null,sfAsOf:null as string|null,intervals:[] as IntradayTrafficInterval[],peak:[] as IntradayTrafficInterval[],reason:"CVR menunggu update traffic SF.",intervalReason:"Rincian traffic belum tersedia."};
  if(!snap||snap.mode!==(report.demo===true?"preview":"live"))return missing;
  const {spw,sf}=snap;
  if(!spw||!sf)return missing;
@@ -38,13 +38,14 @@ export function evaluateIntradayTraffic(report:IntradayReportInput){
   if(valid&&cursor===end&&subtotal===sf.traffic){intervals=ordered;intervalReason="";}
   else{intervalsConflict=true;intervalReason="Rincian 2 jam belum cocok dengan total/as-of SF.";}
  }else if(sfValid){intervalsConflict=true;}
- const traffic=sfValid?sf.traffic:null,invoices=spwValid?spw.distinctInvoices:null;
+ const traffic=sfValid?sf.traffic:null,invoices=missing.invoices;
  const spwAsOf=spwValid?spw.asOf:null,sfAsOf=sfValid?sf.asOf:null;
  let reason="";
- if(!sfValid||!spwValid)reason="Traffic SF atau invoice SPW belum terverifikasi untuk tanggal ini.";
- else if(spw.asOf!==sf.asOf)reason="As-of SPW dan SF berbeda; CVR ditahan.";
- else if(sf.traffic===0)reason="Traffic SF nol; CVR belum dapat dihitung.";
- else if(intervalsConflict)reason="Rincian traffic belum sinkron; CVR ditahan.";
+ if(!sfValid)reason="CVR menunggu update traffic SF.";
+ else if(!spwValid)reason="CVR menunggu konfirmasi periode SPW dengan traffic SF.";
+ else if(spw.asOf!==sf.asOf)reason="CVR menunggu update traffic SF; periode SPW dan SF berbeda.";
+ else if(sf.traffic===0)reason="CVR menunggu update traffic SF (traffic masih nol).";
+ else if(intervalsConflict)reason="CVR menunggu update traffic SF; rincian belum sinkron.";
  const cvr=reason||traffic===null||invoices===null?null:invoices/traffic*100;
  const peak=intervals.length&&Math.max(...intervals.map(r=>r.traffic))>0?intervals.filter(r=>r.traffic===Math.max(...intervals.map(s=>s.traffic))):[];
  return {traffic,cvr,invoices,spwAsOf,sfAsOf,intervals,peak,reason,intervalReason};

@@ -79,9 +79,9 @@ test("daily staff retains zero UPT and marks it red if there are no transactions
 test("daily share image keeps original KPI layout and adds verified SF/SPW traffic and CVR",async()=>{
  const demo=load("lib/m238-sales-update-demo.ts").demoDailyReport;
  const good=await capture(demo,null);
- for(const text of ["TRAFFIC & CONVERSION","320","CVR · 25 invoice","7,8%","SPW data s.d. 14.00 WIB · SF data s.d. 14.00 WIB","Peak 12–14","210 pengunjung","Rp280.800.000","Target Rp620.000.000","45,3%","10,29%","4,95%","1,8","Daily Sales Staff","ACC Fokus","VAS"])assert.ok(good.writes.some(w=>w.s===text),text);
+ for(const text of ["TRAFFIC & CONVERSION","320","25 invoice SPW","7,8%","SPW data s.d. 14.00 WIB · SF data s.d. 14.00 WIB","Peak 12–14","210 pengunjung","Rp280.800.000","Target Rp620.000.000","45,3%","10,29%","4,95%","1,8","Daily Sales Staff","ACC Fokus","VAS"])assert.ok(good.writes.some(w=>w.s===text),text);
  const bad=await capture({...demo,intradayTraffic:{...demo.intradayTraffic,sf:{...demo.intradayTraffic.sf,asOf:"16:00"}}},null);
- assert.ok(bad.writes.some(w=>w.s==="—"&&w.y===311));assert.ok(!bad.writes.some(w=>w.s==="7,8%"));
+ assert.ok(bad.writes.some(w=>w.s==="—"&&w.y===311));assert.ok(!bad.writes.some(w=>w.s==="7,8%"));assert.ok(bad.writes.some(w=>w.s==="25 invoice SPW"));
 });
 
 test("clean photo preserves all staff fields, wraps long names and status and retains full nominal without ellipsis",async()=>{

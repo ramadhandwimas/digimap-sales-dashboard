@@ -104,7 +104,7 @@ export async function makeDailySalesPicture(data:DailyPayload,focusOverride?:Dai
  cleanText(x,intradayNumber(intraday.traffic),trafficX+30,heroY+130,half-24,67,800);
  cleanText(x,intradayCvr(intraday.cvr),mid+30,heroY+130,half-25,67,800,"#2155d9");
  cleanText(x,intraday.traffic===null?"Traffic belum terverifikasi":"Pengunjung",trafficX+30,heroY+166,half-20,25,500,"#64748b");
- cleanText(x,intraday.invoices===null?"CVR · invoice —":`CVR · ${intradayNumber(intraday.invoices)} invoice`,mid+30,heroY+166,half-25,25,500,"#64748b");
+ cleanText(x,intraday.invoices===null?"Invoice SPW —":`${intradayNumber(intraday.invoices)} invoice SPW`,mid+30,heroY+166,half-25,25,500,"#64748b");
  x.fillStyle="#d9e2ef";x.fillRect(mid,heroY+73,2,92);x.fillRect(trafficX+30,heroY+181,trafficW-60,2);
  if(intraday.peak.length){const peak=intraday.peak.map(r=>r.from.replace(":00","")+"–"+r.to.replace(":00","")).join(", ");cleanText(x,intraday.cvr===null?`Peak ${peak} · ${intradayNumber(intraday.peak[0].traffic)} pengunjung`:`Peak ${peak}`,trafficX+30,heroY+222,half+10,24,800);cleanText(x,intraday.cvr===null?intraday.reason:`${intradayNumber(intraday.peak[0].traffic)} pengunjung`,trafficX+trafficW-30,heroY+222,half-15,24,500,"#64748b","right");}
  else cleanText(x,intraday.reason||"Peak belum terverifikasi",trafficX+30,heroY+222,trafficW-60,21,600,"#64748b");
