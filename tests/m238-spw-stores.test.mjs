@@ -78,8 +78,8 @@ test('empty upload after clear does not restore a previous snapshot',async()=>{
 });
 
 test('atomic replacement clears trailing rows and grows new sheets before writing',async()=>{
- const calls=[];const store=load('lib/spw-store.ts',{'./m238-lock-diagnostics':load('lib/m238-lock-diagnostics.ts'),'./google-sheets':{sheetReadRequest:async(_id,suffix)=>{calls.push({suffix});return{ok:true,json:async()=>({sheets:[{properties:{title:'SPW M996',sheetId:2,gridProperties:{rowCount:2,columnCount:3}}}]})}},sheetRequestOnce:async(_id,suffix,_e,_k,init)=>{calls.push({suffix,init});return{ok:true}}}});
- await store.replaceSpwRanges({email:'a',key:'b'},[{title:'SPW M996',startRow:1,width:3,values:report(200)}],'qa-owner');
+ const calls=[],owner=`${Date.now()}:ef8f86f1-f890-450b-9832-d84cce16bf3e`;const store=load('lib/spw-store.ts',{'./m238-lock-diagnostics':load('lib/m238-lock-diagnostics.ts'),'./google-sheets':{sheetReadRequest:async(_id,suffix)=>{calls.push({suffix});return{ok:true,json:async()=>({sheets:[{properties:{title:'SPW M996',sheetId:2,gridProperties:{rowCount:2,columnCount:3}}}],developerMetadata:[{metadataId:238996018,metadataKey:'m238_m996_spw_lock',metadataValue:owner}]})}},sheetRequestOnce:async(_id,suffix,_e,_k,init)=>{calls.push({suffix,init});return{ok:true}}}});
+ await store.replaceSpwRanges({email:'a',key:'b'},[{title:'SPW M996',startRow:1,width:3,values:report(200)}],owner);
  const {requests}=JSON.parse(calls[1].init.body);
  assert.equal(requests[0].appendDimension.length,3);
  assert.equal(requests[1].updateCells.range.endRowIndex,5);
