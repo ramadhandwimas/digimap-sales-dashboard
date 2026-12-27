@@ -1,0 +1,51 @@
+// Contract for a future authenticated intraday join. Do not use monthly/daily
+// traffic estimates or browser fetch timestamps as measurement cutoffs.
+export type IntradayTrafficInterval={from:string;to:string;traffic:number};
+export type IntradayTrafficSnapshot={
+ mode:"live"|"preview";
+ spw:{source:"SPW";store:"M238";date:string;asOf:string;verified:boolean;distinctInvoices:number};
+ sf:{source:"SF";store:"M238";date:string;asOf:string;verified:boolean;traffic:number;openingTime:string;intervals?:IntradayTrafficInterval[]};
+};
+export type IntradayReportInput={date:string;demo?:boolean;total:{invoices:number};intradayTraffic?:IntradayTrafficSnapshot|null};
+const minutes=(time:unknown)=>{
+ if(typeof time!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return null;
+ const [h,m]=time.split(":").map(Number);return h*60+m;
+};
+const whole=(value:unknown):value is number=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0;
+export function intradayTime(time:string|null){return time?time.replace(":","." )+" WIB":"—";}
+export function intradayNumber(value:number|null){return value===null?"—":new Intl.NumberFormat("id-ID").format(value);}
+export function intradayCvr(value:number|null){return value===null?"—":new Intl.NumberFormat("id-ID",{minimumFractionDigits:1,maximumFractionDigits:1}).format(value)+"%";}
+export function evaluateIntradayTraffic(report:IntradayReportInput){
+ const snap=report.intradayTraffic;
+ const missing={traffic:null as number|null,cvr:null as number|null,invoices:null as number|null,spwAsOf:null as string|null,sfAsOf:null as string|null,intervals:[] as IntradayTrafficInterval[],peak:[] as IntradayTrafficInterval[],reason:"Snapshot intraday SF/SPW belum tersedia.",intervalReason:"Rincian traffic belum tersedia."};
+ if(!snap||snap.mode!==(report.demo===true?"preview":"live"))return missing;
+ const {spw,sf}=snap;
+ if(!spw||!sf)return missing;
+ const spwValid=spw.source==="SPW"&&spw.store==="M238"&&spw.verified===true&&spw.date===report.date&&minutes(spw.asOf)!==null&&whole(spw.distinctInvoices)&&spw.distinctInvoices===report.total.invoices;
+ const sfValid=sf.source==="SF"&&sf.store==="M238"&&sf.verified===true&&sf.date===report.date&&minutes(sf.asOf)!==null&&whole(sf.traffic);
+ let intervals:IntradayTrafficInterval[]=[],intervalReason=missing.intervalReason,intervalsConflict=false;
+ // Source total may be shown separately, but a CVR requires complete verified
+ // 2-hour buckets that reconcile to the selected date/as-of total. A partial
+ // or future bucket must not be treated as a full interval.
+ if(sfValid&&Array.isArray(sf.intervals)&&sf.intervals.length){
+  const open=minutes(sf.openingTime),end=minutes(sf.asOf),ordered=sf.intervals;
+  let cursor=open,subtotal=0,valid=open!==null;
+  for(const row of ordered){
+   const from=minutes(row?.from),to=minutes(row?.to);
+   if(from===null||to===null||cursor!==from||to-from!==120||!whole(row?.traffic)){valid=false;break;}
+   subtotal+=row.traffic;cursor=to;
+  }
+  if(valid&&cursor===end&&subtotal===sf.traffic){intervals=ordered;intervalReason="";}
+  else{intervalsConflict=true;intervalReason="Rincian 2 jam belum cocok dengan total/as-of SF.";}
+ }else if(sfValid){intervalsConflict=true;}
+ const traffic=sfValid?sf.traffic:null,invoices=spwValid?spw.distinctInvoices:null;
+ const spwAsOf=spwValid?spw.asOf:null,sfAsOf=sfValid?sf.asOf:null;
+ let reason="";
+ if(!sfValid||!spwValid)reason="Traffic SF atau invoice SPW belum terverifikasi untuk tanggal ini.";
+ else if(spw.asOf!==sf.asOf)reason="As-of SPW dan SF berbeda; CVR ditahan.";
+ else if(sf.traffic===0)reason="Traffic SF nol; CVR belum dapat dihitung.";
+ else if(intervalsConflict)reason="Rincian traffic belum sinkron; CVR ditahan.";
+ const cvr=reason||traffic===null||invoices===null?null:invoices/traffic*100;
+ const peak=intervals.length&&Math.max(...intervals.map(r=>r.traffic))>0?intervals.filter(r=>r.traffic===Math.max(...intervals.map(s=>s.traffic))):[];
+ return {traffic,cvr,invoices,spwAsOf,sfAsOf,intervals,peak,reason,intervalReason};
+}

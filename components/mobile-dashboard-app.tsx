@@ -1,4 +1,6 @@
 "use client";
+import IntradayTrafficCard from "@/components/intraday-traffic-card";
+import type {IntradayTrafficSnapshot} from "@/lib/m238-intraday-traffic";
 
 import HomeAchievementShare from "@/components/home-achievement-share";
 import ThirdPartyPhoto from "@/components/m238-third-party-photo";
@@ -71,7 +73,7 @@ type Overview={
  ytd?:{amount2025:number;amount2026:number;growth:number;qty2025:number;qty2026:number;qtyGrowth:number;diff?:number;qtyDiff?:number;device2025?:number;device2026?:number;deviceQty2025?:number;deviceQty2026?:number;deviceDiff?:number;deviceGrowth?:number;deviceQtyDiff?:number;deviceQtyGrowth?:number;lobs?:CompareLob[];throughMonth?:number};
 };
 type Traffic={total:number;daily?:{date:string;traffic:number}[]};
-type Daily={date:string;staff:Staff[];total:{amount:number;target:number;accessories:number;accTarget:number;vas:number;vasTarget:number;qty:number;invoices:number;upt:number};fastUpdatedAt?:string;fastSource?:string;fastWarning?:string;targetRecovery?:TargetRecovery;targetRecoveryWarning?:string};
+type Daily={intradayTraffic?:IntradayTrafficSnapshot|null;date:string;staff:Staff[];total:{amount:number;target:number;accessories:number;accTarget:number;vas:number;vasTarget:number;qty:number;invoices:number;upt:number};fastUpdatedAt?:string;fastSource?:string;fastWarning?:string;targetRecovery?:TargetRecovery;targetRecoveryWarning?:string};
 type DailyRow={
  date:string;day?:string;totalSales:number;target:number;achievementPct:number;traffic:number;cvr:number;upt:number;atv:number;transaction:number;invoice:number;qty:number;
  breakdown:{device:number;accessories:number;vas:number};
@@ -864,6 +866,7 @@ function SalesScreen({mode,setMode,daily,summary,loadError,onRetry,period,period
       <Card className="m238m-sales-status"><span>Gap {dailyCard==="overall"?"Hari Ini":dailyCardData.label.replace(" Today","")}</span><strong>{money.format(dailyCardGap)}</strong><small>{dailyCardGap>0?"Sisa ke target":"Sudah achieve"}</small></Card>
     </div>
 
+    <IntradayTrafficCard report={daily}/>
     {dailyCard==="accessories"?<MobileDailyAccVendors date={daily.date} updatedAt={daily.fastUpdatedAt} accTotal={daily.total.accessories} staff={daily.staff}/>:<>
     <div className="m238m-section-head"><h2>Breakdown Hari Ini</h2><span>Value</span></div>
     <div className="m238m-sales-breakdown">

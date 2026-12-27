@@ -24,7 +24,7 @@ test("ACC Focus and VAS use the requested names, confirmed legal aliases, and ne
  assert.equal(report.accValue,2400000);assert.equal(report.vasValue,550000);
  assert.equal(JSON.stringify(report).includes(staff),false);
 });
-const alerts=load("components/daily-sales-alerts.tsx",{"@/lib/daily-focus-report":lib,"@/lib/m238-report-kpis":load("lib/m238-report-kpis.ts")});
+const alerts=load("components/daily-sales-alerts.tsx",{"@/lib/daily-focus-report":lib,"@/lib/m238-report-kpis":load("lib/m238-report-kpis.ts"),"@/lib/m238-intraday-traffic":load("lib/m238-intraday-traffic.ts")});
 const daily={date,staff:[],total:{amount:9000000,accessories:report.accValue,vas:report.vasValue,target:10000000,accTarget:2000000,vasTarget:900000,qty:30,invoices:9,upt:3.3}};
 async function capture(data,focus){
  const old=global.document,writes=[];let dimensions;
@@ -35,7 +35,7 @@ async function capture(data,focus){
 }
 test("existing daily report draws both sections, headers, totals and actual date on one canvas without overflow",async()=>{
  const {writes,dimensions}=await capture(daily,report),strings=writes.map(w=>w.s);
- for(const text of ["Daily Sales Staff","ACC Fokus","VAS","Qty","Value","Dino","Hastag","IGA","IBacks","Qoala","Telkomsel","XL","Indosat","Subtotal"])assert.ok(strings.includes(text),text);
+ for(const text of ["Traffic · SF","CVR","Daily Sales Staff","ACC Fokus","VAS","Qty","Value","Dino","Hastag","IGA","IBacks","Qoala","Telkomsel","XL","Indosat","Subtotal"])assert.ok(strings.includes(text),text);
  assert.ok(strings.some(s=>s.includes("8 Desember 2026")));
  assert.ok(writes.every(x=>x.x>=0&&x.x<dimensions[0]&&x.y<dimensions[1]));
 });
@@ -43,7 +43,7 @@ test("unavailable and unreconciled details never print as real zero amounts",asy
  for(const focus of [null,{...report,rowCount:0},{...report,accValue:0,vasValue:0}]){
   const {writes}=await capture(daily,focus);
   assert.ok(writes.some(w=>w.s.includes("belum terverifikasi")));
-  assert.equal(writes.filter(w=>w.s==="—"&&w.y>650).length,8*2);
+  assert.equal(writes.filter(w=>w.s==="—"&&w.y>800).length,8*2);
  }
 });
 
@@ -74,4 +74,12 @@ test("daily update keeps all original values and colors AR and UPT against selli
 test("daily staff retains zero UPT and marks it red if there are no transactions",async()=>{
  const {writes}=await capture({...daily,total:{...daily.total,qty:0,invoices:0,upt:0}},null);
  assert.ok(writes.some(w=>w.s==="0,0"&&w.color==="#be123c"));
+});
+
+test("daily share image keeps original KPI layout and adds verified SF/SPW traffic and CVR",async()=>{
+ const demo=load("lib/m238-sales-update-demo.ts").demoDailyReport;
+ const good=await capture(demo,null);
+ for(const text of ["Traffic · SF","320","CVR","7,8%","SF data s.d. 14.00 WIB · pengunjung","25 invoice · SPW data s.d. 14.00 WIB","Daily Sales Staff","ACC Fokus","VAS"])assert.ok(good.writes.some(w=>w.s===text),text);
+ const bad=await capture({...demo,intradayTraffic:{...demo.intradayTraffic,sf:{...demo.intradayTraffic.sf,asOf:"16:00"}}},null);
+ assert.ok(bad.writes.some(w=>w.s==="—"&&w.y===455));assert.ok(!bad.writes.some(w=>w.s==="7,8%"));
 });

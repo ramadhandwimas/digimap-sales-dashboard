@@ -1,0 +1,13 @@
+"use client";
+import {evaluateIntradayTraffic,intradayNumber,intradayTime,intradayCvr,type IntradayReportInput} from "@/lib/m238-intraday-traffic";
+const intervalLabel=(row:{from:string;to:string})=>row.from.replace(":00","")+"–"+row.to.replace(":00","");
+export default function IntradayTrafficCard({report}:{report:IntradayReportInput}){
+ const m=evaluateIntradayTraffic(report);
+ return <details className="group min-w-0 rounded-2xl border bg-white p-3 shadow-sm dark:bg-slate-950" aria-label="Traffic dan CVR intraday">
+  <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden"><div className="mb-2 flex items-center justify-between gap-2"><strong className="text-sm">Traffic &amp; CVR</strong><span className="text-xs font-semibold text-blue-600">Lihat detail <span aria-hidden className="inline-block group-open:rotate-90">›</span></span></div>
+   <div className="grid grid-cols-2 gap-2"><div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900"><span className="block text-xs text-slate-500">Traffic · SF</span><strong className="block text-xl font-black">{intradayNumber(m.traffic)}</strong><small>{m.traffic===null?"Belum terverifikasi":"pengunjung"}</small></div><div className="rounded-xl bg-blue-50 p-3 dark:bg-blue-950"><span className="block text-xs text-slate-500">CVR</span><strong className="block text-xl font-black text-blue-700 dark:text-blue-300">{intradayCvr(m.cvr)}</strong><small>{m.invoices===null?"Invoice belum terverifikasi":intradayNumber(m.invoices)+" invoice SPW"}</small></div></div>
+   <p className="mt-2 text-[11px] text-slate-500">SPW data s.d. {intradayTime(m.spwAsOf)} · SF data s.d. {intradayTime(m.sfAsOf)}</p>{m.reason&&<p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{m.reason}</p>}
+  </summary>
+  <div className="mt-3 space-y-2 border-t pt-3 text-sm"><p className="font-bold">Traffic per 2 jam</p>{m.intervals.length?<><div className="space-y-2">{m.intervals.map(row=><div key={row.from} className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-2"><span>{intervalLabel(row)}</span><div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-blue-500" style={{width:`${m.traffic?row.traffic/m.traffic*100:0}%`}}/></div><b>{intradayNumber(row.traffic)}</b></div>)}</div><div className="flex justify-between border-t pt-2"><span>Traffic kumulatif</span><b>{intradayNumber(m.traffic)}</b></div>{m.peak.length>0&&<p className="rounded-xl bg-blue-50 p-2 text-xs font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">Peak hour: {m.peak.map(intervalLabel).join(", ")} · {intradayNumber(m.peak[0].traffic)} pengunjung</p>}</>:<p className="text-xs text-slate-500">{m.intervalReason}</p>}</div>
+ </details>
+}
