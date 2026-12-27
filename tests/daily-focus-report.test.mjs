@@ -35,7 +35,7 @@ async function capture(data,focus){
 }
 test("existing daily report draws both sections, headers, totals and actual date on one canvas without overflow",async()=>{
  const {writes,dimensions}=await capture(daily,report),strings=writes.map(w=>w.s);
- for(const text of ["Traffic · SF","CVR","Daily Sales Staff","ACC Fokus","VAS","Qty","Value","Dino","Hastag","IGA","IBacks","Qoala","Telkomsel","XL","Indosat","Subtotal"])assert.ok(strings.includes(text),text);
+ for(const text of ["TRAFFIC & CONVERSION","TOTAL SALES","Daily Sales Staff","ACC Fokus","VAS","Qty","Value","Dino","Hastag","IGA","IBacks","Qoala","Telkomsel","XL","Indosat","Subtotal"])assert.ok(strings.includes(text),text);
  assert.ok(strings.some(s=>s.includes("8 Desember 2026")));
  assert.ok(writes.every(x=>x.x>=0&&x.x<dimensions[0]&&x.y<dimensions[1]));
 });
@@ -43,7 +43,7 @@ test("unavailable and unreconciled details never print as real zero amounts",asy
  for(const focus of [null,{...report,rowCount:0},{...report,accValue:0,vasValue:0}]){
   const {writes}=await capture(daily,focus);
   assert.ok(writes.some(w=>w.s.includes("belum terverifikasi")));
-  assert.equal(writes.filter(w=>w.s==="—"&&w.y>800).length,8*2);
+  const panelTitleY=writes.find(w=>w.s==="ACC Fokus").y;assert.equal(writes.filter(w=>w.s==="—"&&w.y>panelTitleY).length,8*2);
  }
 });
 
@@ -69,7 +69,7 @@ test("portrait detail paginates without dropping rows; empty report still has a 
 test("daily update keeps all original values and colors AR and UPT against selling targets",async()=>{
  const payload={...daily,total:{...daily.total,amount:10000000,accessories:990000,vas:500000,qty:19,invoices:10,upt:1.9}};
  const {writes}=await capture(payload,null);
- for(const [value,color] of [["AR 9,90% / 10%","#be123c"],["AR 5,00% / 5%","#08785a"],["1,9","#be123c"]])assert.ok(writes.some(w=>w.s===value&&w.color===color),value);
+ for(const [value,color] of [["9,90%","#be123c"],["5,00%","#08785a"],["1,9","#be123c"],["Target ≥ 10%","#be123c"],["Target ≥ 5%","#08785a"]])assert.ok(writes.some(w=>w.s===value&&w.color===color),value);
 });
 test("daily staff retains zero UPT and marks it red if there are no transactions",async()=>{
  const {writes}=await capture({...daily,total:{...daily.total,qty:0,invoices:0,upt:0}},null);
@@ -79,7 +79,18 @@ test("daily staff retains zero UPT and marks it red if there are no transactions
 test("daily share image keeps original KPI layout and adds verified SF/SPW traffic and CVR",async()=>{
  const demo=load("lib/m238-sales-update-demo.ts").demoDailyReport;
  const good=await capture(demo,null);
- for(const text of ["Traffic · SF","320","CVR","7,8%","SF data s.d. 14.00 WIB · pengunjung","25 invoice · SPW data s.d. 14.00 WIB","Daily Sales Staff","ACC Fokus","VAS"])assert.ok(good.writes.some(w=>w.s===text),text);
+ for(const text of ["TRAFFIC & CONVERSION","320","CVR · 25 invoice","7,8%","SPW data s.d. 14.00 WIB · SF data s.d. 14.00 WIB","Peak 12–14","210 pengunjung","Rp280.800.000","Target Rp620.000.000","45,3%","10,29%","4,95%","1,8","Daily Sales Staff","ACC Fokus","VAS"])assert.ok(good.writes.some(w=>w.s===text),text);
  const bad=await capture({...demo,intradayTraffic:{...demo.intradayTraffic,sf:{...demo.intradayTraffic.sf,asOf:"16:00"}}},null);
- assert.ok(bad.writes.some(w=>w.s==="—"&&w.y===455));assert.ok(!bad.writes.some(w=>w.s==="7,8%"));
+ assert.ok(bad.writes.some(w=>w.s==="—"&&w.y===311));assert.ok(!bad.writes.some(w=>w.s==="7,8%"));
+});
+
+test("clean photo preserves all staff fields, wraps long names and status and retains full nominal without ellipsis",async()=>{
+ const demo=load("lib/m238-sales-update-demo.ts").demoDailyReport;
+ const longName="Nama Staff Sangat Panjang Dengan Beberapa Bagian Tambahan",longStatus="TRAINING SHIFT AKHIR";
+ const staff={...demo.staff[0],name:longName,status:longStatus,position:"Senior Advisor dengan posisi tambahan",amount:12345678901,accessories:1234567890,vas:987654321,targets:{...demo.staff[0].targets,amount:98765432109},atv:123456789};
+ const baseline=await capture({...demo,staff:[demo.staff[0]]},null),actual=await capture({...demo,staff:[staff]},null);
+ const staffName=actual.writes.filter(w=>w.x===74&&w.y>808&&w.y<1000&&w.color==="#13213a").map(w=>w.s).filter(t=>t!=="TOTAL").join(" ");
+ assert.equal(staffName,longName);assert.ok(actual.dimensions[1]>baseline.dimensions[1]);
+ for(const text of ["Nama","Status","Target","ACC / AR","VAS / AR","Achievement","%","UPT","ATV","Rp12.345.678.901","Rp98.765.432.109","Rp1.234.567.890","Rp987.654.321","Rp123.456.789","100%"])if(text!=="100%")assert.ok(actual.writes.some(w=>w.s===text),text);
+ assert.ok(actual.writes.every(w=>!String(w.s).includes("…")));
 });

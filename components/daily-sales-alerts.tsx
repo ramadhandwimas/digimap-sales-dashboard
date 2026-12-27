@@ -37,49 +37,113 @@ export async function fetchDailyFocus(date:string,detail?:FocusDetailKind):Promi
  if(!j||j.error||j.date!==date||!Array.isArray(j.acc)||!Array.isArray(j.vas)||(detail&&(j.detail?.kind!==detail||!Array.isArray(j.detail?.rows))))throw new Error("Detail ACC Fokus dan VAS belum berhasil dibaca.");
  return j;
 }
+const cleanMoney=(value:number)=>money(value).replace(/\s/g,"");
+function cleanText(ctx:CanvasRenderingContext2D,text:string,x:number,y:number,width:number,size:number,weight=600,color="#13213a",align:CanvasTextAlign="left"){
+ ctx.fillStyle=color;ctx.textAlign=align;ctx.font=`${weight} ${size}px Arial`;
+ while(ctx.measureText(text).width>width&&size>13)ctx.font=`${weight} ${--size}px Arial`;
+ // Never ellipsize a monetary value, metric, status, or name in the export.
+ ctx.fillText(text,x,y,width);ctx.textAlign="left";
+}
+function cleanBox(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,fill="#fff",stroke="#d9e2ef",radius=24){
+ ctx.fillStyle=fill;rr(ctx,x,y,w,h,radius);ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke()}
+}
+function wrapFull(ctx:CanvasRenderingContext2D,text:string,width:number,size:number,weight=600){
+ ctx.font=`${weight} ${size}px Arial`;
+ const lines:string[]=[];let line="";
+ for(const word of text.trim().split(/\s+/)){
+  const candidate=line?line+" "+word:word;
+  if(ctx.measureText(candidate).width<=width){line=candidate;continue}
+  if(line){lines.push(line);line=""}
+  if(ctx.measureText(word).width<=width){line=word;continue}
+  for(const char of Array.from(word)){if(line&&ctx.measureText(line+char).width>width){lines.push(line);line=""}line+=char;}
+ }
+ if(line)lines.push(line);return lines.length?lines:["—"];
+}
 function drawFocusPanel(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,title:string,names:readonly string[],data:DailyFocusReport["acc"]|undefined,tone:string,empty:string){
- ctx.fillStyle="#fff";ctx.strokeStyle="#dbe4ef";ctx.lineWidth=2;rr(ctx,x,y,w,355,20);ctx.fill();ctx.stroke();
- ctx.fillStyle=tone;ctx.font="800 31px Arial";ctx.fillText(title,x+22,y+48);
- ctx.fillStyle="#f1f5f9";ctx.fillRect(x+1,y+65,w-2,48);
- const qtyX=x+Math.floor(w*.62),valueX=x+w-23;
- ctx.font="800 21px Arial";ctx.fillStyle="#334155";ctx.fillText(title==="ACC Fokus"?"Vendor":"Provider",x+22,y+97);ctx.textAlign="right";ctx.fillText("Qty",qtyX,y+97);ctx.fillText("Value",valueX,y+97);ctx.textAlign="left";
+ const qtyX=x+Math.floor(w*.55),valueX=x+w-28;
+ cleanBox(ctx,x,y,w,310);cleanText(ctx,title,x+24,y+46,w-48,30,800,tone);
+ cleanBox(ctx,x+16,y+63,w-32,40,"#e8eef8","",12);
+ cleanText(ctx,"Vendor / Provider",x+26,y+91,w*.47,21,800,"#64748b");
+ cleanText(ctx,"Qty",qtyX,y+91,130,21,800,"#64748b","right");cleanText(ctx,"Value",valueX,y+91,w*.4,21,800,"#64748b","right");
  const total={qty:0,value:0};
- names.forEach((name,i)=>{
-  const top=y+113+i*47,value=data?.find(r=>r.label===name);
-  if(i%2){ctx.fillStyle="#f8fafc";ctx.fillRect(x+1,top,w-2,47)}
-  ctx.fillStyle="#0f172a";ctx.font="700 26px Arial";ctx.fillText(name,x+22,top+32);
-  ctx.textAlign="right";ctx.fillText(value?num(value.qty):"—",qtyX,top+32);ctx.fillText(value?money(value.value):"—",valueX,top+32);ctx.textAlign="left";
-  if(value){total.qty+=value.qty;total.value+=value.value}
- });
- ctx.fillStyle="#eef2f7";ctx.fillRect(x+1,y+301,w-2,50);
- ctx.fillStyle="#0f172a";ctx.font="800 25px Arial";ctx.fillText(data?"Subtotal":empty,x+22,y+333);
- if(data){ctx.textAlign="right";ctx.fillText(num(total.qty),qtyX,y+333);ctx.fillText(money(total.value),valueX,y+333);ctx.textAlign="left"}
+ names.forEach((name,i)=>{const yy=y+132+i*37,v=data?.find(r=>r.label===name);cleanText(ctx,name,x+26,yy,w*.43,24,500);cleanText(ctx,v?num(v.qty):"—",qtyX,yy,115,24,500,"#13213a","right");cleanText(ctx,v?cleanMoney(v.value):"—",valueX,yy,w*.4,24,500,"#13213a","right");if(v){total.qty+=v.qty;total.value+=v.value}});
+ ctx.fillStyle="#d9e2ef";ctx.fillRect(x+24,y+269,w-48,2);
+ cleanText(ctx,data?"Subtotal":empty,x+26,y+298,data?w*.43:w-52,24,800);
+ if(data){cleanText(ctx,num(total.qty),qtyX,y+298,115,24,800,"#13213a","right");cleanText(ctx,cleanMoney(total.value),valueX,y+298,w*.4,24,800,"#13213a","right");}
 }
 export async function makeDailySalesPicture(data:DailyPayload,focusOverride?:DailyFocusReport|null,stamp=shareTime()){
  const focus=focusOverride===undefined?await fetchDailyFocus(data.date).catch(()=>null):focusOverride;
- const rows=data.staff||[],t=data.total,W=1800,p=58,g=20,cw=(W-p*2-g*3)/4,rh=72,hy=636,hh=64,detailY=hy+hh+rh*(rows.length+1)+49,H=detailY+465,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");if(!x)throw new Error("Canvas tidak tersedia");
- x.fillStyle="#f8fafc";x.fillRect(0,0,W,H);x.fillStyle="#fff";rr(x,28,28,W-56,H-56,28);x.fill();x.fillStyle="#2563eb";x.font="800 22px Arial";x.fillText("M238 • DAILY SALES",p,78);x.fillStyle="#0f172a";x.font="800 42px Arial";x.fillText("Digimap PIM 2",p,130);x.fillStyle="#64748b";x.font="600 24px Arial";x.fillText(new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(data.date+"T12:00:00+07:00")),p,170);x.textAlign="right";x.fillStyle="#94a3b8";x.font="500 18px Arial";x.fillText(`Foto dibuat ${stamp} WIB`,W-p,82);x.textAlign="left";
+ const rows=data.staff||[],t=data.total,W=1800,p=48,g=20,inner=W-p*2,c=document.createElement("canvas"),x=c.getContext("2d");
+ if(!x)throw new Error("Canvas tidak tersedia");
  const color=(value:number|null,target:number)=>metricTone(value,target)==="positive"?"#08785a":metricTone(value,target)==="negative"?"#be123c":"#64748b";
- const uptValue=(p:{qty:number;invoices:number})=>measuredUpt(p.qty,p.invoices)??(p.invoices===0?0:null);
- const storeUpt=uptValue(t),accAR=attachRate(t.accessories,t.amount),vasAR=attachRate(t.vas,t.amount);
- const cards=[{a:"Target vs Achievement",b:`${money(t.amount)} / ${money(t.target)}`,c:pct(ach(t.amount,t.target)),d:"#2563eb"},{a:"VAS vs Achievement",b:`${money(t.vas)} / ${money(t.vasTarget)}`,c:pct(ach(t.vas,t.vasTarget)),d:"#059669",kpi:vasAR,target:VAS_AR_TARGET},{a:"ACC vs Achievement",b:`${money(t.accessories)} / ${money(t.accTarget)}`,c:pct(ach(t.accessories,t.accTarget)),d:"#7c3aed",kpi:accAR,target:ACC_AR_TARGET},{a:"UPT · Target 2,0",b:metricText(storeUpt,UPT_TARGET),c:`${num(t.qty)} unit / ${num(t.invoices)} transaksi`,d:color(storeUpt,UPT_TARGET),upt:true}];
- cards.forEach((z,i)=>{const xx=p+i*(cw+g),y=215;x.fillStyle="#fff";x.strokeStyle="#e2e8f0";x.lineWidth=2;rr(x,xx,y,cw,182,20);x.fill();x.stroke();x.fillStyle=z.d;rr(x,xx+20,y+20,44,44,12);x.fill();x.fillStyle="#475569";x.font="700 20px Arial";x.fillText(z.a,xx+78,y+49);x.fillStyle=z.upt?z.d:"#0f172a";let size=26;x.font=`800 ${size}px Arial`;while(x.measureText(z.b).width>cw-40&&size>17)x.font=`800 ${--size}px Arial`;x.fillText(clip(x,z.b,cw-40),xx+20,y+102);x.fillStyle="#64748b";x.font="700 20px Arial";x.fillText(z.c,xx+20,y+137);if(z.target!==undefined){x.fillStyle=color(z.kpi??null,z.target);x.fillText(`AR ${metricText(z.kpi??null,z.target,true)} / ${z.target}%`,xx+20,y+166)}});
- const intraday=evaluateIntradayTraffic(data),smallW=(W-p*2-g)/2;
- [{label:"Traffic · SF",value:intradayNumber(intraday.traffic),note:intraday.traffic===null?"Belum terverifikasi":`SF data s.d. ${intradayTime(intraday.sfAsOf)} · pengunjung`},{label:"CVR",value:intradayCvr(intraday.cvr),note:intraday.cvr===null?intraday.reason:`${intradayNumber(intraday.invoices)} invoice · SPW data s.d. ${intradayTime(intraday.spwAsOf)}`}].forEach((card,i)=>{
-  const xx=p+i*(smallW+g),yy=414;x.fillStyle="#fff";x.strokeStyle="#e2e8f0";x.lineWidth=2;rr(x,xx,yy,smallW,108,18);x.fill();x.stroke();
-  x.font="700 21px Arial";x.fillStyle="#475569";x.fillText(card.label,xx+20,yy+35);x.textAlign="right";x.font="800 33px Arial";x.fillStyle=i?"#2563eb":"#0f172a";x.fillText(card.value,xx+smallW-20,yy+41);x.textAlign="left";x.font="600 20px Arial";x.fillStyle="#64748b";x.fillText(clip(x,card.note,smallW-40),xx+20,yy+83);
- });
- x.fillStyle="#0f172a";x.font="800 30px Arial";x.fillText("Daily Sales Staff",p,574);x.fillStyle="#64748b";x.font="500 19px Arial";x.fillText("Staff sesuai schedule + staff libur/training yang ada penjualan · Target AR ACC 10%, VAS 5%, UPT 2,0",p,607);
- const cols=[{l:"Nama",w:360,a:"left"},{l:"Status",w:150,a:"left"},{l:"Target",w:205,a:"right"},{l:"ACC",w:170,a:"right"},{l:"VAS",w:170,a:"right"},{l:"Achievement",w:220,a:"right"},{l:"%",w:100,a:"right"},{l:"UPT",w:95,a:"right"},{l:"ATV",w:220,a:"right"}] as const;let xx=p;x.fillStyle="#f8fafc";x.fillRect(p,hy,W-p*2,hh);x.strokeStyle="#e2e8f0";x.strokeRect(p,hy,W-p*2,hh);x.font="800 18px Arial";x.fillStyle="#334155";for(const col of cols){x.textAlign=col.a==="right"?"right":"left";x.fillText(col.l,col.a==="right"?xx+col.w-14:xx+14,hy+39);xx+=col.w}x.textAlign="left";
- const row=(r:DailyStaff|undefined,i:number,total=false)=>{const y=hy+hh+i*rh;x.fillStyle=total?"#f1f5f9":i%2?"#fbfdff":"#fff";x.fillRect(p,y,W-p*2,rh);x.strokeStyle="#e2e8f0";x.beginPath();x.moveTo(p,y+rh);x.lineTo(W-p,y+rh);x.stroke();const v=total?["TOTAL","—",money(t.target),money(t.accessories),money(t.vas),money(t.amount),pct(ach(t.amount,t.target)),metricText(storeUpt,UPT_TARGET),money(t.invoices?t.amount/t.invoices:0)]:[r!.name,r!.status,money(r!.targets.amount),money(r!.accessories),money(r!.vas),money(r!.amount),pct(ach(r!.amount,r!.targets.amount)),metricText(uptValue(r!),UPT_TARGET),money(r!.atv)];let rx=p;cols.forEach((col,j)=>{x.textAlign=col.a==="right"?"right":"left";const person=total?t:r!;const kpi=j===3?attachRate(person.accessories,person.amount):j===4?attachRate(person.vas,person.amount):null;const kpiTarget=j===3?ACC_AR_TARGET:VAS_AR_TARGET;x.fillStyle=j===7?color(uptValue(person),UPT_TARGET):"#0f172a";x.font=`${total?"800":"700"} ${j===0?19:18}px Arial`;const tx=col.a==="right"?rx+col.w-14:rx+14;x.fillText(clip(x,v[j],col.w-28),tx,y+(total&&j!==3&&j!==4?43:30));if(j===3||j===4){x.fillStyle=color(kpi,kpiTarget);x.font="800 15px Arial";x.fillText(`AR ${metricText(kpi,kpiTarget,true)}`,tx,y+54)}if(!total&&j===0){x.fillStyle="#94a3b8";x.font="500 15px Arial";x.fillText(clip(x,r!.position||"Sales Advisor",col.w-28),tx,y+54)}rx+=col.w});x.textAlign="left"};rows.forEach((r,i)=>row(r,i));row(undefined,rows.length,true);
+ const uptValue=(person:{qty:number;invoices:number})=>measuredUpt(person.qty,person.invoices)??(person.invoices===0?0:null);
+ const arText=(value:number|null,target:number)=>{const text=metricText(value,target,true);return text.startsWith("<")?`<${target.toLocaleString("id-ID",{minimumFractionDigits:2,maximumFractionDigits:2})}%`:text};
+ const storeUpt=uptValue(t),accAR=attachRate(t.accessories,t.amount),vasAR=attachRate(t.vas,t.amount),intraday=evaluateIntradayTraffic(data);
+ const cols=[{l:"Nama",w:300,a:"left"},{l:"Status",w:118,a:"left"},{l:"Target",w:200,a:"right"},{l:"ACC / AR",w:184,a:"right"},{l:"VAS / AR",w:184,a:"right"},{l:"Achievement",w:220,a:"right"},{l:"%",w:104,a:"right"},{l:"UPT",w:100,a:"right"},{l:"ATV",w:262,a:"right"}] as const;
+ const rowLayouts=rows.map(r=>{const names=wrapFull(x,r.name,cols[0].w-22,22,800),positions=wrapFull(x,r.position||"Sales Advisor",cols[0].w-22,16,500),status=wrapFull(x,r.status||"—",cols[1].w-18,21,500);return{names,positions,status,h:Math.max(70,names.length*24+positions.length*19+18,status.length*24+18)}});
+ const tableTop=650,headerY=757,headerHeight=51,rowsY=headerY+headerHeight+6,totalY=rowsY+rowLayouts.reduce((sum,r)=>sum+r.h,0),tableEnd=totalY+70+27,detailY=tableEnd+20,H=detailY+400;
+ c.width=W;c.height=H;
+ x.fillStyle="#f0f4fa";x.fillRect(0,0,W,H);
+ // Approved clean concept: full nominal sales hero and compact traffic card.
+ cleanBox(x,p,39,69,69,"#2155d9","",20);[[19,25,9,23,"#bfd5ff"],[32,13,9,35,"#fff"],[45,2,9,46,"#a7efda"]].forEach(([bx,by,bw,bh,bg])=>cleanBox(x,p+Number(bx),39+Number(by),Number(bw),Number(bh),String(bg),"",5));
+ cleanText(x,"M238 / SALES UPDATE",134,58,700,21,800,"#2155d9");cleanText(x,"Digimap PIM 2",134,109,900,47,800);
+ cleanText(x,new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(data.date+"T12:00:00+07:00")),p,154,900,27,500,"#64748b");
+ cleanBox(x,W-p-380,47,380,53,"#e5edfd","",17);cleanText(x,data.demo?`${stamp} WIB • ILUSTRASI`:`Foto dibuat ${stamp} WIB`,W-p-190,82,346,23,800,"#2155d9","center");
+ cleanText(x,`SPW data s.d. ${intradayTime(intraday.spwAsOf)} · SF data s.d. ${intradayTime(intraday.sfAsOf)}`,W-p,161,880,21,500,"#64748b","right");
+ const heroY=181,heroH=245,heroW=965,trafficX=p+heroW+g,trafficW=inner-heroW-g;
+ cleanBox(x,p,heroY,heroW,heroH,"#1945b5","",28);
+ cleanText(x,"TOTAL SALES",p+34,heroY+50,heroW-68,27,800,"#dce7ff");
+ cleanText(x,cleanMoney(t.amount),p+34,heroY+128,heroW-68,68,800,"#fff");
+ cleanText(x,`Target ${cleanMoney(t.target)}`,p+34,heroY+179,heroW-210,28,500,"#dce7ff");
+ cleanText(x,pct(ach(t.amount,t.target)),p+heroW-34,heroY+182,160,34,800,"#fff","right");
+ const barX=p+34,barW=heroW-68,barY=heroY+201,progress=Math.max(0,Math.min(1,t.target>0?t.amount/t.target:0));
+ cleanBox(x,barX,barY,barW,16,"#4d72c8","",8);if(progress>0)cleanBox(x,barX,barY,Math.max(1,barW*progress),16,"#dce7ff","",8);
+ cleanBox(x,trafficX,heroY,trafficW,heroH);
+ cleanText(x,"TRAFFIC & CONVERSION",trafficX+30,heroY+49,trafficW-60,26,800,"#64748b");
+ const half=(trafficW-60)/2,mid=trafficX+30+half;
+ cleanText(x,intradayNumber(intraday.traffic),trafficX+30,heroY+130,half-24,67,800);
+ cleanText(x,intradayCvr(intraday.cvr),mid+30,heroY+130,half-25,67,800,"#2155d9");
+ cleanText(x,intraday.traffic===null?"Traffic belum terverifikasi":"Pengunjung",trafficX+30,heroY+166,half-20,25,500,"#64748b");
+ cleanText(x,intraday.invoices===null?"CVR · invoice —":`CVR · ${intradayNumber(intraday.invoices)} invoice`,mid+30,heroY+166,half-25,25,500,"#64748b");
+ x.fillStyle="#d9e2ef";x.fillRect(mid,heroY+73,2,92);x.fillRect(trafficX+30,heroY+181,trafficW-60,2);
+ if(intraday.peak.length){const peak=intraday.peak.map(r=>r.from.replace(":00","")+"–"+r.to.replace(":00","")).join(", ");cleanText(x,intraday.cvr===null?`Peak ${peak} · ${intradayNumber(intraday.peak[0].traffic)} pengunjung`:`Peak ${peak}`,trafficX+30,heroY+222,half+10,24,800);cleanText(x,intraday.cvr===null?intraday.reason:`${intradayNumber(intraday.peak[0].traffic)} pengunjung`,trafficX+trafficW-30,heroY+222,half-15,24,500,"#64748b","right");}
+ else cleanText(x,intraday.reason||"Peak belum terverifikasi",trafficX+30,heroY+222,trafficW-60,21,600,"#64748b");
+ // KPI row exactly follows approved ACC, VAS and UPT ordering and thresholds.
+ const kpiY=446,kpiW=(inner-2*g)/3,kpis=[{label:"AR ACC",value:arText(accAR,ACC_AR_TARGET),target:"Target ≥ 10%",tone:color(accAR,ACC_AR_TARGET),sub:cleanMoney(t.accessories)},{label:"AR VAS",value:arText(vasAR,VAS_AR_TARGET),target:"Target ≥ 5%",tone:color(vasAR,VAS_AR_TARGET),sub:cleanMoney(t.vas)},{label:"UPT",value:metricText(storeUpt,UPT_TARGET),target:"Target ≥ 2,0",tone:color(storeUpt,UPT_TARGET),sub:`${num(t.qty)} unit / ${num(t.invoices)} invoice`}];
+ kpis.forEach((k,i)=>{const xx=p+i*(kpiW+g);cleanBox(x,xx,kpiY,kpiW,177);cleanText(x,k.label,xx+24,kpiY+44,255,26,800,"#64748b");const bg=k.tone==="#08785a"?"#e5f5ee":k.tone==="#be123c"?"#fcebed":"#eef2f7";cleanBox(x,xx+kpiW-232,kpiY+21,208,41,bg,"",15);cleanText(x,k.target,xx+kpiW-128,kpiY+48,190,21,800,k.tone,"center");cleanText(x,k.value,xx+24,kpiY+106,kpiW-48,53,800,k.tone);cleanText(x,k.sub,xx+24,kpiY+154,kpiW-48,25,500);});
+ // Preserve all existing staff fields. Wrap full names/positions/status and
+ // dynamically grow rows; currency cells shrink to fit without truncation.
+ cleanBox(x,p,tableTop,inner,tableEnd-tableTop);
+ cleanText(x,"Daily Sales Staff",p+24,tableTop+51,inner-48,34,800);
+ cleanText(x,"Staff sesuai schedule + staff libur/training yang ada penjualan · AR dibandingkan nominal achievement",p+24,tableTop+87,inner-48,22,500,"#64748b");
+ const tableX=p+16,tableW=inner-32;
+ cleanBox(x,tableX,headerY,tableW,headerHeight,"#e8eef8","",14);let offset=tableX;
+ for(const col of cols){cleanText(x,col.l,col.a==="right"?offset+col.w-10:offset+10,headerY+33,col.w-20,23,800,"#64748b",col.a);offset+=col.w}
+ const drawRow=(r:DailyStaff|undefined,idx:number,y:number,h:number,layout:typeof rowLayouts[number]|null)=>{
+  const total=!r,person=r||t;
+  if(total||idx%2===0)cleanBox(x,tableX,y,tableW,h-2,total?"#e6edfa":"#f5f8fc","",10);
+  const a=r? r.targets.amount:t.target,amount=person.amount,percent=ach(amount,a);
+  const cells=[r?.name||"TOTAL",r?.status||"—",cleanMoney(a),cleanMoney(person.accessories),cleanMoney(person.vas),cleanMoney(amount),pct(percent),metricText(uptValue(person),UPT_TARGET),cleanMoney(r?r.atv:t.invoices?t.amount/t.invoices:0)];
+  let left=tableX;
+  cols.forEach((col,j)=>{const tx=col.a==="right"?left+col.w-10:left+10,w=col.w-20;
+   if(layout&&j===0){layout.names.forEach((line,i)=>cleanText(x,line,tx,y+27+i*24,w,22,800));layout.positions.forEach((line,i)=>cleanText(x,line,tx,y+27+layout.names.length*24+i*19-3,w,16,500,"#64748b"));}
+   else if(layout&&j===1){layout.status.forEach((line,i)=>cleanText(x,line,tx,y+29+i*24,w,21,500,"#64748b"));}
+   else{const k=j===3?attachRate(person.accessories,amount):j===4?attachRate(person.vas,amount):null,target=j===3?ACC_AR_TARGET:VAS_AR_TARGET;
+    cleanText(x,cells[j],tx,y+29,w,23,total||j===5||j===6||j===7?800:500,j===6?(a>0?color(percent,100):"#64748b"):j===7?color(uptValue(person),UPT_TARGET):"#13213a",col.a);
+    if(j===3||j===4)cleanText(x,arText(k,target),tx,y+55,w,21,800,color(k,target),"right");
+   }
+   left+=col.w;
+  });
+ };
+ let ry=rowsY;rows.forEach((r,i)=>{const layout=rowLayouts[i];drawRow(r,i,ry,layout.h,layout);ry+=layout.h});drawRow(undefined,rows.length,totalY,70,null);
  const same=focus?.date===data.date&&focus.rowCount>0,accOK=same&&Math.abs(focus.accValue-t.accessories)<1,vasOK=same&&Math.abs(focus.vasValue-t.vas)<1;
- const missing=!focus?"Detail belum terbaca":!focus.rowCount?"Belum ada transaksi terbaca":"Data belum sinkron";
- const panelW=(W-2*p-g)/2;
- drawFocusPanel(x,p,detailY,panelW,"ACC Fokus",FOCUS_ACC,accOK?focus.acc:undefined,"#6d28d9",missing);
- drawFocusPanel(x,p+panelW+g,detailY,panelW,"VAS",FOCUS_VAS,vasOK?focus.vas:undefined,"#047857",missing);
- x.fillStyle="#64748b";x.font="600 21px Arial";
- x.fillText(accOK&&vasOK?"Subtotal hanya mencakup vendor/provider di atas. Retur mengurangi Qty dan Value.":"Tanda — berarti detail belum terverifikasi; bukan penjualan nol.",p,detailY+399);
- x.fillStyle="#94a3b8";x.font="500 18px Arial";x.fillText(data.demo?"PREVIEW · bukan update live":"Daily sales report • M238 PIM 2",p,H-31);return new Promise<Blob>((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error("Gagal membuat PNG")),"image/png",1))
+ const missing=!focus?"Detail belum terbaca":!focus.rowCount?"Belum ada transaksi terbaca":"Data belum sinkron",panelW=(inner-g)/2;
+ drawFocusPanel(x,p,detailY,panelW,"ACC Fokus",FOCUS_ACC,accOK?focus.acc:undefined,"#6551cc",missing);
+ drawFocusPanel(x,p+panelW+g,detailY,panelW,"VAS",FOCUS_VAS,vasOK?focus.vas:undefined,"#08785a",missing);
+ cleanText(x,accOK&&vasOK?"Subtotal hanya mencakup vendor/provider di atas. Retur mengurangi Qty dan Value.":"Tanda — berarti detail belum terverifikasi; bukan penjualan nol.",p,detailY+348,inner,21,500,"#64748b");
+ cleanText(x,data.demo?"PREVIEW · bukan update live • Data hanya contoh":"Merah: di bawah target · Hijau: target tercapai",p,H-29,inner-300,21,500,"#64748b");
+ cleanText(x,"M238 • DAILY SALES",W-p,H-29,280,21,800,"#2155d9","right");
+ return new Promise<Blob>((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error("Gagal membuat PNG")),"image/png",1));
 }
 
 export function focusDetailPages(rows:FocusDetailRow[],pageSize=16){
