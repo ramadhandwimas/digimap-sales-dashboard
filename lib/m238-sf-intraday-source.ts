@@ -45,3 +45,21 @@ export function parseSfDay(values:unknown[][],date:string,nowMs=Date.now()):SfDa
  const warning=buckets.length!==ordered.length||rejected.size>0?"Ada bucket SF belum lengkap atau tidak berurutan; hanya periode lengkap terverifikasi ditampilkan.":null;
  return {date,buckets,warning};
 }
+
+export const SF_DAILY_HEADERS=["date","store","traffic","sourcePeriod","capturedAt","source","provenance","sourceAsOf"] as const;
+export const SF_DAILY_RANGE="'Daily Traffic SF'!A1:H10000";
+export type SfDailyTotal={date:string;store:"M238";source:"StoreForce Dashboard Daily";traffic:number;sourcePeriod:string;capturedAt:string;provenance:"authorized direct source"|"user screenshot";asOf:string|null};
+export function parseSfDailyTotal(values:unknown[][],date:string,nowMs=Date.now()):SfDailyTotal|null{
+ if(!validIntradayDate(date)||date>localDate(nowMs)||values.length>=10000||!SF_DAILY_HEADERS.every((h,i)=>text(values[0]?.[i]).toLowerCase()===h.toLowerCase()))return null;
+ let latest:SfDailyTotal|null=null;
+ for(const row of values.slice(1)){
+  if(text(row[0])!==date||text(row[1])!=="M238")continue;
+  const traffic=count(row[2]),sourcePeriod=text(row[3]),capturedAt=text(row[4]),captureMs=iso(capturedAt),provenance=text(row[6]),sourceAsOf=text(row[7]),sourceMs=sourceAsOf?iso(sourceAsOf):null;
+  // Raw period labels may be in a different timezone. Do not infer a Jakarta cutoff from them.
+  if(traffic===null||!sourcePeriod||sourcePeriod.length>100||captureMs===null||!capturedAt.endsWith("Z")||captureMs>nowMs||localDate(captureMs)<date||text(row[5])!=="StoreForce Dashboard Daily"||(provenance!=="authorized direct source"&&provenance!=="user screenshot")||(sourceAsOf&&(sourceMs===null||sourceMs>captureMs||localDate(sourceMs)!==date)))continue;
+  const item:SfDailyTotal={date,store:"M238",source:"StoreForce Dashboard Daily",traffic,sourcePeriod,capturedAt,provenance,asOf:sourceMs===null?null:localTime(sourceMs)};
+  if(latest&&captureMs===Date.parse(latest.capturedAt)&&JSON.stringify(item)!==JSON.stringify(latest))return null;
+  if(!latest||captureMs>Date.parse(latest.capturedAt))latest=item;
+ }
+ return latest;
+}

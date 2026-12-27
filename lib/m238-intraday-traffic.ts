@@ -1,8 +1,10 @@
-// Contract for a future authenticated intraday join. Do not use monthly/daily
-// traffic estimates or browser fetch timestamps as measurement cutoffs.
+// Independently verified SF Dashboard Daily totals and completed interval evidence.
+// Never infer a measurement cutoff from a raw source label or browser capture timestamp.
+import type {SfDailyTotal} from "./m238-sf-intraday-source";
 export type IntradayTrafficInterval={from:string;to:string;traffic:number};
 export type IntradayTrafficSnapshot={
  mode:"live"|"preview";
+ sfDaily?:SfDailyTotal|null;
  spw:{source:"SPW";store:"M238";date:string;asOf:string;verified:boolean;distinctInvoices:number};
  sf:{source:"SF";store:"M238";date:string;asOf:string;verified:boolean;traffic:number;openingTime:string;intervals?:IntradayTrafficInterval[];trafficLY?:number|null;sourceAsOf?:string;capturedAt?:string};
 };
@@ -17,7 +19,7 @@ export function intradayNumber(value:number|null){return value===null?"—":new 
 export function intradayCvr(value:number|null){return value===null?"—":new Intl.NumberFormat("id-ID",{minimumFractionDigits:1,maximumFractionDigits:1}).format(value)+"%";}
 export function evaluateIntradayTraffic(report:IntradayReportInput){
  const snap=report.intradayTraffic;
- const missing={traffic:null as number|null,cvr:null as number|null,provisionalCvr:null as number|null,invoices:whole(report.total.invoices)?report.total.invoices:null,spwAsOf:null as string|null,sfAsOf:null as string|null,intervals:[] as IntradayTrafficInterval[],peak:[] as IntradayTrafficInterval[],reason:"CVR menunggu update traffic SF.",intervalReason:"Rincian traffic belum tersedia."};
+ const missing={traffic:null as number|null,cvr:null as number|null,provisionalCvr:null as number|null,invoices:whole(report.total.invoices)?report.total.invoices:null,spwAsOf:null as string|null,sfAsOf:null as string|null,trafficSource:null as "daily"|"intervals"|null,dailyPeriod:null as string|null,dailyCapturedAt:null as string|null,dailyProvenance:null as SfDailyTotal["provenance"]|null,intervalTraffic:null as number|null,intervalAsOf:null as string|null,peakPartial:false,intervals:[] as IntradayTrafficInterval[],peak:[] as IntradayTrafficInterval[],reason:"CVR menunggu update traffic SF.",intervalReason:"Rincian traffic belum tersedia."};
  if(!snap||snap.mode!==(report.demo===true?"preview":"live"))return missing;
  const {spw,sf}=snap;
  if(!spw||!sf)return missing;
@@ -38,29 +40,35 @@ export function evaluateIntradayTraffic(report:IntradayReportInput){
   if(valid&&cursor===end&&subtotal===sf.traffic){intervals=ordered;intervalReason="";}
   else{intervalsConflict=true;intervalReason="Rincian 2 jam belum cocok dengan total/as-of SF.";}
  }else if(sfValid){intervalsConflict=true;}
- const traffic=sfValid?sf.traffic:null,invoices=missing.invoices;
- const spwAsOf=spwValid?spw.asOf:null,sfAsOf=sfValid?sf.asOf:null;
+ const daily=snap.sfDaily;
+ const dailyValid=snap.mode==="live"&&!!daily&&daily.source==="StoreForce Dashboard Daily"&&daily.store==="M238"&&daily.date===report.date&&whole(daily.traffic)&&!!daily.sourcePeriod&&Number.isFinite(Date.parse(daily.capturedAt))&&(daily.provenance==="authorized direct source"||daily.provenance==="user screenshot")&&(daily.asOf===null||minutes(daily.asOf)!==null);
+ const traffic=dailyValid?daily.traffic:sfValid?sf.traffic:null,invoices=missing.invoices;
+ const trafficSource:"daily"|"intervals"|null=dailyValid?"daily":sfValid?"intervals":null;
+ const intervalTraffic=intervals.length?intervals.reduce((sum,row)=>sum+row.traffic,0):null,intervalAsOf=sfValid?sf.asOf:null;
+ const spwAsOf=spwValid?spw.asOf:null,sfAsOf=dailyValid?daily.asOf:intervalAsOf;
+ const peakPartial=dailyValid&&(intervalTraffic!==traffic||!sfAsOf||sfAsOf!==intervalAsOf);
+ if(peakPartial)intervalReason="Rincian slot belum mencakup total Daily SF; peak masih sementara.";
  let reason="";
- if(!sfValid)reason="CVR menunggu update traffic SF.";
+ if(traffic===null)reason="CVR menunggu update traffic SF.";
  else if(!spwValid)reason="CVR menunggu konfirmasi periode SPW dengan traffic SF.";
- else if(spw.asOf!==sf.asOf)reason="CVR menunggu update traffic SF; periode SPW dan SF berbeda.";
- else if(sf.traffic===0)reason="CVR menunggu update traffic SF (traffic masih nol).";
- else if(intervalsConflict)reason="CVR menunggu update traffic SF; rincian belum sinkron.";
+ else if(!sfAsOf||spw.asOf!==sfAsOf)reason="CVR menunggu update traffic SF; periode SPW dan SF berbeda.";
+ else if(traffic===0)reason="CVR menunggu update traffic SF (traffic masih nol).";
+ else if(!dailyValid&&intervalsConflict)reason="CVR menunggu update traffic SF; rincian belum sinkron.";
  const cvr=reason||traffic===null||invoices===null?null:invoices/traffic*100;
  // Operational display uses the latest independently verified SF traffic and
  // the latest Daily Sales SPW invoice count, without pretending cutoffs match.
  // Only a fully aligned period is the official CVR; the provisional ratio must
  // never drive aligned-period insights or be labelled as verified.
- const provisionalCvr=cvr===null&&traffic!==null&&traffic>0&&invoices!==null&&!intervalsConflict&&intervals.length>0?invoices/traffic*100:null;
+ const provisionalCvr=cvr===null&&traffic!==null&&traffic>0&&invoices!==null&&(dailyValid||(!intervalsConflict&&intervals.length>0))?invoices/traffic*100:null;
  const peak=intervals.length&&Math.max(...intervals.map(r=>r.traffic))>0?intervals.filter(r=>r.traffic===Math.max(...intervals.map(s=>s.traffic))):[];
- return {traffic,cvr,provisionalCvr,invoices,spwAsOf,sfAsOf,intervals,peak,reason,intervalReason};
+ return {traffic,cvr,provisionalCvr,invoices,spwAsOf,sfAsOf,trafficSource,dailyPeriod:dailyValid?daily.sourcePeriod:null,dailyCapturedAt:dailyValid?daily.capturedAt:null,dailyProvenance:dailyValid?daily.provenance:null,intervalTraffic,intervalAsOf,peakPartial,intervals,peak,reason,intervalReason};
 }
 
 export function intradayInsights(report:IntradayReportInput){
- const value=evaluateIntradayTraffic(report),snap=report.intradayTraffic,aligned=value.spwAsOf!==null&&value.sfAsOf===value.spwAsOf&&value.intervals.length>0;
+ const value=evaluateIntradayTraffic(report),snap=report.intradayTraffic,aligned=value.cvr!==null&&value.spwAsOf!==null&&value.sfAsOf===value.spwAsOf;
  const amount=report.total.amount,target=report.total.target,remaining=aligned?Math.max(0,(1320-(minutes(value.spwAsOf)??1320))/120):null;
  const gap=aligned&&typeof amount==="number"&&Number.isFinite(amount)&&typeof target==="number"&&Number.isFinite(target)&&target>0?Math.max(0,target-amount):null;
  const salesPerVisitor=aligned&&typeof amount==="number"&&Number.isFinite(amount)&&value.traffic!==null&&value.traffic>0?amount/value.traffic:null;
- const ly=snap?.sf.trafficLY,trafficLY=value.traffic!==null&&typeof ly==="number"&&whole(ly)?ly:null;
+ const ly=snap?.sf.trafficLY,trafficLY=value.traffic!==null&&(!value.peakPartial)&&typeof ly==="number"&&whole(ly)?ly:null;
  return {salesPerVisitor,gap,remaining,requiredPer2h:gap!==null&&remaining!==null&&remaining>0?Math.ceil(gap/remaining):null,trafficLY,trafficGrowth:trafficLY!==null&&trafficLY>0&&value.traffic!==null?(value.traffic-trafficLY)/trafficLY*100:null};
 }

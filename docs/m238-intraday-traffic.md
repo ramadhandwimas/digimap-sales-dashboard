@@ -128,3 +128,6 @@ Out-of-band capture must use the authorized account/session or an official
 read-only integration, and must preserve prior snapshots if access expires.
 Automatic extraction is not equivalent to permanent automatic sign-in. No user
 credentials or private spreadsheet IDs belong in Git or public previews.
+
+### SF Dashboard Daily total
+The private SF workbook has an independent `Daily Traffic SF` tab, with columns `date, store, traffic, sourcePeriod, capturedAt, source, provenance, sourceAsOf`. The source is `StoreForce Dashboard Daily`, provenance is `authorized direct source` or `user screenshot`. Record the actual period label and UTC observation timestamp. Fill sourceAsOf only when the measurement cutoff and timezone are independently verified. Never distribute the difference between Daily total and interval subtotal into missing slots. The headline traffic and provisional SPW invoice conversion use Daily when available, with a clearly labelled interval subtotal fallback; peak hour remains limited to completed buckets. Data acquisition requires an authorized StoreForce source; adding this sheet reader does not itself establish a recurring StoreForce sync.

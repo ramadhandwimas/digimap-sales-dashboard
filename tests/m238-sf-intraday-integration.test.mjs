@@ -64,7 +64,7 @@ test("runtime API gate does not access real SF/SPW from preview, unauthenticated
   preview=true;assert.equal((await route.GET(canonical)).data.mode,"preview");assert.equal(calls.length,0);preview=false;
   assert.equal((await route.GET(request("another-preview.vercel.app"))).status,404);assert.equal(calls.length,0);
   process.env.M238_SF_SPREADSHEET_ID="1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk";assert.equal((await route.GET(canonical)).data.sf,null);assert.deepEqual(calls,[["SPW"]]);calls=[];
-  process.env.M238_SF_SPREADSHEET_ID="private_synthetic_test_identifier";const live=await route.GET(canonical);assert.equal(live.status,200);assert.equal(live.data.mode,"live");assert.equal(live.data.spw.fingerprint,"verified-1");assert.deepEqual(calls[0],["private_synthetic_test_identifier",[parser.SF_RANGE]]);assert.deepEqual(calls[1],["SPW"]);
+  process.env.M238_SF_SPREADSHEET_ID="private_synthetic_test_identifier";const live=await route.GET(canonical);assert.equal(live.status,200);assert.equal(live.data.mode,"live");assert.equal(live.data.spw.fingerprint,"verified-1");assert.deepEqual(calls[0],["private_synthetic_test_identifier",[parser.SF_RANGE]]);assert.deepEqual(calls[1],["SPW"]);assert.deepEqual(calls[2],["private_synthetic_test_identifier",[parser.SF_DAILY_RANGE]]);
  }finally{for(const k of Object.keys(process.env))if(!(k in env))delete process.env[k];Object.assign(process.env,env)}
 });
 
@@ -77,4 +77,16 @@ test("SPW cutoff can be confirmed independently, before SF updates; no fabricate
  assert.equal(missing.invoices,25);assert.equal(missing.spwAsOf,"18:00");assert.equal(missing.traffic,null);assert.equal(missing.cvr,null);
  const lag=metrics.evaluateIntradayTraffic({...report,intradayTraffic:join.snapshotForReport(report,read,cutoff)});
  assert.equal(lag.traffic,400);assert.equal(lag.sfAsOf,"16:00");assert.equal(lag.cvr,null);assert.match(lag.reason,/menunggu update traffic SF/);
+});
+
+test("SF Dashboard Daily total is independent of the completed 2-hour subtotal",()=>{
+ const dailyRow=[date,"M238",470,"Today through 08:00",date+"T09:04:00Z","StoreForce Dashboard Daily","authorized direct source",""];
+ const daily=parser.parseSfDailyTotal([parser.SF_DAILY_HEADERS,dailyRow],date,now);assert.ok(daily);assert.equal(daily.asOf,null);
+ const snapshot=join.snapshotForReport(report,{...read,sfDaily:daily},null);
+ const m=metrics.evaluateIntradayTraffic({...report,intradayTraffic:snapshot});
+ assert.equal(m.traffic,470);assert.equal(m.intervalTraffic,400);assert.equal(m.cvr,null);assert.equal(m.provisionalCvr,25/470*100);assert.equal(m.peakPartial,true);assert.equal(m.peak[0].traffic,210);
+ const noSlots=metrics.evaluateIntradayTraffic({...report,intradayTraffic:join.snapshotForReport(report,{...read,sf:null,sfDaily:daily},null)});
+ assert.equal(noSlots.traffic,470);assert.equal(noSlots.provisionalCvr,25/470*100);assert.equal(noSlots.peak.length,0);
+ assert.equal(parser.parseSfDailyTotal([parser.SF_DAILY_HEADERS,dailyRow.map((x,i)=>i===1?"M999":x)],date,now),null);
+ assert.equal(parser.parseSfDailyTotal([parser.SF_DAILY_HEADERS,dailyRow,dailyRow.map((x,i)=>i===2?471:x)],date,now),null);
 });
