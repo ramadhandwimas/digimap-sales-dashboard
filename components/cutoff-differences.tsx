@@ -6,20 +6,27 @@ const signed=(value:number)=>value===0?"Rp0":`${value<0?"−":"+"}${rupiah(Math.
 const day=(date:string)=>new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(date+"T00:00:00Z"));
 export function CutoffVoucherNotice({voucher}:{voucher?:CutoffVoucher|null}){
  if(!voucher)return null;
- return <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200">
-  <p className="font-bold">Voucher dikecualikan dari penjualan</p><p className="mt-1">{rupiah(voucher.amount)} · {voucher.count} baris</p>
-  {voucher.storedCount>0&&<p className="mt-1 text-xs">Voucher historis di Data Copas: {rupiah(voucher.storedAmount)} ({voucher.storedCount} baris). Tidak dihitung dan tidak dihapus.</p>}
+ return <div className="flex flex-wrap items-center justify-between gap-1 rounded-xl bg-blue-50 px-3 py-2.5 text-xs text-blue-900 dark:bg-blue-950 dark:text-blue-200">
+  <span><b className="block text-sm">Voucher tidak dihitung</b>{voucher.count} baris · bukan penjualan</span><strong className="text-sm">{rupiah(voucher.amount)}</strong>
+  {voucher.storedCount>0&&<span className="basis-full text-[11px] opacity-75">Voucher lama tetap tersimpan di Data Copas.</span>}
  </div>
 }
 export function CutoffDifferences({differences}:{differences:CutoffDifference[]}){
  if(!differences.length)return null;
- return <section aria-label="Rincian selisih Cut Off" className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
-  <div className="font-bold text-amber-900 dark:text-amber-200">{differences.length} tanggal / toko perlu diperiksa</div>
-  <p className="text-xs text-slate-600 dark:text-slate-300">Selisih = SPW − Data Copas. Voucher tidak dihitung. Nominal yang sama belum tentu detail transaksi sama.</p>
-  {differences.map(r=><article key={r.date+"-"+r.store} className="rounded-xl border bg-white p-3 dark:bg-slate-950">
-   <div className="flex flex-wrap items-center justify-between gap-2"><strong>{day(r.date)} · {r.store}</strong><span className="font-black text-rose-700 dark:text-rose-300">{r.deltaAmount?signed(r.deltaAmount):"Rp0 · Detail berbeda"}</span></div>
-   <dl className="mt-2 grid grid-cols-2 gap-2"><div><dt className="text-xs text-slate-500">SPW (penjualan)</dt><dd className="font-bold break-words">{rupiah(r.spw.amount)}</dd><dd className="text-xs">{r.spw.count} baris · {r.spw.qty} qty</dd></div><div><dt className="text-xs text-slate-500">Data Copas (penjualan)</dt><dd className="font-bold break-words">{rupiah(r.copas.amount)}</dd><dd className="text-xs">{r.copas.count} baris · {r.copas.qty} qty</dd></div></dl>
-   <details className="mt-2 border-t pt-2"><summary className="cursor-pointer font-semibold">Rincian baris yang belum cocok</summary><p className="mt-1 text-xs">Data Copas tidak cocok di SPW: {r.copasOnly.count} baris · {rupiah(r.copasOnly.amount)} · {r.copasOnly.qty} qty</p><p className="mt-1 text-xs">SPW tidak cocok di Data Copas: {r.spwOnly.count} baris · {rupiah(r.spwOnly.amount)} · {r.spwOnly.qty} qty</p><p className="mt-1 text-xs">RAW tidak cocok di SPW: {r.rawOnly.count} baris · {rupiah(r.rawOnly.amount)}</p></details>
-  </article>)}
+ return <section aria-label="Rincian selisih Cut Off" className="min-w-0 rounded-2xl border bg-white p-3 text-sm dark:bg-slate-950">
+  <div className="flex items-baseline justify-between gap-2 pb-2"><strong className="text-sm">{differences.length} tanggal perlu dicek</strong><span className="text-xs text-slate-500">SPW − Data Copas</span></div>
+  <div className="divide-y">
+  {differences.map(r=>{const qty=r.spw.qty-r.copas.qty;return <details key={r.date+"-"+r.store} className="group py-2">
+   <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+    <span className="min-w-0"><b className="block text-sm">{day(r.date)}</b><span className="text-xs text-slate-500">{r.store}{qty? ` · ${qty<0?"−":"+"}${Math.abs(qty)} qty` : ""}</span></span>
+    <span className="flex shrink-0 items-center gap-2 text-right"><span className="font-bold text-amber-700 dark:text-amber-300">{r.deltaAmount?signed(r.deltaAmount):"Rp0 · Detail berbeda"}</span><span className="text-slate-400 group-open:rotate-90" aria-hidden>›</span></span>
+   </summary>
+   <div className="mt-2 space-y-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-900">
+    <dl className="grid grid-cols-2 gap-2"><div><dt className="text-xs text-slate-500">SPW</dt><dd className="font-bold break-words">{rupiah(r.spw.amount)}</dd><dd className="text-xs">{r.spw.count} baris · {r.spw.qty} qty</dd></div><div><dt className="text-xs text-slate-500">Data Copas</dt><dd className="font-bold break-words">{rupiah(r.copas.amount)}</dd><dd className="text-xs">{r.copas.count} baris · {r.copas.qty} qty</dd></div></dl>
+    <p className="border-t pt-2 text-xs text-slate-600 dark:text-slate-300">Belum cocok: SPW {r.spwOnly.count} baris · Copas {r.copasOnly.count} baris · RAW {r.rawOnly.count} baris.</p>
+    <p className="text-xs text-slate-500">Nilai baris SPW: {rupiah(r.spwOnly.amount)} · Copas: {rupiah(r.copasOnly.amount)}.</p>
+   </div>
+  </details>})}
+  </div>
  </section>
 }

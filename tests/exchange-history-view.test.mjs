@@ -20,7 +20,7 @@ test("history route is authenticated GET-only and UI remains inside existing Kas
  const read=file=>fs.readFileSync(new URL("../"+file,import.meta.url),"utf8");
  const route=read("app/api/exchange-history/route.ts"),ui=read("components/exchange-detail-input.tsx");
  assert.match(route,/verifySessionToken/);assert.match(route,/export async function GET/);assert.doesNotMatch(route,/export async function POST|acquireCopasLock|sheetRequestOnce/);
- assert.match(ui,/<ExchangeHistoryView disabled=/);assert.match(ui,/type="month"/);assert.match(ui,/api\/exchange-history\?period=/);
+ assert.match(read("components/exchange-invoice-input.tsx"),/<ExchangeHistoryView disabled=/);assert.match(ui,/type="month"/);assert.match(ui,/api\/exchange-history\?period=/);
 });
 
 test("UI requests selected month and renders/filter invoice histories without POST",async()=>{
@@ -30,7 +30,7 @@ test("UI requests selected month and renders/filter invoice histories without PO
  const module={exports:{}};
  new Function("require","module","exports",ts.transpileModule(fs.readFileSync(new URL("../components/exchange-detail-input.tsx",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText)(req,module,module.exports);
  const text=n=>typeof n==="string"?n:Array.isArray(n)?n.map(text).join(""):n?.children?text(n.children):"";
- try{await act(async()=>{view=create(React.createElement(module.exports.default))});await act(async()=>view.root.findByProps({"aria-label":"Bulan riwayat exchange"}).props.onChange({target:{value:"2026-11"}}));await act(async()=>view.root.findAllByType("button").find(b=>text(b).includes("Cek Riwayat Exchange")).props.onClick());assert.equal(calls[0].url,"/api/exchange-history?period=2026-11");assert.equal(calls[0].options.method,undefined);assert.match(text(view.toJSON()),/10001/);assert.match(text(view.toJSON()),/2026-11-03/);assert.match(text(view.toJSON()),/Cancel/);assert.match(text(view.toJSON()),/Charger/);assert.match(text(view.toJSON()),/Sales\/pemilik transaksi: Staff Name/);assert.match(text(view.toJSON()),/Dikonfirmasi oleh: Cashier/);await act(async()=>view.root.findByProps({"aria-label":"Cari invoice riwayat"}).props.onChange({target:{value:"888"}}));assert.doesNotMatch(text(view.toJSON()),/10001/)}finally{if(view)await act(async()=>view.unmount());globalThis.fetch=old}
+ try{await act(async()=>{view=create(React.createElement(module.exports.ExchangeHistoryView))});await act(async()=>view.root.findByProps({"aria-label":"Bulan riwayat exchange"}).props.onChange({target:{value:"2026-11"}}));await act(async()=>view.root.findByProps({"aria-label":"Cek Riwayat Exchange"}).props.onClick());assert.equal(calls[0].url,"/api/exchange-history?period=2026-11");assert.equal(calls[0].options.method,undefined);assert.match(text(view.toJSON()),/10001/);assert.match(text(view.toJSON()),/2026-11-03/);assert.match(text(view.toJSON()),/Cancel/);assert.match(text(view.toJSON()),/Charger/);assert.match(text(view.toJSON()),/Sales\/pemilik transaksi: Staff Name/);assert.match(text(view.toJSON()),/Dikonfirmasi oleh: Cashier/);await act(async()=>view.root.findByProps({"aria-label":"Cari invoice riwayat"}).props.onChange({target:{value:"888"}}));assert.doesNotMatch(text(view.toJSON()),/10001/)}finally{if(view)await act(async()=>view.unmount());globalThis.fetch=old}
 });
 
 test("sales identity exact matching and separate confirmation, archive and log actors",()=>{
