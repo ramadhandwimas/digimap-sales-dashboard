@@ -1,4 +1,6 @@
 "use client";
+import {DelayedHandLoader,PullRefreshIndicator} from "@/components/m238-hand-loader";
+import {useM238PullRefresh} from "@/components/use-m238-pull-refresh";
 import IntradayTrafficCard from "@/components/intraday-traffic-card";
 import {fetchIntradayRead,useIntradayTraffic,type IntradayController} from "@/components/use-intraday-traffic";
 import {snapshotForReport} from "@/lib/m238-intraday-join";
@@ -131,7 +133,7 @@ function CategoryTargets({accessories,vas,accTarget,vasTarget}:{accessories:numb
  })}</div>;
 }
 function Segmented<T extends string>({value,onChange,items}:{value:T;onChange:(v:T)=>void;items:{value:T;label:string}[]}){return <div className="m238m-segment">{items.map(x=><button key={x.value} onClick={()=>onChange(x.value)} className={value===x.value?"active":""}>{x.label}</button>)}</div>}
-function Skeleton(){return <div className="m238m-stack m238m-fade"><div className="m238m-skeleton hero"/><div className="m238m-grid">{Array.from({length:4},(_,i)=><div key={i} className="m238m-skeleton tile"/>)}</div><div className="m238m-skeleton list"/><div className="m238m-skeleton list"/></div>}
+function Skeleton(){return <div className="m238m-stack m238m-fade m238-hand-skeleton"><DelayedHandLoader/><div className="m238m-skeleton hero"/><div className="m238m-grid">{Array.from({length:4},(_,i)=><div key={i} className="m238m-skeleton tile"/>)}</div><div className="m238m-skeleton list"/><div className="m238m-skeleton list"/></div>}
 
 function ClosingNeeds({overview}:{overview:Overview}){
  const staff=(overview.staff||[]).filter(x=>!/digimap\.co\.id|online/i.test(`${x.name} ${x.position||""}`));
@@ -185,7 +187,6 @@ export default function MobileDashboardApp(){
   const intraday=useIntradayTraffic(daily,tab==="sales"&&salesMode==="daily",daily?.fastUpdatedAt);
   const[dailyError,setDailyError]=useState(""),[summaryError,setSummaryError]=useState("");
   const [homeOpsRefresh,setHomeOpsRefresh]=useState(0);const homeQueue=useHomeQueueSummary(tab==="home",homeOpsRefresh);
-  const touchStart=useRef<number|null>(null);
 
   const activeDates=useMemo(()=>{
     const monthlyFrom=`${period}-01`,monthlyTo=period===periodNow()?today():`${period}-${String(new Date(Number(period.slice(0,4)),Number(period.slice(5,7)),0).getDate()).padStart(2,"0")}`;
@@ -214,9 +215,11 @@ export default function MobileDashboardApp(){
     };
     const overviewPromise=swrJson<Overview>(force?`${overviewUrl}&refresh=1`:overviewUrl,300000,(data)=>{if(isCurrent()){hasMatchingData=true;setOverviewResult({url:overviewUrl,data});}},{force,timeoutMs:30000,retries:0,onRefreshError:warning});
     // The URL identifies the period; matching requests can still be deduplicated.
-    void swrJson<Traffic>(trafficUrl,300000,(data)=>{if(isCurrent())setTrafficResult({url:trafficUrl,data});},{force}).catch(()=>undefined);
+    const trafficPromise=swrJson<Traffic>(trafficUrl,300000,(data)=>{if(isCurrent())setTrafficResult({url:trafficUrl,data});},{force}).catch(()=>undefined);
     try{
-      return await overviewPromise;
+      const result=await overviewPromise;
+      if(force)await trafficPromise;
+      return result;
     }catch(e){
       warning(e instanceof Error?e:new Error("Data gagal dimuat"));throw e;
     }finally{if(isCurrent()){setLoading(false);setRefreshing(false);}}
@@ -514,17 +517,16 @@ export default function MobileDashboardApp(){
     finally{if(epoch===photoEpoch.current)setDailyPhotoBusy(false)}
   };
 
-  const touchMove=(e:React.TouchEvent)=>{if(touchStart.current==null||window.scrollY>0)return;const delta=e.touches[0].clientY-touchStart.current;if(delta>90&&!refreshing){touchStart.current=null;clearDailyPhoto();void refresh()}};
+  const pull=useM238PullRefresh(async()=>{clearDailyPhoto();await refresh()},refreshing||loading&&(!overview&&(tab==="home"||tab==="team")),!sheet&&["home","sales","team","report"].includes(tab));
 
-  return <div className="m238m-app" data-theme={themePreset} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset} onTouchStart={e=>{if((e.target as HTMLElement).closest("dialog"))return;if(window.scrollY===0)touchStart.current=e.touches[0].clientY}} onTouchMove={touchMove} onTouchEnd={()=>{touchStart.current=null}}>
+  return <div ref={pull.rootRef} className="m238m-app" data-theme={themePreset} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset}>
     <header className="m238m-header">
       <div style={{minWidth:0}}><span>M238 Dashboard</span><strong>Digimap PIM 2</strong></div>
-      <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}>{tab==="home"?<HomeClosingReminder onOpen={()=>{setSalesMode("champion");setTab("sales");window.scrollTo(0,0)}}/>:null}<TransactionQueueShortcut count={homeQueue?homeQueue.waiting+homeQueue.checking:undefined}/>{tab!=="home"?<button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button>:null}<button onClick={()=>{clearDailyPhoto();void refresh()}} aria-label="Refresh"><RefreshCw size={19} className={refreshing?"spin":""}/></button></div>
+      <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}>{tab==="home"?<HomeClosingReminder onOpen={()=>{setSalesMode("champion");setTab("sales");window.scrollTo(0,0)}}/>:null}<TransactionQueueShortcut count={homeQueue?homeQueue.waiting+homeQueue.checking:undefined}/>{tab!=="home"?<button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button>:null}<button onClick={()=>{if(["home","sales","team","report"].includes(tab))void pull.trigger().catch(()=>undefined);else{clearDailyPhoto();void refresh()}}} aria-label="Refresh" disabled={pull.busy}><RefreshCw size={19} className={pull.busy?"spin":""}/></button><PullRefreshIndicator distance={pull.distance} busy={pull.busy&&(!loading||!!overview)}/></div>
     </header>
     <main className="m238m-content">
       {tab==="sales"&&salesMode==="champion"?null:<div className="m238m-period-row"><button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(weekly?.labelB||"Week berjalan")}</small><ChevronRight size={15}/></button>{tab==="home"?<button className="m238m-period-share" onClick={()=>setSheet("share")} aria-label="Share Daily Achievement"><Share2 size={18}/></button>:null}</div>}
 
-      {refreshing?<div className="m238m-refreshing"><RefreshCw size={14} className="spin"/> Memperbarui data…</div>:null}
       {error&&(tab==="home"||tab==="team"||tab==="report")?<Card className="m238m-error">{error}</Card>:null}
       {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
       {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}

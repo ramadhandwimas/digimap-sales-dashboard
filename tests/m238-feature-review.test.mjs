@@ -27,7 +27,7 @@ test("direct review UI uses real components and no live data mutation",()=>{
  const recovery=read("app/api/price-ticket-recovery/[[...slug]]/route.ts");
  assert.doesNotMatch(recovery,/export async function (POST|PUT|PATCH|DELETE)/);
  assert.match(recovery,/verifySessionToken/);
- for(const p of ["components/dashboard-access-tracker.tsx","components/dashboard-presence-tracker.tsx"])assert.match(read(p),/path==="\/transaction-preview"\|\|path==="\/price-ticket-preview"\|\|path==="\/staff-ar-preview"\|\|path==="\/sales-update-preview"\)return/);
+ for(const p of ["components/dashboard-access-tracker.tsx","components/dashboard-presence-tracker.tsx"])assert.match(read(p),/path==="\/transaction-preview"\|\|path==="\/price-ticket-preview"\|\|path==="\/staff-ar-preview"\|\|path==="\/sales-update-preview"\|\|path==="\/loading-preview"\)return/);
  assert.match(read("app/workspace-preview/workspace-preview.tsx"),/href="\/price-ticket-preview"/);
 });
 test("sales update preview is only the requested Daily Sales Staff renderer",()=>{

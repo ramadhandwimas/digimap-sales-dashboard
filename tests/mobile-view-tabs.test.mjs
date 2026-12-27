@@ -8,7 +8,7 @@ import ts from 'typescript';
 const require=createRequire(import.meta.url);
 const source=fs.readFileSync(new URL('../components/responsive-dashboard-entry.tsx',import.meta.url),'utf8');
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,loaded={exports:{}};
-const mocks={'next/dynamic':{default:loader=>props=>React.createElement(loader.toString().includes('mobile-dashboard-app')?'mobile-dashboard':'desktop-dashboard',props)},'@/components/mobile-promo-panel':{default:()=>null},'@/components/m238-promo-board-navigation':{default:()=>null}};
+const mocks={'@/components/m238-hand-loader':{DelayedHandLoader:()=>null},'next/dynamic':{default:loader=>props=>React.createElement(loader.toString().includes('mobile-dashboard-app')?'mobile-dashboard':'desktop-dashboard',props)},'@/components/mobile-promo-panel':{default:()=>null},'@/components/m238-promo-board-navigation':{default:()=>null}};
 new Function('require','module','exports',code)(id=>mocks[id]?{__esModule:true,...mocks[id]}:require(id),loaded,loaded.exports);const Entry=loaded.exports.default;
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 function browser(mobile=true,saved=null){

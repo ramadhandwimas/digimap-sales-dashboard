@@ -20,12 +20,13 @@ test("every dedicated dashboard route has a working direct return without browse
  assert(paths.length>=13);
  for(const pathname of paths){
    const nav=route(pathname);
-   if(["/login","/price-ticket","/promo-board","/transaction-queue","/price-upload","/workspace-preview","/price-ticket-preview","/transaction-preview","/staff-ar-preview","/sales-update-preview","/spv"].includes(pathname)){assert.equal(nav,null);continue;}
+   if(["/login","/price-ticket","/promo-board","/transaction-queue","/price-upload","/workspace-preview","/price-ticket-preview","/transaction-preview","/staff-ar-preview","/sales-update-preview","/loading-preview","/spv"].includes(pathname)){assert.equal(nav,null);continue;}
    assert.equal(nav.type,"nav",pathname);
    assert.equal(nav.props.children.type,"a",pathname);
    assert.equal(nav.props.children.props.href,"/",pathname);
  }
  assert.equal(route("/"),null);
+ assert.match(read("app/loading-preview/loading-preview.tsx"),/href="\/workspace-preview"/);
  assert.match(read("components/price-ticket-workspace.tsx"),/<a href=\{backPath\} className=\{styles\.back\}/);
  assert.match(read("components/promo-board-v9.tsx"),/<a href=\{backHref\} className="inline-flex/);
  assert.match(read("components/transaction-queue.tsx"),/href=\{backPath\}/);

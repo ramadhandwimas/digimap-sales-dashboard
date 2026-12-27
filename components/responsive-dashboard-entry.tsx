@@ -1,10 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import {DelayedHandLoader} from "@/components/m238-hand-loader";
 import {useEffect,useState} from "react";
 
-const MobileDashboard=dynamic(()=>import("@/components/mobile-dashboard-app"),{ssr:false});
-const DesktopDashboard=dynamic(()=>import("@/components/desktop-dashboard-shell"),{ssr:false});
+const Boot=()=> <div className="m238-hand-skeleton min-h-[100dvh] bg-[#f2f2f7] dark:bg-black"><DelayedHandLoader/></div>;
+const MobileDashboard=dynamic(()=>import("@/components/mobile-dashboard-app"),{ssr:false,loading:Boot});
+const DesktopDashboard=dynamic(()=>import("@/components/desktop-dashboard-shell"),{ssr:false,loading:Boot});
 
 type MobileView="classic"|"new";
 
@@ -39,7 +41,7 @@ export default function ResponsiveDashboardEntry(){
     };
   },[]);
 
-  if(mobile===null)return <div className="min-h-[100dvh] bg-[#f2f2f7] dark:bg-black" aria-hidden="true"/>;
+  if(mobile===null)return <Boot/>;
   if(!mobile)return <><DesktopDashboard/></>;
 
   if(mobileView==="new")return <><MobileDashboard/></>;

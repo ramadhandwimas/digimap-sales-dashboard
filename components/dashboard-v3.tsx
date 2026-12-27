@@ -1,4 +1,5 @@
 "use client";
+import {DelayedHandLoader} from "@/components/m238-hand-loader";
 import SpvMenuLink from "@/components/spv-menu-link";
 import TransactionQueueShortcut from "@/components/transaction-queue-shortcut";
 import CashierSidebarMenu from "@/components/cashier-sidebar-menu";
@@ -894,7 +895,8 @@ fileRef = useRef<HTMLInputElement>(null),
 
 function OverviewBootPlaceholder() {
   return (
-    <div data-overview-boot className="space-y-5" aria-hidden="true">
+    <div data-overview-boot className="space-y-5 m238-hand-skeleton">
+      <DelayedHandLoader/>
       <div className="space-y-2">
         <div className="m238-skeleton h-3 w-24 rounded-full" />
         <div className="m238-skeleton h-9 w-52 rounded-xl" />

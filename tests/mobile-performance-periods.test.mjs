@@ -20,7 +20,7 @@ test("mobile period picker exposes 2026 and archived 2025",()=>{
 });
 
 test("mobile initial and daily loading use lightweight paths",()=>{
- assert.match(mobile,/return await overviewPromise/);
+ assert.match(mobile,/const result=await overviewPromise;\s*if\(force\)await trafficPromise;\s*return result/);
  assert.doesNotMatch(mobile,/Promise\.all\(\[overviewPromise,trafficPromise/);
  assert.match(mobile,/\/api\/daily-fast\?date=/);
  assert.doesNotMatch(mobile,/legacyUrl=`\/api\/data\?period=/);
@@ -33,7 +33,7 @@ test("mobile initial and daily loading use lightweight paths",()=>{
  assert.match(fixedDailySummary,/!includesArchive2025&&email&&key/);
  assert.match(fixedDailySummary,/includesArchive2025\?"ARCHIVE":"BASE"/);
  assert.match(mobile,/archiveRev=20251024d/);
- assert.match(mobile,/void swrJson<Traffic>\(trafficUrl,300000/);
+ assert.match(mobile,/const trafficPromise=swrJson<Traffic>\(trafficUrl,300000/);
 });
 
 test("mobile overview uses clean cut-off sales and refresh bypasses the overview cache",()=>{

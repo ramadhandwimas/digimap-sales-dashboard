@@ -21,5 +21,6 @@ test("notification scroll is independent of dashboard pull-refresh, with bounded
  assert.match(modal,/\.reminder-scroll\{[^}]*overflow-y:auto[^}]*touch-action:pan-y/);
  assert.match(modal,/max-height:min\(72dvh,560px\)/);
  assert.match(modal,/\.row-heading strong\{font-size:13px/);
- assert.match(home,/closest\("dialog"\)/);
+ assert.match(home,/useM238PullRefresh/);
+ assert.match(read("components/use-m238-pull-refresh.ts"),/closest\("dialog, \[role=dialog\]/);
 });
