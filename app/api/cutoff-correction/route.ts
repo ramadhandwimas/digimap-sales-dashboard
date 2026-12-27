@@ -31,11 +31,11 @@ export async function POST(req:NextRequest){
   const [header,raw]=await getSheetRangesFresh(COPAS_ID,["'Data Copas'!A1:Q1","'"+GROSS_SHEET+"'!A2:Q65536"],email,key);
   if(![[0,"DATE"],[1,"SALES ID"],[3,"INVOICE"],[4,"SAP ARTICLE"],[7,"QTY"],[8,"AMOUNT"],[15,"STORE"]].every(([index,name])=>String(header?.[0]?.[Number(index)]??"").trim().toUpperCase()===name))throw Error("Header Data Copas berubah.");
   const [normalized,spw238,spw996]=await getSheetRangesFresh(SPW_MASTER_ID,["'SALES DASHBOARD DATA'!A2:Q65537","'SPW M238'!A2:C65537","'SPW M996'!A2:C65537"],email,key);
-  const active=expandActiveSpwForCutoff(normalized||[],spw238||[],spw996||[]);
+  const uncertain=new Set<unknown[]>();const active=expandActiveSpwForCutoff(normalized||[],spw238||[],spw996||[],undefined,row=>uncertain.add(row));
   const state=await readExchangeState(creds),excluded=archiveExclusions(state.history);
   const invoiceKey=(v:unknown)=>String(v??"").replace(/\u00a0/g," ").replace(/[\u200B-\u200D\u2060\uFEFF]/g,"").trim().toUpperCase();
   if(state.legacy.some(invoice=>invoiceKey(invoice)===invoiceKey(input?.invoice))||state.details.some(row=>invoiceKey(row[3])==="CONFIRMED"&&Number(row[13])>0&&invoiceKey(row[8])===invoiceKey(input?.invoice)&&copasDate(row[5])===input?.date&&invoiceKey(row[6])===input?.store))throw Error("Invoice tercatat di kolom exchange RAW. Gunakan alur exchange/cancel, bukan koreksi Cut Off.");
-  const plan=planExactCorrection(input,snapshot.rows,raw||[],active,excluded);
+  const plan=planExactCorrection(input,snapshot.rows,raw||[],active,excluded,uncertain);
   const removed=await readRemovedInvoiceFingerprints(creds,snapshot.sheets);
   if([plan.fingerprint,plan.referenceFingerprint,plan.activeFingerprint].some(f=>removed.includes(f))||isCutoffVoucher(plan.original))throw Error("Invoice ini sudah diarsipkan atau voucher.");
   // FORMULA retrieval ensures the two cells we may update are literals and still match the fresh plan.
