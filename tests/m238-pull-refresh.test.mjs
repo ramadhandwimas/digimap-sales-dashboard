@@ -32,3 +32,12 @@ test('loader preview remains synthetic and production has no public preview, CSS
  assert.match(css,/prefers-reduced-motion:reduce\)\{\.m238-hand-wrist/);assert.doesNotMatch(read('app/loading-preview/loading-preview.tsx'),/fetch\(|\/api\//);
  for(const path of ['components/dashboard-access-tracker.tsx','components/dashboard-presence-tracker.tsx'])assert.match(read(path),/path==="\/loading-preview"/);
 });
+
+test('reference-inspired hand is a planted palm with four full-length fingers that tap in a fast staggered wave',()=>{
+ const css=read('app/mobile-dashboard.css'),hand=read('components/m238-hand-loader.tsx');
+ assert.match(css,/\.m238-hand-wrist\{transform:none\}/);assert.match(css,/animation:m238FingerTap \.9s/);
+ const keyframes=css.match(/@keyframes m238FingerTap[^\n]+/)[0];assert.match(keyframes,/translateY\(var\(--finger-press\)\)/);assert.doesNotMatch(keyframes,/scale/);
+ for(const i of [1,2,3,4])assert.match(hand,new RegExp('m238-hand-finger-'+i));
+ for(const delay of [0,90,180,270])assert.match(css,new RegExp('animation-delay:'+delay+'ms'));
+ assert.doesNotMatch(css,/m238HandCount|m238HandTilt/);
+});

@@ -1649,16 +1649,16 @@
 .m238m-trend-bars small,.m238m-home-trend>small{font-size:11px;color:var(--m-secondary)}
 
 /* Original hand loader: CSS/SVG only, no extra network requests. */
-.m238-hand{width:76px;height:64px;display:block;overflow:visible;flex:none}
-.m238-hand-wrist{transform-origin:55px 70px;animation:m238HandTilt 2.5s ease-in-out infinite}
-.m238-hand-finger{transform-origin:0 62px;transform:scaleY(.42)}
-.m238-hand-finger-1{animation:m238HandCount 2.5s ease-in-out infinite;animation-delay:0ms}
-.m238-hand-finger-2{animation:m238HandCount 2.5s ease-in-out infinite;animation-delay:130ms}
-.m238-hand-finger-3{animation:m238HandCount 2.5s ease-in-out infinite;animation-delay:260ms}
-.m238-hand-finger-4{animation:m238HandCount 2.5s ease-in-out infinite;animation-delay:390ms}
-@keyframes m238HandCount{0%,8%,100%{transform:scaleY(.42)}24%,67%{transform:scaleY(1)}82%{transform:scaleY(.42)}}
-@keyframes m238HandTilt{0%,100%{transform:rotate(-6deg) translateY(1px)}38%,68%{transform:rotate(4deg) translateY(-2px)}}
-.m238-hand[data-active=false] .m238-hand-finger,.m238-hand[data-active=false] .m238-hand-wrist{animation:none;transform:none}
+.m238-hand{width:92px;height:69px;display:block;overflow:visible;flex:none}
+.m238-hand-wrist{transform:none}
+/* Short rolling table-tap: fingers keep the same length and meet the floor one by one. */
+.m238-hand-finger{transform-box:fill-box;transform-origin:center;animation:m238FingerTap .9s cubic-bezier(.36,.05,.47,.95) infinite;will-change:transform}
+.m238-hand-finger-1{--finger-press:10px;animation-delay:0ms}
+.m238-hand-finger-2{--finger-press:18px;animation-delay:90ms}
+.m238-hand-finger-3{--finger-press:26px;animation-delay:180ms}
+.m238-hand-finger-4{--finger-press:29px;animation-delay:270ms}
+@keyframes m238FingerTap{0%,14%,100%{transform:translateY(0) rotate(0deg)}34%,68%{transform:translateY(var(--finger-press)) rotate(-5deg)}88%{transform:translateY(0) rotate(0deg)}}
+.m238-hand[data-active=false] .m238-hand-finger,.m238-hand[data-active=false] .m238-hand-wrist{animation:none;transform:translateY(0)}
 .m238-hand-loader{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--m-secondary,#64748b);font-size:12px;font-weight:750;text-align:center;min-height:82px;pointer-events:none}
 .m238-hand-compact{flex-direction:row;gap:6px;min-height:34px}.m238-hand-compact .m238-hand{width:40px;height:34px}
 .m238-hand-skeleton{position:relative;min-height:104px}
@@ -1668,7 +1668,7 @@ html.m238-pull-enabled,html.m238-pull-enabled body{overscroll-behavior-y:none}
 .m238-pull-indicator{position:absolute;z-index:2;top:100%;left:50%;transform:translate(-50%,calc(var(--pull-y,0px) - 42px));opacity:0;pointer-events:none;transition:transform 250ms cubic-bezier(.22,1,.36,1),opacity 160ms ease;width:max-content;max-width:calc(100vw - 24px)}
 .m238-pull-indicator[data-visible=true]{opacity:1}.m238-pull-indicator[data-dragging=true]{transition:none}
 .m238-pull-pill{display:flex;align-items:center;justify-content:center;gap:7px;min-height:45px;padding:3px 16px 4px 9px;border-radius:999px;border:1px solid var(--m-line,#e2e8f0);background:var(--m-surface,#fff);box-shadow:0 8px 24px rgba(15,23,42,.12);color:var(--m-text,#0f172a);white-space:nowrap}
-.m238-pull-pill .m238-hand{width:43px;height:36px}.m238-pull-pill span{color:var(--m-text,#0f172a);font-size:12px;font-weight:750}
+.m238-pull-pill .m238-hand{width:51px;height:38px}.m238-pull-pill span{color:var(--m-text,#0f172a);font-size:12px;font-weight:750}
 .m238m-app[data-motion="instant"] .m238-hand-wrist,.m238m-app[data-motion="instant"] .m238-hand-finger{animation:none;transform:none}
 .m238m-app[data-motion="instant"] .m238-pull-indicator{transition:none}
 @media(prefers-reduced-motion:reduce){.m238-hand-wrist,.m238-hand-finger{animation:none;transform:none}.m238-pull-indicator,.m238-hand-skeleton-overlay{transition:none;animation:none}}

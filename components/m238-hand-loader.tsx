@@ -2,20 +2,19 @@
 import {useEffect,useState,type CSSProperties} from "react";
 import {pullOffset,PULL_THRESHOLD} from "@/lib/m238-pull-gesture";
 
-// Original lightweight vector hand, with four fingers counting in a relaxed loop.
-// No animation library, video, network asset or loading delay.
+// Original vector inspired by the reference's impatient finger-drumming motion.
+// Palm and thumb stay planted, while full-length fingers tap the baseline in a wave.
 export function M238Hand({active=true}:{active?:boolean}){
- return <svg className="m238-hand" data-active={active} viewBox="0 0 112 92" aria-hidden="true" focusable="false">
-  <ellipse className="m238-hand-shadow" cx="55" cy="84" rx="35" ry="4" fill="#2563eb" opacity=".12"/>
+ return <svg className="m238-hand" data-active={active} viewBox="0 0 120 90" aria-hidden="true" focusable="false">
+  <ellipse className="m238-hand-shadow" cx="60" cy="81" rx="52" ry="3.5" fill="#172554" opacity=".16"/>
   <g className="m238-hand-wrist">
-   <path d="M35 65 40 80Q41 84 46 84H75Q80 84 80 79L81 57Z" fill="#2366dd" stroke="#1b4da8" strokeWidth="2.2" strokeLinejoin="round"/>
-   <path d="M28 57Q25 45 34 41L70 37Q82 38 85 51L95 61Q100 67 94 72Q90 75 84 71L75 65Q68 77 54 77H44Q32 76 28 64Z" fill="#4b91fa" stroke="#1b4da8" strokeWidth="2.2" strokeLinejoin="round"/>
-   <g className="m238-hand-finger m238-hand-finger-4"><rect x="23" y="29" width="16" height="35" rx="8" fill="#65a4ff" stroke="#1b4da8" strokeWidth="2.2"/><path d="M28 37v8" stroke="#b0d5ff" strokeWidth="2" strokeLinecap="round"/></g>
-   <g className="m238-hand-finger m238-hand-finger-3"><rect x="36" y="15" width="17" height="48" rx="8.5" fill="#5e9eff" stroke="#1b4da8" strokeWidth="2.2"/><path d="M41 24v14" stroke="#bddeff" strokeWidth="2" strokeLinecap="round"/></g>
-   <g className="m238-hand-finger m238-hand-finger-2"><rect x="50" y="9" width="17" height="53" rx="8.5" fill="#458df7" stroke="#1b4da8" strokeWidth="2.2"/><path d="M55 18v15" stroke="#a5d4ff" strokeWidth="2" strokeLinecap="round"/></g>
-   <g className="m238-hand-finger m238-hand-finger-1"><rect x="64" y="19" width="17" height="43" rx="8.5" fill="#3d85f2" stroke="#1b4da8" strokeWidth="2.2"/><path d="M69 27v10" stroke="#b0d5ff" strokeWidth="2" strokeLinecap="round"/></g>
-   <path d="M76 51Q68 48 62 58" fill="none" stroke="#1b4da8" strokeWidth="2.1" strokeLinecap="round"/>
-   <path d="M42 72Q55 76 65 70" fill="none" stroke="#91c2ff" strokeWidth="2.1" strokeLinecap="round"/>
+   <path d="M23 48C27 35 42 30 57 30C68 30 76 37 78 48C80 56 88 60 98 64L108 69C117 74 112 82 105 80L87 74C81 79 74 80 64 79L37 79C23 81 16 73 16 63C16 56 19 51 23 48Z" fill="#236bd6" stroke="#254ba5" strokeWidth="2.1" strokeLinejoin="round"/>
+   <path d="M90 68Q95 64 101 67L111 72Q116 78 109 81Q102 82 94 77Q87 74 90 68Z" fill="#4792ea" stroke="#254ba5" strokeWidth="1.8"/>
+   <path d="M29 72Q39 78 53 76" fill="none" stroke="#4b95ef" strokeWidth="1.8" strokeLinecap="round"/>
+   <g className="m238-hand-finger m238-hand-finger-1"><g transform="rotate(-21 24 52)"><rect x="15" y="37" width="18" height="31" rx="9" fill="#4286e1" stroke="#254ba5" strokeWidth="2.1"/><rect x="18" y="39" width="4" height="25" rx="2" fill="#75aff3" opacity=".6"/></g></g>
+   <g className="m238-hand-finger m238-hand-finger-2"><g transform="rotate(-17 39 40)"><rect x="30" y="21" width="18" height="39" rx="9" fill="#438be8" stroke="#254ba5" strokeWidth="2.1"/><rect x="33" y="24" width="4" height="32" rx="2" fill="#7bb8ff" opacity=".58"/></g></g>
+   <g className="m238-hand-finger m238-hand-finger-3"><g transform="rotate(-12 55 30)"><rect x="46" y="8" width="18" height="43" rx="9" fill="#4389e6" stroke="#254ba5" strokeWidth="2.1"/><rect x="49" y="11" width="4" height="35" rx="2" fill="#7bb8ff" opacity=".52"/></g></g>
+   <g className="m238-hand-finger m238-hand-finger-4"><g transform="rotate(1 73 30)"><rect x="64" y="10" width="18" height="39" rx="9" fill="#3b85e4" stroke="#254ba5" strokeWidth="2.1"/><rect x="67" y="13" width="4" height="32" rx="2" fill="#74aff8" opacity=".56"/></g></g>
   </g>
  </svg>;
 }
