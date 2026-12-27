@@ -8,7 +8,7 @@ import ts from 'typescript';
 const require=createRequire(import.meta.url);
 function load(path,mocks={}){const code=ts.transpileModule(fs.readFileSync(new URL(`../${path}`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,loaded={exports:{}};new Function('require','module','exports',code)(id=>mocks[id]??require(id),loaded,loaded.exports);return loaded.exports}
 const SpwStoreSelect=load('components/spw-store-select.tsx');
-const {DailySalesDataActions:Daily,SohDataActions:Soh}=load('components/m238-data-actions.tsx',{'@/components/cutoff-differences':load('components/cutoff-differences.tsx'),'@/components/exchange-invoice-input':{default:()=>null},'@/components/copas-invoice-check':{default:()=>null},'@/components/spw-store-select':SpwStoreSelect});
+const {DailySalesDataActions:Daily,SohDataActions:Soh}=load('components/m238-data-actions.tsx',{'@/components/cutoff-differences':load('components/cutoff-differences.tsx',{'@/components/cutoff-correction':load('components/cutoff-correction.tsx')}),'@/components/exchange-invoice-input':{default:()=>null},'@/components/copas-invoice-check':{default:()=>null},'@/components/spw-store-select':SpwStoreSelect});
 const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.children?text(node.children):'';
 const button=(view,label)=>view.root.findAllByType('button').find(node=>text(node).includes(label));
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
