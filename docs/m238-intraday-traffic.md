@@ -63,3 +63,49 @@ Requirements before setting a verified flag:
   preview response.
 
 The existing Home Daily Achievement and other report templates are unchanged.
+
+## Read-only private adapter and cutoff confirmation
+
+The live adapter is `GET /api/intraday-traffic?date=YYYY-MM-DD`, restricted to
+an authenticated session on the canonical Vercel production host. It requires
+`M238_SF_SPREADSHEET_ID` to identify a **separate private spreadsheet** shared
+only with the authorized read-only service account. It refuses the public
+MASTER DATA M238 ID and does not fall back to it. Missing configuration,
+permissions, or source data produce an explicitly unavailable result. Preview
+requests return an isolated unavailable/demo state and never fetch real sheets;
+the existing direct Sales Update preview has synthetic values.
+
+Private worksheet name: `Traffic Intraday SF`. The complete header at A1:K1:
+`date, store, start, end, traffic, trafficLY, sourceAsOf, capturedAt, status,
+source, sourceWeekEnding`. The producer must verify source row/date/StoreForce
+Statistics, daily dashboard measurement cutoff and total against buckets before
+writing `complete`. `sourceAsOf` is the actual observed SF measurement cutoff ISO
+(with offset), not capture time. `capturedAt` is the UTC capture instant.
+Always include a verified 08–10 bucket when present (including confirmed zero);
+if omitted, reconcile that window separately before using 10 as opening.
+The adapter only returns validated contiguous completed buckets, retains warnings,
+rejects ambiguous duplicates, and never invents missing counts. Future,
+unfinished, malformed, or wrong-date/store rows do not enter totals.
+
+For sales the adapter reads only current normalized SPW source rows for that date,
+applies the existing exchange/voucher rules, deduplicates eligible positive-net
+store invoices, and returns aggregate count/value/qty plus an opaque stable hash
+of adjusted rows. It never returns raw invoice identifiers or staff details.
+No historical Copas fallback and no upload-time-as-cutoff inference.
+
+In the existing mobile Daily Sales Traffic card, choose a completed SF bucket
+end matching the **explicitly known SPW report cutoff**, then confirm. A
+confirmation is local to the open dashboard session, bound to date, exact
+SPW fingerprint, and report totals. No writes occur. On a fresh share-photo
+request the adapter re-reads both sources and revalidates the fingerprint and
+report totals before drawing CVR. If mismatched or no longer available, CVR
+is withheld rather than reused. A suitable SPW report cutoff cannot be guessed
+from download/upload/generation timestamps.
+
+The card reports aligned cumulative sales/visitor and gap/remaining two-hour
+pace to 22:00, and verified comparable SF traffic LY if every included bucket
+has it. Two-hour sales/invoice deltas require two independent compatible
+same-day adjacent cutoff confirmations within this same session; reopening the
+app does not reconstruct old snapshots. No persistence or extra production
+writes are introduced. Cross-slot comparisons are unavailable by default.
+The approved clean report format is preserved.

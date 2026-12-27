@@ -4,9 +4,9 @@ export type IntradayTrafficInterval={from:string;to:string;traffic:number};
 export type IntradayTrafficSnapshot={
  mode:"live"|"preview";
  spw:{source:"SPW";store:"M238";date:string;asOf:string;verified:boolean;distinctInvoices:number};
- sf:{source:"SF";store:"M238";date:string;asOf:string;verified:boolean;traffic:number;openingTime:string;intervals?:IntradayTrafficInterval[]};
+ sf:{source:"SF";store:"M238";date:string;asOf:string;verified:boolean;traffic:number;openingTime:string;intervals?:IntradayTrafficInterval[];trafficLY?:number|null;sourceAsOf?:string;capturedAt?:string};
 };
-export type IntradayReportInput={date:string;demo?:boolean;total:{invoices:number};intradayTraffic?:IntradayTrafficSnapshot|null};
+export type IntradayReportInput={date:string;demo?:boolean;total:{invoices:number;amount?:number;target?:number;qty?:number};intradayTraffic?:IntradayTrafficSnapshot|null};
 const minutes=(time:unknown)=>{
  if(typeof time!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return null;
  const [h,m]=time.split(":").map(Number);return h*60+m;
@@ -48,4 +48,13 @@ export function evaluateIntradayTraffic(report:IntradayReportInput){
  const cvr=reason||traffic===null||invoices===null?null:invoices/traffic*100;
  const peak=intervals.length&&Math.max(...intervals.map(r=>r.traffic))>0?intervals.filter(r=>r.traffic===Math.max(...intervals.map(s=>s.traffic))):[];
  return {traffic,cvr,invoices,spwAsOf,sfAsOf,intervals,peak,reason,intervalReason};
+}
+
+export function intradayInsights(report:IntradayReportInput){
+ const value=evaluateIntradayTraffic(report),snap=report.intradayTraffic,aligned=value.spwAsOf!==null&&value.sfAsOf===value.spwAsOf&&value.intervals.length>0;
+ const amount=report.total.amount,target=report.total.target,remaining=aligned?Math.max(0,(1320-(minutes(value.spwAsOf)??1320))/120):null;
+ const gap=aligned&&typeof amount==="number"&&Number.isFinite(amount)&&typeof target==="number"&&Number.isFinite(target)&&target>0?Math.max(0,target-amount):null;
+ const salesPerVisitor=aligned&&typeof amount==="number"&&Number.isFinite(amount)&&value.traffic!==null&&value.traffic>0?amount/value.traffic:null;
+ const ly=snap?.sf.trafficLY,trafficLY=value.traffic!==null&&typeof ly==="number"&&whole(ly)?ly:null;
+ return {salesPerVisitor,gap,remaining,requiredPer2h:gap!==null&&remaining!==null&&remaining>0?Math.ceil(gap/remaining):null,trafficLY,trafficGrowth:trafficLY!==null&&trafficLY>0&&value.traffic!==null?(value.traffic-trafficLY)/trafficLY*100:null};
 }

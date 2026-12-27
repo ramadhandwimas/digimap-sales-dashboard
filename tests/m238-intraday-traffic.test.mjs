@@ -20,5 +20,5 @@ test("one expandable card renders synthetic values and peak, actual absent snaps
  let view;try{await act(async()=>{view=create(React.createElement(Card,{report:sample}))});const text=flatten(view.toJSON());assert.match(text,/Traffic & CVR/);assert.match(text,/7,8%/);assert.match(text,/320/);assert.match(text,/SPW data s.d. 14.00 WIB/);assert.match(text,/SF data s.d. 14.00 WIB/);assert.match(text,/Peak hour: 12–14/);assert.match(text,/210 pengunjung/);assert.equal(view.root.findAllByType("details").length,1);
  await act(async()=>{view.update(React.createElement(Card,{report:{date:sample.date,total:{invoices:25}}}))});assert.doesNotMatch(flatten(view.toJSON()),/7,8%|320|210 pengunjung/);assert.match(flatten(view.toJSON()),/belum tersedia/);
  }finally{if(view)await act(async()=>view.unmount())}
- const mobile=fs.readFileSync(new URL("../components/mobile-dashboard-app.tsx",import.meta.url),"utf8");assert.match(mobile,/<IntradayTrafficCard report=\{daily\}/);assert.doesNotMatch(mobile,/demoIntradayTraffic/);
+ const mobile=fs.readFileSync(new URL("../components/mobile-dashboard-app.tsx",import.meta.url),"utf8");assert.match(mobile,/<IntradayTrafficCard report=\{daily\} control=\{intradayControl\}/);assert.doesNotMatch(mobile,/demoIntradayTraffic/);
 });

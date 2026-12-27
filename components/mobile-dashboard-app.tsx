@@ -1,5 +1,7 @@
 "use client";
 import IntradayTrafficCard from "@/components/intraday-traffic-card";
+import {fetchIntradayRead,useIntradayTraffic,type IntradayController} from "@/components/use-intraday-traffic";
+import {snapshotForReport} from "@/lib/m238-intraday-join";
 import type {IntradayTrafficSnapshot} from "@/lib/m238-intraday-traffic";
 
 import HomeAchievementShare from "@/components/home-achievement-share";
@@ -180,6 +182,7 @@ export default function MobileDashboardApp(){
   const[weekPeriods,setWeekPeriods]=useState<WeekPeriod[]>([]),[weekPeriodsState,setWeekPeriodsState]=useState<"idle"|"loading"|"ready"|"error">("idle");
   const[overviewResult,setOverviewResult]=useState<{url:string;data:Overview}|null>(null),[fullOverviewResult,setFullOverviewResult]=useState<{period:string;data:Overview}|null>(null),[trafficResult,setTrafficResult]=useState<{url:string;data:Traffic}|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summary,setSummary]=useState<DailySummary|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
   const[homeMode,setHomeMode]=useState<HomeMode>("monthly"),[salesMode,setSalesMode]=useState<SalesMode>("daily"),[reportMode,setReportMode]=useState<ReportMode>("weekly"),[teamFilter,setTeamFilter]=useState("all"),[adminStart,setAdminStart]=useState<"soh"|"bnpl">("soh"),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(""),[dark,setDark]=useState(false),[themePreset,setThemePreset]=useState<ThemePreset>("classic"),[motionPreset,setMotionPreset]=useState<MotionPreset>("smooth"),[motionStyle,setMotionStyle]=useState<MotionStyle>("clean"),[fontPreset,setFontPreset]=useState<FontPreset>("system");
+  const intraday=useIntradayTraffic(daily,tab==="sales"&&salesMode==="daily",daily?.fastUpdatedAt);
   const[dailyError,setDailyError]=useState(""),[summaryError,setSummaryError]=useState("");
   const [homeOpsRefresh,setHomeOpsRefresh]=useState(0);const homeQueue=useHomeQueueSummary(tab==="home",homeOpsRefresh);
   const touchStart=useRef<number|null>(null);
@@ -437,7 +440,7 @@ export default function MobileDashboardApp(){
 
   const[dailyPhoto,setDailyPhoto]=useState<{files:{file:File;url:string}[];caption:string;title:string;date:string;started:number;context:string}|null>(null),[dailyPhotoBusy,setDailyPhotoBusy]=useState(false),[dailyPhotoError,setDailyPhotoError]=useState("");
   const photoEpoch=useRef(0),shareInProgress=useRef(false);
-  const photoContext=`${tab}:${salesMode}:${overviewUrl}`;
+  const photoContext=`${tab}:${salesMode}:${overviewUrl}:${intraday.confirmed?.asOf||""}:${intraday.confirmed?.fingerprint||""}`;
   const clearDailyPhoto=useCallback(()=>{
     photoEpoch.current++;setDailyPhoto(null);setDailyPhotoBusy(false);setDailyPhotoError("");
   },[]);
@@ -488,9 +491,11 @@ export default function MobileDashboardApp(){
         stamp=time();blobs=await reports.makeFocusDetailPictures(focus,type,stamp);
         title=type==="acc"?"Detail ACC Fokus":"Detail VAS";label=type==="acc"?"Detail-ACC-Fokus":"Detail-VAS";
       }else if(kind==="daily"){
-        const [base,focus]=await Promise.all([reports.fetchDailyShare(date),reports.fetchDailyFocus(date).catch(()=>null)]);
-        stamp=time();blobs=[await reports.makeDailySalesPicture(base,focus,stamp)];title="Daily Sales";label="Daily-Sales";
+        const [base,focus,trafficRead]=await Promise.all([reports.fetchDailyShare(date),reports.fetchDailyFocus(date).catch(()=>null),fetchIntradayRead(date)]);
+        const freshIntraday=snapshotForReport(base,trafficRead,intraday.confirmed);
+        stamp=time();blobs=[await reports.makeDailySalesPicture({...base,intradayTraffic:freshIntraday},focus,stamp)];title="Daily Sales";label="Daily-Sales";
         if(!focus||!focus.rowCount||Math.abs(focus.accValue-base.total.accessories)>=1||Math.abs(focus.vasValue-base.total.vas)>=1)warning="Detail bertanda — belum terverifikasi. Buat ulang foto untuk cek lagi.";
+        if(intraday.confirmed&&!freshIntraday?.spw.verified)warning+=(warning?" ":"")+"Cutoff SPW berubah/belum terverifikasi. CVR pada foto ditahan.";
       }else{
         const base=await reports.fetchDailyShare(date);
         stamp=time();title=kind==="lob"?"LOB Daily":"VAS Daily";label=kind==="lob"?"LOB-Daily":"VAS-Daily";
@@ -523,7 +528,7 @@ export default function MobileDashboardApp(){
       {error&&(tab==="home"||tab==="team"||tab==="report")?<Card className="m238m-error">{error}</Card>:null}
       {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
       {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
-      {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily?.date===today()?daily:null} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob")).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day")}} onShare={()=>setSheet("share")}/>:null}
+      {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily?.date===today()?{...daily,intradayTraffic:intraday.snapshot}:null} intradayControl={intraday} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob")).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day")}} onShare={()=>setSheet("share")}/>:null}
       {tab==="team"&&overview?<TeamScreen view={teamView} setView={setTeamView} incentiveDates={activeDates} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
       {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly} weeklySummary={weeklySummary} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
       {tab==="admin"?<AdminScreen initialTab={adminStart} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
@@ -814,7 +819,7 @@ function DailyCategorySheet({date,kind,open,onClose}:{date:string;kind:"device"|
  </Sheet>
 }
 
-function SalesScreen({mode,setMode,daily,summary,loadError,onRetry,period,periodMode,selectedWeek,activeRange,onStaff,onDay,onShare}:{mode:SalesMode;setMode:(v:SalesMode)=>void;daily:Daily|null;summary:DailySummary|null;loadError:string;onRetry:()=>void;period:string;periodMode:"month"|"week";selectedWeek:string;activeRange:{from:string;to:string}|null;onStaff:(s:Staff)=>void;onDay:(r:DailyRow)=>void;onShare:()=>void}){
+function SalesScreen({mode,setMode,daily,intradayControl,summary,loadError,onRetry,period,periodMode,selectedWeek,activeRange,onStaff,onDay,onShare}:{mode:SalesMode;setMode:(v:SalesMode)=>void;daily:Daily|null;intradayControl:IntradayController;summary:DailySummary|null;loadError:string;onRetry:()=>void;period:string;periodMode:"month"|"week";selectedWeek:string;activeRange:{from:string;to:string}|null;onStaff:(s:Staff)=>void;onDay:(r:DailyRow)=>void;onShare:()=>void}){
  const[showTodayDetail,setShowTodayDetail]=useState(false),[dailyCard,setDailyCard]=useState<"overall"|"device"|"accessories"|"vas">("overall"),[metricPick,setMetricPick]=useState<"upt"|"invoice"|"qty"|null>(null),[metricDetail,setMetricDetail]=useState<any>(null),[metricBusy,setMetricBusy]=useState(false),[invoiceDetail,setInvoiceDetail]=useState<any>(null),[categoryPick,setCategoryPick]=useState<"device"|"accessories"|"vas"|null>(null),[dailyLobPick,setDailyLobPick]=useState<{label:string;key:"iphone"|"mac"|"ipad"|"watch"|"airpods"}|null>(null),[dailyVasPick,setDailyVasPick]=useState<{label:string;key:"qoala"|"telkomsel"|"xl"|"indosat"}|null>(null),[dailyDrillStaff,setDailyDrillStaff]=useState<Staff|null>(null),[dailyProductDetail,setDailyProductDetail]=useState<any>(null),[dailyVasDetail,setDailyVasDetail]=useState<any>(null),[dailyProductBusy,setDailyProductBusy]=useState(false),[dailyVasBusy,setDailyVasBusy]=useState(false);
  const ach=daily?.total.target?daily.total.amount/daily.total.target*100:0,device=daily?Math.max(0,daily.total.amount-daily.total.accessories-daily.total.vas):0,deviceTarget=daily?Math.max(0,daily.total.target-daily.total.accTarget-daily.total.vasTarget):0,accAch=daily?.total.accTarget?daily.total.accessories/daily.total.accTarget*100:0,vasAch=daily?.total.vasTarget?daily.total.vas/daily.total.vasTarget*100:0;
  const dailyCardData=dailyCard==="device"?{label:"Device Today",actual:device,target:deviceTarget,achievement:deviceTarget?device/deviceTarget*100:0,detail:"device" as const}:dailyCard==="accessories"?{label:"ACC Today",actual:Number(daily?.total.accessories||0),target:Number(daily?.total.accTarget||0),achievement:accAch,detail:"accessories" as const}:dailyCard==="vas"?{label:"VAS Today",actual:Number(daily?.total.vas||0),target:Number(daily?.total.vasTarget||0),achievement:vasAch,detail:"vas" as const}:{label:"Sales Today",actual:Number(daily?.total.amount||0),target:Number(daily?.total.target||0),achievement:ach,detail:null};
@@ -866,7 +871,7 @@ function SalesScreen({mode,setMode,daily,summary,loadError,onRetry,period,period
       <Card className="m238m-sales-status"><span>Gap {dailyCard==="overall"?"Hari Ini":dailyCardData.label.replace(" Today","")}</span><strong>{money.format(dailyCardGap)}</strong><small>{dailyCardGap>0?"Sisa ke target":"Sudah achieve"}</small></Card>
     </div>
 
-    <IntradayTrafficCard report={daily}/>
+    <IntradayTrafficCard report={daily} control={intradayControl}/>
     {dailyCard==="accessories"?<MobileDailyAccVendors date={daily.date} updatedAt={daily.fastUpdatedAt} accTotal={daily.total.accessories} staff={daily.staff}/>:<>
     <div className="m238m-section-head"><h2>Breakdown Hari Ini</h2><span>Value</span></div>
     <div className="m238m-sales-breakdown">
