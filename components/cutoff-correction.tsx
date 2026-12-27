@@ -18,8 +18,9 @@ export default function CutoffCorrection({date,store,line,demo=false,demoExpecte
  };
  if(line.occurrences!==1||store!=="M238")return <p className="text-xs text-amber-700">Baris tidak unik atau bukan M238. Koreksi otomatis dikunci.</p>;
  return <div className="space-y-2 border-t pt-2">
- {!open?<button type="button" onClick={()=>setOpen(true)} className="min-h-11 w-full rounded-lg border border-blue-300 text-sm font-bold text-blue-700 dark:text-blue-200">Perbaiki baris ini (SPV)</button>:<>
- <p className="text-xs">Masukkan Qty dan nominal dari invoice POS asli. Sistem hanya menerima nilai yang didukung sumber RAW/SPW. Bukti dan nilai lama akan diarsipkan, bukan menghapus invoice.</p>
+ {!open?<button type="button" onClick={()=>{setOpen(true);if(demoExpected){setQty(String(demoExpected.qty));setAmount(String(demoExpected.amount))}}} className="min-h-11 w-full rounded-lg border border-blue-300 text-sm font-bold text-blue-700 dark:text-blue-200">Perbaiki baris ini (SPV)</button>:<>
+ {demoExpected&&<p className="text-xs font-bold text-blue-700">{demo?"Contoh bukti POS":"Saran dari sumber pembanding"}: {demoExpected.qty} qty · {money(demoExpected.amount)}. {demo?"Gunakan referensi DEMO-POS-1.":"Wajib verifikasi invoice asli."}</p>}
+ <p className="text-xs">Cek saran Qty dan nominal terhadap invoice POS asli, lalu sesuaikan jika perlu. Sistem hanya menerima nilai yang didukung sumber RAW/SPW. Bukti dan nilai lama akan diarsipkan, bukan menghapus invoice.</p>
  <label className="block text-xs font-bold">Qty di POS<input aria-label="Qty asli POS" disabled={busy} type="number" min={1} step={1} value={qty} onChange={e=>{setQty(e.target.value);reset()}} className="block min-h-11 w-full rounded-lg border p-2"/></label>
  <label className="block text-xs font-bold">Nominal di POS (Rp)<input aria-label="Nominal asli POS" disabled={busy} type="number" min={1} step={1} value={amount} onChange={e=>{setAmount(e.target.value);reset()}} className="block min-h-11 w-full rounded-lg border p-2"/></label>
  <label className="block text-xs font-bold">Bukti (nomor referensi invoice POS)<input aria-label="Bukti invoice POS" disabled={busy} maxLength={160} value={evidence} onChange={e=>{setEvidence(e.target.value);reset()}} className="block min-h-11 w-full rounded-lg border p-2"/></label>

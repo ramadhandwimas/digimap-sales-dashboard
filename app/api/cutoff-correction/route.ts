@@ -4,7 +4,7 @@ import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {isStoreSpv} from "@/lib/spv-access";
 import {isLoginDesignPreview} from "@/lib/m238-login-preview";
 import {getSheetRangesFresh,sheetReadRequest,sheetRequestOnce} from "@/lib/google-sheets";
-import {COPAS_ID,acquireCopasLock,releaseCopasLock,readCopasInvoiceSnapshot,readRemovedInvoiceFingerprints,unlock} from "@/lib/copas-invoice-store";
+import {COPAS_ID,acquireCopasLock,releaseCopasLock,readCopasInvoiceSnapshot,readRemovedInvoiceFingerprints,readRawExchangeColumn,unlock} from "@/lib/copas-invoice-store";
 import {SPW_MASTER_ID,acquireSpwLock,releaseSpwLock} from "@/lib/spw-store";
 import {GROSS_SHEET} from "@/lib/exchange-detail";
 import {readExchangeHistory} from "@/lib/exchange-archive-store";
@@ -14,7 +14,7 @@ import {planExactCorrection,type CorrectionSelection} from "@/lib/m238-cutoff-co
 import {refreshDailySummaryPeriods} from "@/lib/m238-daily-summary-cache";
 const AUDIT="Data Copas Correction Audit",HEADERS=["At","Actor NIK","Plan ID","Row","Evidence","Before Qty","Before Amount","After Qty","After Amount","Original A:Q"];
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"cache-control":"private, no-store"}});
-const eligibleHost=(host:string)=>host==="m238-dashboard.vercel.app"||host==="m238.netlify.app"||host==="m238-digimap-pim2-dashboard.ramadhandwimas13.workers.dev"||host==="m238.ramadhandwimas13.workers.dev";
+const eligibleHost=(host:string)=>host==="m238-dashboard.vercel.app"&&process.env.VERCEL_ENV==="production";
 export async function POST(req:NextRequest){
  if(isLoginDesignPreview()||!eligibleHost(req.nextUrl.hostname))return json({error:"Koreksi hanya tersedia di dashboard production."},403);
  if(req.headers.get("origin")!==req.nextUrl.origin)return json({error:"Asal permintaan tidak valid."},403);
@@ -32,6 +32,9 @@ export async function POST(req:NextRequest){
   const [normalized,spw238,spw996]=await getSheetRangesFresh(SPW_MASTER_ID,["'SALES DASHBOARD DATA'!A2:Q65537","'SPW M238'!A2:C65537","'SPW M996'!A2:C65537"],email,key);
   const active=expandActiveSpwForCutoff(normalized||[],spw238||[],spw996||[]);
   const {history}=await readExchangeHistory(creds),excluded=archiveExclusions(history);
+  const exchangeColumn=await readRawExchangeColumn(creds,snapshot.sheets);
+  const invoiceKey=(v:unknown)=>String(v??"").replace(/\u00a0/g," ").replace(/[\u200B-\u200D\u2060\uFEFF]/g,"").trim().toUpperCase();
+  if(exchangeColumn.some(r=>invoiceKey(r[0])===invoiceKey(input?.invoice)))throw Error("Invoice tercatat di kolom exchange RAW. Gunakan alur exchange/cancel, bukan koreksi Cut Off.");
   const plan=planExactCorrection(input,snapshot.rows,raw||[],active,excluded);
   const removed=await readRemovedInvoiceFingerprints(creds,snapshot.sheets);
   if([plan.fingerprint,plan.referenceFingerprint,plan.activeFingerprint].some(f=>removed.includes(f))||isCutoffVoucher(plan.original))throw Error("Invoice ini sudah diarsipkan atau voucher.");
@@ -55,7 +58,9 @@ export async function POST(req:NextRequest){
   let result;try{result=await sheetRequestOnce(COPAS_ID,":batchUpdate",email,key,{method:"POST",body:JSON.stringify({requests})})}catch{uncertain=true;throw Error("Hasil koreksi belum terkonfirmasi. Jangan ulangi; cek arsip dan Data Copas dulu.")}
   if(!result.ok){if(result.status===408||result.status>=500)uncertain=true;throw Error(uncertain?"Hasil koreksi belum terkonfirmasi. Cek Data Copas dulu.":"Google Sheets menolak koreksi. Tidak ada batch yang diulang.")}
   copasOwner="";
-  let summaryWarning=false;try{await refreshDailySummaryPeriods([input.date.slice(0,7)],creds)}catch{summaryWarning=true}
+  let summaryWarning=false;
+  try{await releaseSpwLock(creds,spwOwner);spwOwner=""}catch{summaryWarning=true}
+  if(!spwOwner)try{await refreshDailySummaryPeriods([input.date.slice(0,7)],creds)}catch{summaryWarning=true}
   return json({ok:true,...publicPlan,summaryWarning,message:summaryWarning?"Koreksi tersimpan, ringkasan perlu dimuat ulang.":"Koreksi tersimpan dan diarsipkan. Cek Cut Off kembali."});
  }catch(e){return json({error:e instanceof Error?e.message:"Koreksi belum berhasil."},uncertain?503:409)}
  finally{if(copasOwner&&!uncertain)await releaseCopasLock(creds,copasOwner).catch(()=>{});if(spwOwner)await releaseSpwLock(creds,spwOwner).catch(()=>{})}
