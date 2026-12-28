@@ -9,7 +9,7 @@ import type {IntradayTrafficSnapshot} from "@/lib/m238-intraday-traffic";
 import HomeAchievementShare from "@/components/home-achievement-share";
 import ThirdPartyPhoto from "@/components/m238-third-party-photo";
 import {thirdPartyPhotoPeriod} from "@/lib/m238-third-party-picture";
-import type {WeekPeriod} from "@/lib/m238-week-periods";
+import {appleFiscalWeek,normalizeWeekLabel,type WeekPeriod} from "@/lib/m238-week-periods";
 import {isCopasActivity,thirdPartyTargets} from "@/lib/m238-third-party";
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from "react";
 import HomeClosingReminder from "@/components/home-closing-reminder";
@@ -186,6 +186,15 @@ export default function MobileDashboardApp(){
   useEffect(()=>{const url=new URL(window.location.href),section=url.searchParams.get("section");if(section==="settings"){setReturnCashier(false);setReturnSettings(true);setTab("more");setSheet(null);url.searchParams.delete("section");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}else if(section==="kasir"){setReturnCashier(true);setTab("more");url.searchParams.delete("section");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}},[]);
   const[moreTaskBusy,setMoreTaskBusy]=useState(false),[teamView,setTeamView]=useState<TeamView>("achievement");
   const[tab,setTab]=useState<Tab>("home"),[period,setPeriod]=useState(periodNow()),[draftPeriod,setDraftPeriod]=useState(periodNow()),[periodMode,setPeriodMode]=useState<"month"|"week">("month"),[draftPeriodMode,setDraftPeriodMode]=useState<"month"|"week">("month"),[selectedWeek,setSelectedWeek]=useState(""),[draftWeek,setDraftWeek]=useState(""),[activeRange,setActiveRange]=useState<{from:string;to:string}|null>(null),[sheet,setSheet]=useState<SheetName>(null),[moreKind,setMoreKind]=useState(""),[moreData,setMoreData]=useState<any>(null),[moreBusy,setMoreBusy]=useState(false);
+  const[calendarWeekStart,setCalendarWeekStart]=useState(()=>appleFiscalWeek(today()).from);
+  const reportWeekStart=periodMode==="week"&&activeRange?activeRange.from:calendarWeekStart;
+  useEffect(()=>{
+    const update=()=>setCalendarWeekStart(appleFiscalWeek(today()).from);
+    const timer=window.setInterval(update,60000);
+    document.addEventListener("visibilitychange",update);
+    window.addEventListener("focus",update);
+    return()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",update);window.removeEventListener("focus",update)};
+  },[]);
   const[weekPeriods,setWeekPeriods]=useState<WeekPeriod[]>([]),[weekPeriodsState,setWeekPeriodsState]=useState<"idle"|"loading"|"ready"|"error">("idle");
   const[overviewResult,setOverviewResult]=useState<{url:string;data:Overview}|null>(null),[fullOverviewResult,setFullOverviewResult]=useState<{period:string;data:Overview}|null>(null),[trafficResult,setTrafficResult]=useState<{url:string;data:Traffic}|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summary,setSummary]=useState<DailySummary|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
   const[homeMode,setHomeMode]=useState<HomeMode>("monthly"),[salesMode,setSalesMode]=useState<SalesMode>("daily"),[reportMode,setReportMode]=useState<ReportMode>("weekly"),[teamFilter,setTeamFilter]=useState("all"),[adminStart,setAdminStart]=useState<"soh"|"bnpl">("soh"),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(""),[dark,setDark]=useState(false),[themePreset,setThemePreset]=useState<ThemePreset>("classic"),[motionPreset,setMotionPreset]=useState<MotionPreset>("smooth"),[motionStyle,setMotionStyle]=useState<MotionStyle>("clean"),[fontPreset,setFontPreset]=useState<FontPreset>("system");
@@ -296,14 +305,22 @@ export default function MobileDashboardApp(){
     try{return await swrJson<DailySummary>(force?`${url}&refresh=1`:url,180000,(data,meta)=>{if(isCurrent()){setSummary(data);if(data.staleWarning)dirtyViews.current.summary=true;setSummaryError(data.staleWarning||(meta.stale?"Menampilkan data terakhir sementara sinkronisasi berjalan.":includeFocus?data.focusWarning:"")||"")}}, {force:force||revalidate,scope:"summary",timeoutMs:30000,retries:0,onRefreshError:warn})}
     catch(e){warn();throw e}
   },[periodMode,activeRange,activeDates]);
+  const weeklyRequest=useRef(0),weeklySummaryAnchor=useRef("");
   const loadWeekly=useCallback(async(force=false)=>{
-    const url="/api/weekly-stable";
-    const w=await cachedJson<Weekly>(url,180000,force);setWeekly(w);
+    const seq=++weeklyRequest.current,isCurrent=()=>seq===weeklyRequest.current;
+    const url=`/api/weekly-stable?weekStart=${reportWeekStart}`;
+    setWeekly(previous=>previous?.periodB?.start===reportWeekStart?previous:null);
+    if(weeklySummaryAnchor.current!==reportWeekStart){setWeeklySummary(null);weeklySummaryAnchor.current=reportWeekStart}
+    const w=await cachedJson<Weekly>(url,180000,force);
+    if(w.periodB?.start!==reportWeekStart)throw new Error("Week belum sesuai kalender");
+    if(!isCurrent())return w;
+    setWeekly(w);
     if(w.periodB?.start&&w.periodB?.end){
-      const s=await cachedJson<DailySummary>(`/api/daily-summary-fast?from=${w.periodB.start}&to=${w.periodB.end}&mode=range&focus=0`,180000,force,{timeoutMs:30000,retries:0});setWeeklySummary(s);
+      const summary=await cachedJson<DailySummary>(`/api/daily-summary-fast?from=${w.periodB.start}&to=${w.periodB.end}&mode=range&focus=0&sfDailyRev=1`,180000,force,{timeoutMs:30000,retries:0});
+      if(isCurrent())setWeeklySummary(summary);
     }
     return w;
-  },[]);
+  },[reportWeekStart]);
   const loadFeedback=useCallback(async(force=false)=>{
     const periods=periodMode==="week"&&activeRange?[...new Set([activeRange.from.slice(0,7),activeRange.to.slice(0,7)])]:[period];
     const parts=await Promise.all(periods.map(p=>cachedJson<Feedback>(`/api/feedback?period=${p}`,180000,force)));
@@ -333,7 +350,7 @@ export default function MobileDashboardApp(){
   },[overview]);
 
   useEffect(()=>{if(tab!=="sales")return;if(salesMode==="daily")void loadDaily().catch(()=>undefined);if(salesMode==="summary"||salesMode==="lob")void loadSummary(false,salesMode==="lob",salesMode==="summary").catch(()=>undefined)},[tab,salesMode,loadDaily,loadSummary]);
-  useEffect(()=>{if(tab!=="report")return;if(reportMode==="weekly")void loadWeekly();if(reportMode==="feedback")void loadFeedback();if(reportMode==="cx")void loadCx()},[tab,reportMode,loadWeekly,loadFeedback,loadCx]);
+  useEffect(()=>{if(tab!=="report")return;if(reportMode==="weekly")void loadWeekly().catch(()=>undefined);if(reportMode==="feedback")void loadFeedback();if(reportMode==="cx")void loadCx()},[tab,reportMode,loadWeekly,loadFeedback,loadCx]);
   const loadWeekPeriods=useCallback(async(force=false)=>{
     setWeekPeriodsState("loading");
     try{
@@ -530,14 +547,14 @@ export default function MobileDashboardApp(){
       <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}>{tab==="home"?<HomeClosingReminder onOpen={()=>{setSalesMode("champion");setTab("sales");window.scrollTo(0,0)}}/>:null}<TransactionQueueShortcut count={homeQueue?homeQueue.waiting+homeQueue.checking:undefined}/>{tab!=="home"?<button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button>:null}<button onClick={()=>{if(["home","sales","team","report"].includes(tab))void pull.trigger().catch(()=>undefined);else{clearDailyPhoto();void refresh()}}} aria-label="Refresh" disabled={pull.busy}><RefreshCw size={19} className={pull.busy?"spin":""}/></button><PullRefreshIndicator distance={pull.distance} busy={pull.busy&&(!loading||!!overview)}/></div>
     </header>
     <main className="m238m-content">
-      {tab==="sales"&&salesMode==="champion"?null:<div className="m238m-period-row"><button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(weekly?.labelB||"Week berjalan")}</small><ChevronRight size={15}/></button>{tab==="home"?<button className="m238m-period-share" onClick={()=>setSheet("share")} aria-label="Share Daily Achievement"><Share2 size={18}/></button>:null}</div>}
+      {tab==="sales"&&salesMode==="champion"?null:<div className="m238m-period-row"><button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(normalizeWeekLabel(appleFiscalWeek(calendarWeekStart).label)||"Week berjalan")}</small><ChevronRight size={15}/></button>{tab==="home"?<button className="m238m-period-share" onClick={()=>setSheet("share")} aria-label="Share Daily Achievement"><Share2 size={18}/></button>:null}</div>}
 
       {error&&(tab==="home"||tab==="team"||tab==="report")?<Card className="m238m-error">{error}</Card>:null}
       {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
       {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
       {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily?.date===today()?{...daily,intradayTraffic:intraday.snapshot}:null} intradayControl={intraday} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob")).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day");void loadSummary(false,false,true).catch(()=>undefined)}} onShare={()=>setSheet("share")}/>:null}
       {tab==="team"&&overview?<TeamScreen view={teamView} setView={setTeamView} incentiveDates={activeDates} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
-      {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly} weeklySummary={weeklySummary} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
+      {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly?.periodB?.start===reportWeekStart?weekly:null} weeklySummary={weekly?.periodB?.start===reportWeekStart?weeklySummary:null} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
       {tab==="admin"?<AdminScreen initialTab={adminStart} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
       {tab==="more"?<MoreScreen initialScreen={returnCashier?"kasir":returnSettings?"settings":"menu"} theme={themePreset} motion={motionPreset} motionStyle={motionStyle} font={fontPreset} onTheme={applyTheme} onMotion={applyMotion} onMotionStyle={applyMotionStyle} onFont={applyFont} onAction={handleMore} onBusyChange={setMoreTaskBusy} onChanged={refreshSettingsData} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
     </main>

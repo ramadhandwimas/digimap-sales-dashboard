@@ -1,49 +1,42 @@
 export type WeekPeriod={id:string;label:string;year:string;from:string;to:string};
 
-// Calendar only: no amounts, staff identities, exchange state, or report aggregation.
-export function buildWeekPeriods(dates:unknown[],labels:unknown[],stores:unknown[]){
- const byWeek=new Map<string,{label:string;year:string;first:string}>();
+// Calendar only: use transaction dates as identity, not the presence of a Sheet label.
+export function normalizeWeekLabel(raw:unknown):string{
+ const match=String(raw??"").trim().match(/^-?\s*week\s+(0?[1-9]|1[0-4])\s+q([1-4])$/i);
+ return match?`Week ${Number(match[1])} Q${match[2]}`:"";
+}
+export function jakartaDate(now=new Date()):string{
+ return new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Asia/Jakarta"}).format(now);
+}
+export function buildWeekPeriods(dates:unknown[],labels:unknown[],stores:unknown[]):WeekPeriod[]{
+ const windows=new Map<string,{period:WeekPeriod;recorded:boolean}>();
  const seenDates=new Map<unknown,string>();
- const seenLabels=new Map<unknown,string>();
- let priorRawDate:unknown,priorRawLabel:unknown;
+ const fiscalDates=new Map<string,WeekPeriod>();
  for(let i=0;i<dates.length;i++){
-  if(stores[i]!=="M238"&&String(stores[i]??"").trim().toUpperCase()!=="M238")continue;
-  const raw=dates[i],rawLabel=labels[i];
-  if(raw===priorRawDate&&rawLabel===priorRawLabel)continue;
-  priorRawDate=raw;priorRawLabel=rawLabel;
-  let label=seenLabels.get(rawLabel);
-  if(label===undefined){
-   const match=String(rawLabel??"").trim().match(/^-?\s*week\s+(0?[1-9]|1[0-4])\s+q([1-4])$/i);
-   label=match?`Week ${match[1]} Q${match[2]}`:"";
-   if(seenLabels.size<256)seenLabels.set(rawLabel,label);
-  }
-  if(!label)continue;
+  if(String(stores[i]??"").trim().toUpperCase()!=="M238")continue;
+  const raw=dates[i];
   let date=seenDates.get(raw);
   if(date===undefined){
    const value=String(raw??"").trim();
    const match=value.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+   const expected=match?`${match[3]}-${match[2].padStart(2,"0")}-${match[1].padStart(2,"0")}`:value.slice(0,10);
    const d=typeof raw==="number"&&raw>=36526&&raw<=73050
     ?new Date(Date.UTC(1899,11,30)+Math.floor(raw)*86400000)
-    :new Date((match?`${match[3]}-${match[2].padStart(2,"0")}-${match[1].padStart(2,"0")}`:value.slice(0,10))+"T00:00:00Z");
+    :new Date(expected+"T00:00:00Z");
    date=Number.isFinite(+d)?d.toISOString().slice(0,10):"";
+   if(typeof raw!=="number"&&date!==expected)date="";
    if(seenDates.size<5000)seenDates.set(raw,date);
   }
   if(!date)continue;
-  const year=date.slice(0,4),id=`${year}:${label}`,prior=byWeek.get(id);
-  if(!prior||date<prior.first)byWeek.set(id,{label,year,first:date});
+  let fiscal=fiscalDates.get(date);if(!fiscal){fiscal=appleFiscalWeek(date);fiscalDates.set(date,fiscal)}
+  const year=fiscal.from.slice(0,4),prior=windows.get(fiscal.from);
+  const rawMatch=String(labels[i]??"").trim().match(/^-?\s*week\s+(0?[1-9]|1[0-4])\s+q([1-4])$/i);
+  const recorded=Boolean(rawMatch);
+  const label=rawMatch?`Week ${rawMatch[1]} Q${rawMatch[2]}`:normalizeWeekLabel(fiscal.label);
+  if(!prior||(recorded&&!prior.recorded))windows.set(fiscal.from,{period:{id:`${year}:${label}`,label,year,from:fiscal.from,to:fiscal.to},recorded});
  }
- const periods:WeekPeriod[]=[];
- const windows=new Set<string>();
- for(const {label,year,first} of [...byWeek.values()].sort((a,b)=>a.first.localeCompare(b.first))){
-  const anchor=new Date(first+"T00:00:00Z"),start=+anchor-anchor.getUTCDay()*86400000;
-  const from=new Date(start).toISOString().slice(0,10),to=new Date(start+6*86400000).toISOString().slice(0,10);
-  // The same fiscal week can start in December and end in January.
-  const windowKey=`${from}:${label}`;if(windows.has(windowKey))continue;
-  windows.add(windowKey);periods.push({id:`${year}:${label}`,label,year,from,to});
- }
- return periods;
+ return [...windows.values()].map(x=>x.period).sort((a,b)=>a.from.localeCompare(b.from));
 }
-
 // Apple's fiscal year begins on the Sunday after the last Saturday in
 // September. A 53-week year has its extra week in Q1.
 // Reference: https://investor.apple.com/faq/ (FY 2027: 27 Sep 2026–25 Sep 2027).
@@ -80,4 +73,30 @@ export function appleWeeksInMonth(period:string,recorded:readonly WeekPeriod[]=[
 export function appleWeekOption(w:WeekPeriod){
  const fmt=(d:string,withMonth=true)=>new Date(d+"T00:00:00Z").toLocaleDateString("id-ID",{day:"numeric",...(withMonth?{month:"short" as const}:{}),timeZone:"UTC"});
  return `${w.label} · ${fmt(w.from,w.from.slice(0,7)!==w.to.slice(0,7))}–${fmt(w.to)}`;
+}
+
+// Always expose the current fiscal week even when Data Copas has no label or sales yet.
+export function calendarWeekWithLabel(iso:string,recorded:readonly WeekPeriod[]=[]):WeekPeriod{
+ const fiscal=appleFiscalWeek(iso),existing=recorded.find(w=>w.from===fiscal.from&&w.to===fiscal.to&&normalizeWeekLabel(w.label)===normalizeWeekLabel(fiscal.label));
+ const label=existing?.label??normalizeWeekLabel(fiscal.label);
+ return {id:`${fiscal.year}:${label}`,label,year:fiscal.year,from:fiscal.from,to:fiscal.to};
+}
+export function weekPeriodsWithCurrent(recorded:readonly WeekPeriod[],now=jakartaDate()):WeekPeriod[]{
+ const previousDate=fiscalIso(Date.parse(appleFiscalWeek(now).from)-7*fiscalDay);
+ const map=new Map(recorded.map(w=>[w.from,w]));
+ for(const day of [previousDate,now]){
+  const w=calendarWeekWithLabel(day,recorded);map.set(w.from,w);
+ }
+ return [...map.values()].sort((a,b)=>a.from.localeCompare(b.from));
+}
+export function resolveReportWeeks(recorded:readonly WeekPeriod[],params:URLSearchParams,now=jakartaDate()){
+ const available=weekPeriodsWithCurrent(recorded,now),anchor=params.get("weekStart")||now;
+ const validAnchor=/^20\d{2}-\d{2}-\d{2}$/.test(anchor)&&Number.isFinite(Date.parse(anchor+"T00:00:00Z"))&&fiscalIso(Date.parse(anchor+"T00:00:00Z"))===anchor?anchor:now;
+ const fiscalB=calendarWeekWithLabel(validAnchor,available);
+ const fiscalA=calendarWeekWithLabel(fiscalIso(Date.parse(fiscalB.from)-7*fiscalDay),available);
+ const find=(label:string,year:string)=>[...available].reverse().find(w=>normalizeWeekLabel(w.label)===normalizeWeekLabel(label)&&(!year||w.year===year));
+ const b=params.get("to")?find(params.get("to")!,params.get("toYear")||"")??fiscalB:fiscalB;
+ const a=params.get("from")?find(params.get("from")!,params.get("fromYear")||"")??fiscalA:
+    b.from===fiscalB.from?fiscalA:calendarWeekWithLabel(fiscalIso(Date.parse(b.from)-7*fiscalDay),available);
+ return {a,b,available};
 }

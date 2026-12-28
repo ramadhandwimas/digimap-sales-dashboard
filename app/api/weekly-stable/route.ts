@@ -5,19 +5,9 @@ function orderedWeeks(values:unknown){return Array.isArray(values)?[...new Set(v
 async function read(req:NextRequest){const response=await legacyWeeklyGet(req),body=await response.json();return{response,body}}
 export async function GET(req:NextRequest){
  try{
-  const requestedFrom=req.nextUrl.searchParams.get("from")||"",requestedTo=req.nextUrl.searchParams.get("to")||"";
-  let {response,body}=await read(req);
+  const {response,body}=await read(req);
   if(!response.ok)return NextResponse.json(body,{status:response.status,headers:{"cache-control":"no-store"}});
-  let available=orderedWeeks(body.availableWeeks);
-  if(!requestedFrom&&!requestedTo&&available.length){
-   const to=available.at(-1)||"",from=available.at(-2)||to;
-   if(body.labelA!==from||body.labelB!==to){
-    const url=req.nextUrl.clone();url.searchParams.set("from",from);url.searchParams.set("to",to);url.searchParams.set("normalized","1");
-    const rerun=await read(new NextRequest(url,req));response=rerun.response;body=rerun.body;
-    if(!response.ok)return NextResponse.json(body,{status:response.status,headers:{"cache-control":"no-store"}});
-    available=orderedWeeks(body.availableWeeks);
-   }
-  }
-  return NextResponse.json({...body,availableWeeks:available},{headers:{"cache-control":"no-store"}});
+  // The report builder resolves the active fiscal date window; do not override it with latest populated Sheet labels.
+  return NextResponse.json({...body,availableWeeks:orderedWeeks(body.availableWeeks)},{headers:{"cache-control":"no-store"}});
  }catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Weekly Report gagal dibaca"},{status:500,headers:{"cache-control":"no-store"}})}
 }
