@@ -110,3 +110,31 @@
 .m238m-more-direct .m238m-direct-menu :is(button,a.m238-spv-menu)>.m238m-direct-icon{display:grid;place-items:center;gap:0;flex:none;transform:none}
 .m238m-more-direct .m238m-direct-menu .m238m-direct-icon>svg{display:block;width:19px;height:19px;flex:none;transform:none}
 .m238m-more-direct .m238m-direct-menu :is(button,a.m238-spv-menu)>.m238m-direct-copy{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;gap:4px}
+
+/* Settings uses the active mobile palette and card system, not a second theme.
+   Only settings containers and neutral controls are mapped; metric and alert colors stay semantic. */
+.m238m-app .m238-settings{font-family:inherit;gap:16px;animation:m238SettingsEnter min(var(--motion-normal,200ms),220ms) ease-out both}
+@keyframes m238SettingsEnter{from{opacity:.82;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.m238m-app[data-motion="instant"] .m238-settings{animation:none}
+@media(prefers-reduced-motion:reduce){.m238m-app .m238-settings{animation:none!important}}
+.m238m-app .m238-settings-heading{padding:0 0 4px}
+.m238m-app .m238-settings-heading>button{border-radius:calc(var(--m-radius,18px) * .72);box-shadow:0 1px 2px rgba(0,0,0,.025)}
+.m238m-app .m238-settings :is(.m238-settings-list,.m238-settings-form){border-radius:var(--m-radius,18px);background:var(--m-surface);border-color:var(--m-line);box-shadow:0 1px 2px rgba(0,0,0,.025)}
+.m238m-app .m238-settings-list>button:active,.m238m-app .m238-settings-heading>button:active{background:var(--m-surface2)}
+.m238m-app .m238-settings-list button,.m238m-app .m238-theme-options button{font-family:inherit;transition:background var(--motion-fast,120ms),border-color var(--motion-fast,120ms)}
+.m238m-app .m238-settings-tool :is(.bg-white,.bg-slate-950,.bg-slate-900){background:var(--m-surface);color:var(--m-text)}
+.m238m-app .m238-settings-tool :is(.bg-gray-50,.bg-slate-50,.bg-slate-100){background:var(--m-surface2);color:var(--m-text)}
+.m238m-app .m238-settings-tool :is(.text-slate-400,.text-slate-500,.text-slate-600,.text-gray-500,.text-gray-600){color:var(--m-secondary)}
+.m238m-app .m238-settings-tool :is(.text-blue-600,.text-blue-700){color:var(--m-blue)}
+.m238m-app .m238-settings-tool button.bg-blue-600{background:var(--m-blue);color:var(--m-settings-on-accent,#fff)}
+.m238m-app:is([data-theme="midnight"],[data-theme="graphite"],[data-theme="mono"],[data-theme="mecha"],[data-theme="alliance"]) .m238-settings{--m-settings-on-accent:#101114}
+.m238m-app .m238-settings-tool :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea){background-color:var(--m-surface);color:var(--m-text);border-color:var(--m-line);font-family:inherit}
+.m238m-app .m238-settings-tool .m238-settings-form>.rounded-xl.border{background:var(--m-surface2);border-color:var(--m-line);border-radius:calc(var(--m-radius,18px) * .72)}
+.m238m-app .m238-settings-tool .m238-settings-form progress{accent-color:var(--m-blue)}
+.m238m-app .m238-settings-loading{display:grid;gap:10px}
+.m238m-app .m238-theme-options{gap:10px}
+.m238m-app .m238-theme-options>button{grid-template-columns:52px minmax(0,1fr) 18px;min-height:70px;border-radius:var(--m-radius,18px);padding:11px 13px}
+.m238m-app .m238-theme-options>button.selected{border-color:var(--m-blue);background:color-mix(in srgb,var(--m-blue) 6%,var(--m-surface))}
+.m238m-app .m238-theme-options>button>svg{color:var(--m-blue)}
+.m238-theme-mini-preview{width:52px;height:45px;border:1px solid var(--m-line);border-radius:10px;display:grid;grid-template-rows:1fr 5px;gap:4px;padding:7px;overflow:hidden}
+.m238-theme-mini-preview>span{border-radius:4px}

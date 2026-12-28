@@ -9,7 +9,7 @@ const require=createRequire(import.meta.url);
 function load(file,mocks={}){const code=ts.transpileModule(fs.readFileSync(new URL(`../${file}`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;const loaded={exports:{}};new Function('require','module','exports',code)(id=>mocks[id]?{__esModule:true,...mocks[id]}:require(id),loaded,loaded.exports);return loaded.exports.default}
 const stub=()=>null;
 const Uploader=load('components/accessory-pricelist-upload.tsx',{'@/components/data-copas-repair':{default:props=>React.createElement('copas-check',props)},'@/components/accessory-master-repair':{default:props=>React.createElement('master-check',props)}});
-const More=load('components/mobile-dashboard-more.tsx',{'@/components/spv-menu-link':{default:stub},'next/dynamic':{default:()=>props=>React.createElement('tool-page',props)},'@/components/stock-request-md':{default:stub},'@/components/mobile-version-switch':{default:load('components/mobile-version-switch.tsx')}});
+const More=load('components/mobile-dashboard-more.tsx',{'@/components/spv-menu-link':{default:stub},'next/dynamic':{default:()=>props=>React.createElement('tool-page',props)},'@/components/stock-request-md':{default:stub},'@/components/mobile-version-switch':{default:load('components/mobile-version-switch.tsx')},'@/lib/m238-theme-presets':{default:load('lib/m238-theme-presets.ts')}});
 const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.children?text(node.children):'';
 const button=(view,label)=>view.root.findAllByType('button').find(node=>text(node).includes(label));
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -21,7 +21,7 @@ globalThis.window={scrollTo:()=>{},addEventListener:(...args)=>browserEvents.add
 const preview={total:1,newCount:1,deviceCount:1,accessoryCount:0,vasCount:0,existing:0,duplicates:0,ignored:0,reviewCount:0,preview:[['APPLE','APP18','iPhone 18','IPHONE','IPHONE 18','DEVICES','APPLE']],review:[],planId:'plan-1'};
 const response=(body,ok=true)=>({ok,json:async()=>body});
 
-test('Kasir opens independent tool pages, locks back while working, and Settings groups appearance controls',async()=>{
+test('Kasir opens independent tool pages, locks back while working, and Settings has a single theme selector',async()=>{
  const changes=[],busy=[];let view;
  await act(async()=>{view=create(React.createElement(More,{theme:'classic',motion:'smooth',motionStyle:'clean',font:'system',onTheme:v=>changes.push(v),onMotion:()=>{},onMotionStyle:()=>{},onFont:()=>{},onAction:()=>{},onBusyChange:v=>busy.push(v)}))});
  assert.ok(button(view,'Versi Lama'));
@@ -41,11 +41,12 @@ test('Kasir opens independent tool pages, locks back while working, and Settings
  await act(async()=>view.root.findByProps({'aria-label':'Kembali ke Kasir'}).props.onClick());
  await act(async()=>view.root.findByProps({'aria-label':'Kembali ke More'}).props.onClick());
  await act(async()=>button(view,'Settings').props.onClick());
- await act(async()=>button(view,'Tampilan').props.onClick());
- assert.equal(view.root.findAllByType('h1')[0].children.join(''),'Tampilan');
+ await act(async()=>button(view,'Tema').props.onClick());
+ assert.equal(view.root.findAllByType('h1')[0].children.join(''),'Tema');
  await act(async()=>button(view,'Midnight Pro').props.onClick());
  assert.deepEqual(changes,['midnight']);assert.deepEqual(busy,[true,false]);
- assert.ok(view.root.findAllByType('summary').some(n=>text(n)==='Pengaturan animasi lanjutan'));
+ assert.equal(view.root.findAllByType('summary').length,0);
+ assert.equal(view.root.findAllByType('button').filter(n=>n.props['aria-pressed']!==undefined).length,11);
  await act(async()=>view.unmount());
 });
 

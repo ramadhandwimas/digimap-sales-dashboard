@@ -33,7 +33,7 @@ export default function VercelLimitPanel({previewSnapshot}:{previewSnapshot?:Ver
   </div>
   {rows.length?<div style={{display:"grid",gap:8}}>{rows.map(({m,status})=><div className="rounded-xl border p-3" key={m[0]}>
    <div style={{display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:6}}><b>{metricLabel(m[0])}</b><strong>{pct(status.percent)}</strong></div>
-   <progress aria-label={metricLabel(m[0])+" terpakai"} value={Math.min(status.percent,100)} max={100} style={{width:"100%",accentColor:status.state==="critical"||status.state==="limit"?"#dc2626":status.state==="warning"?"#d97706":"#2563eb"}}/>
+   <progress aria-label={metricLabel(m[0])+" terpakai"} value={Math.min(status.percent,100)} max={100} style={{width:"100%",accentColor:status.state==="critical"||status.state==="limit"?"#dc2626":status.state==="warning"?"#d97706":"var(--m-blue,#2563eb)"}}/>
    <div style={{display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:6}}><span>{m[4]} / {formatQuota(m[0],status.limit)}</span><b>Sisa ≈ {formatQuota(m[0],status.remaining)}</b></div>
    {status.bonusActive&&m[3]>m[2]?<p className="text-xs text-slate-500">Limit normal {formatQuota(m[0],m[2])} · sementara {formatQuota(m[0],m[3])}</p>:null}
    {status.bonusActive&&m[5]&&m[5]>m[3]?<p className="text-xs">Ringkasan menampilkan {formatQuota(m[0],m[5])}; detail belum sama. Pakai batas detail yang lebih aman.</p>:null}

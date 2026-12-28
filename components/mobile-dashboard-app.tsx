@@ -29,6 +29,7 @@ import {cachedJson,swrJson,peekJsonCache,prefetchJson,abortCacheScope,clearExpir
 import MobileDailyAccVendors from "@/components/mobile-daily-acc-vendors";
 import TargetRecoveryPanel from "@/components/target-recovery-panel";
 import type {TargetRecovery} from "@/lib/target-recovery";
+import {resolveThemeId,resolveThemePackage,themeStorageValues,type ThemePreset,type MotionPreset,type MotionStyle,type FontPreset} from "@/lib/m238-theme-presets";
 
 const LobChampion=dynamic(()=>import("@/components/lob-champion"),{ssr:false,loading:()=> <div className="m238m-card">Memuat LOB Champion…</div>});
 const ReportScreen=dynamic(()=>import("@/components/mobile-dashboard-report"),{ssr:false,loading:()=> <div className="m238m-stack m238m-fade"><div className="m238m-skeleton hero"/><div className="m238m-skeleton list"/></div>});
@@ -45,10 +46,7 @@ type Tab="home"|"sales"|"team"|"report"|"admin"|"more";
 type SalesMode="daily"|"summary"|"lob"|"champion";
 type FocusMode="lob"|"vas"|"third";
 type HomeMode="monthly"|"ytd"|"compare";
-type ThemePreset="classic"|"midnight"|"aurora"|"playful"|"graphite"|"sunset"|"forest"|"mono"|"webhero"|"mecha"|"alliance";
-type MotionPreset="instant"|"minimal"|"smooth"|"dynamic"|"cinematic";
-type MotionStyle="clean"|"ios-spring"|"glass-flow"|"playful-bounce"|"executive"|"stagger"|"blur"|"elastic"|"fade-up"|"zoom-soft"|"slide-flow"|"float";
-type FontPreset="system"|"rounded"|"compact"|"modern"|"editorial"|"tech"|"soft"|"bold"|"mono";
+
 type CompareLob={lob:string;amount2025:number;amount2026:number|null;qty2025:number;qty2026:number|null;diff:number|null;growth:number|null;qtyDiff:number|null;qtyGrowth:number|null};
 type CompareMonth={month:number;period2025:string;period2026:string;amount2025:number;amount2026:number|null;qty2025:number;qty2026:number|null;diff:number|null;growth:number|null;qtyDiff:number|null;qtyGrowth:number|null;device2025:number;device2026:number|null;deviceQty2025:number;deviceQty2026:number|null;deviceDiff:number|null;deviceGrowth:number|null;deviceQtyDiff:number|null;deviceQtyGrowth:number|null;lobs:CompareLob[];started:boolean};
 type DailyShareKind="daily"|"lob"|"vas"|"acc-detail"|"vas-detail";
@@ -267,23 +265,22 @@ export default function MobileDashboardApp(){
     window.addEventListener("online",onOnline);
     return()=>{document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("online",onOnline)};
   },[tab,loadOverview]);
-  useEffect(()=>{
-    const saved=localStorage.getItem("m238-theme-preset")||"";
-    const legacyDark=localStorage.getItem("m238-theme")==="dark";
-    const allowedThemes:ThemePreset[]=["classic","midnight","aurora","playful","graphite","sunset","forest","mono","webhero","mecha","alliance"];
-    const removedTheme=saved==="natalia"||saved==="bumblebee";
-    const initial:ThemePreset=allowedThemes.includes(saved as ThemePreset)?saved as ThemePreset:removedTheme?"classic":legacyDark?"midnight":"classic";
+  // Apply a whole appearance package at once, including the root and browser chrome.
+  const applyTheme=useCallback((preset:ThemePreset)=>{
     const standalone=window.matchMedia("(display-mode: standalone)").matches||(navigator as Navigator&{standalone?:boolean}).standalone===true;
-    const defaultMotion=standalone?"minimal":"smooth";
-    const motion=(localStorage.getItem("m238-motion-preset")||defaultMotion) as MotionPreset;
-    const style=(localStorage.getItem("m238-motion-style")||"clean") as MotionStyle;
-    const font=(localStorage.getItem("m238-font-preset")||"system") as FontPreset;
-    setThemePreset(initial);setMotionPreset(["instant","minimal","smooth","dynamic","cinematic"].includes(motion)?motion:defaultMotion);
-    setMotionStyle(["clean","ios-spring","glass-flow","playful-bounce","executive","stagger","blur","elastic","fade-up","zoom-soft","slide-flow","float"].includes(style)?style:"clean");
-    setFontPreset(["system","rounded","compact","modern","editorial","tech","soft","bold","mono"].includes(font)?font:"system");
-    const isDark=initial==="midnight"||initial==="graphite"||initial==="mono"||initial==="webhero"||initial==="mecha"||initial==="alliance";setDark(isDark);document.documentElement.classList.toggle("dark",isDark);
-    if(removedTheme){localStorage.setItem("m238-theme-preset",initial);localStorage.setItem("m238-theme","light")}
+    const profile=resolveThemePackage(preset,standalone,window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    setThemePreset(preset);setFontPreset(profile.font);setMotionPreset(profile.motion);setMotionStyle(profile.style);setDark(profile.dark);
+    try{for(const [key,value] of Object.entries(themeStorageValues(preset,profile)))localStorage.setItem(key,value)}catch{}
+    document.documentElement.classList.toggle("dark",profile.dark);
+    let meta=document.querySelector('meta[name="theme-color"]') as HTMLMetaElement|null;
+    if(!meta){meta=document.createElement("meta");meta.name="theme-color";document.head.appendChild(meta)}
+    meta.content=profile.background;
   },[]);
+  useEffect(()=>{
+    let initial:ThemePreset="classic";
+    try{initial=resolveThemeId(localStorage.getItem("m238-theme-preset"),localStorage.getItem("m238-theme")==="dark")}catch{}
+    applyTheme(initial);
+  },[applyTheme]);
 
   const loadDaily=useCallback(async(force=false)=>{
     force=force||dirtyViews.current.daily;dirtyViews.current.daily=false;
@@ -414,15 +411,6 @@ export default function MobileDashboardApp(){
     if(summary)return;
     try{await loadSummary()}catch(e){setError(e instanceof Error?e.message:"Gagal memuat detail Total Sales")}
   };
-  const applyTheme=(preset:ThemePreset)=>{
-    setThemePreset(preset);localStorage.setItem("m238-theme-preset",preset);
-    const isDark=preset==="midnight"||preset==="graphite"||preset==="mono"||preset==="webhero"||preset==="mecha"||preset==="alliance";setDark(isDark);localStorage.setItem("m238-theme",isDark?"dark":"light");document.documentElement.classList.toggle("dark",isDark);
-    let meta=document.querySelector('meta[name="theme-color"]') as HTMLMetaElement|null;if(!meta){meta=document.createElement("meta");meta.name="theme-color";document.head.appendChild(meta)}
-    meta.content=preset==="midnight"?"#080b14":preset==="graphite"?"#111315":preset==="mono"?"#050505":preset==="webhero"?"#0b1020":preset==="mecha"?"#101418":preset==="alliance"?"#09111f":preset==="aurora"?"#ece9ff":preset==="playful"?"#fff7df":preset==="sunset"?"#fff1e8":preset==="forest"?"#eef6ef":"#f2f2f7";
-  };
-  const applyMotion=(preset:MotionPreset)=>{setMotionPreset(preset);localStorage.setItem("m238-motion-preset",preset)};
-  const applyMotionStyle=(preset:MotionStyle)=>{setMotionStyle(preset);localStorage.setItem("m238-motion-style",preset)};
-  const applyFont=(preset:FontPreset)=>{setFontPreset(preset);localStorage.setItem("m238-font-preset",preset)};
   const transaction=overview?.summary.invoices||0,trafficValue=traffic?.total||0,cvr=trafficValue?transaction/trafficValue*100:0,achievement=overview?.target.amount?((overview.summary.amount/overview.target.amount)*100):0;
   const teamAll=useMemo(()=>(overview?.staff||[]).filter(x=>!/digimap\.co\.id|online/i.test(`${x.name} ${x.position||""}`)).sort((a,b)=>b.amount-a.amount),[overview]);
   const team=useMemo(()=>{
@@ -556,7 +544,7 @@ export default function MobileDashboardApp(){
       {tab==="team"&&overview?<TeamScreen view={teamView} setView={setTeamView} incentiveDates={activeDates} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
       {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly?.periodB?.start===reportWeekStart?weekly:null} weeklySummary={weekly?.periodB?.start===reportWeekStart?weeklySummary:null} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
       {tab==="admin"?<AdminScreen initialTab={adminStart} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
-      {tab==="more"?<MoreScreen initialScreen={returnCashier?"kasir":returnSettings?"settings":"menu"} theme={themePreset} motion={motionPreset} motionStyle={motionStyle} font={fontPreset} onTheme={applyTheme} onMotion={applyMotion} onMotionStyle={applyMotionStyle} onFont={applyFont} onAction={handleMore} onBusyChange={setMoreTaskBusy} onChanged={refreshSettingsData} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
+      {tab==="more"?<MoreScreen initialScreen={returnCashier?"kasir":returnSettings?"settings":"menu"} theme={themePreset} onTheme={applyTheme} onAction={handleMore} onBusyChange={setMoreTaskBusy} onChanged={refreshSettingsData} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
     </main>
 
     <nav aria-label="Navigasi utama" className="m238m-bottom" style={{"--m238m-active-index":String(["home","sales","team","report","more"].indexOf(tab==="admin"?"more":tab))} as CSSProperties}>
