@@ -1248,6 +1248,12 @@ function StaffRow({staff,onClick,shortName=false}:{staff:Staff;onClick:()=>void;
  const target=staff.targets?.amount||staff.target||0,a=target?staff.amount/target*100:staff.achievement||0,gap=target?Math.max(0,target-staff.amount):staff.gap||0;
  return <button className="m238m-staff-row" onClick={onClick}><div className="m238m-avatar">{initials(staff.name)}</div><div className="m238m-staff-main"><div><strong>{shortName?dailyStaffListName(staff.name):staff.name}</strong><b>{money.format(staff.amount)}</b></div><Progress value={a}/><small>{pct(a)} • Gap {money.format(gap)} • UPT {(staff.upt||0).toFixed(1)}</small></div><ChevronRight size={17}/></button>
 }
+function TeamAttachmentRate({category,value,total}:{category:"ACC"|"VAS";value:number;total:number}){
+ const rate=Number.isFinite(value)&&Number.isFinite(total)&&total>0?value/total*100:null;
+ const threshold=category==="ACC"?10:5;
+ const label=rate===null?"—":new Intl.NumberFormat("id-ID",{minimumFractionDigits:2,maximumFractionDigits:2}).format(rate)+"%";
+ return <b className={rate===null?"":rate>=threshold?"positive":"negative"} title={`AR ${category} · target ≥ ${threshold}%`} aria-label={`AR ${category}: ${label}`}>AR {label}</b>;
+}
 function TeamScreen({view,setView,incentiveDates,rows,allRows,filter,setFilter,onStaff,period,showMonthActual}:{view:TeamView;setView:(view:TeamView)=>void;incentiveDates:{from:string;to:string};rows:Staff[];allRows:Staff[];filter:string;setFilter:(v:string)=>void;onStaff:(s:Staff)=>void;period:string;showMonthActual:boolean}){
  const[targetKind,setTargetKind]=useState<TeamTargetKind>("amount"),[showActual,setShowActual]=useState(false);
  const[targetSnap,setTargetSnap]=useState<MonthlyTeamTargets|null>(null),[targetLoading,setTargetLoading]=useState(false),[targetError,setTargetError]=useState(""),[targetRetry,setTargetRetry]=useState(0);
@@ -1310,8 +1316,8 @@ function TeamScreen({view,setView,incentiveDates,rows,allRows,filter,setFilter,o
       <Progress value={s.ar}/>
       <div className="m238m-team-metrics">
         <div><span>Device</span><b>{money.format(Number(s.device||Math.max(0,Number(s.amount||0)-Number(s.accessories||0)-Number(s.vas||0))))}</b></div>
-        <div><span>ACC</span><b>{money.format(Number(s.accessories||0))}</b></div>
-        <div><span>VAS</span><b>{money.format(Number(s.vas||0))}</b></div>
+        <div><span>ACC</span><b>{money.format(Number(s.accessories||0))}</b><TeamAttachmentRate category="ACC" value={s.accessories} total={s.amount}/></div>
+        <div><span>VAS</span><b>{money.format(Number(s.vas||0))}</b><TeamAttachmentRate category="VAS" value={s.vas} total={s.amount}/></div>
         <div><span>UPT</span><b>{(s.upt||0).toFixed(1)}</b></div>
       </div>
       <div className="m238m-team-card-foot"><span>{s.target?("Target "+money.format(s.target)):"Target mengikuti periode aktif"}</span><ChevronRight size={16}/></div>
