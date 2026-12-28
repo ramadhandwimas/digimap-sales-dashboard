@@ -35,3 +35,19 @@ export function compatibleSlotChange(current:SpwCutoffConfirmation|null,previous
  const amount=current.amount-previous.amount,invoices=current.distinctInvoices-previous.distinctInvoices;
  return {from:previous.asOf,to:current.asOf,amount,invoices,traffic:bucket.traffic,salesPerVisitor:bucket.traffic>0?amount/bucket.traffic:null};
 }
+
+// Re-reading the published SF snapshot never overwrites an already verified
+// same-date Daily total with missing or older evidence. It does not contact SF.
+export type SfRefreshOutcome="updated"|"unchanged"|"unavailable"|"superseded";
+export function reconcileSfRefresh(previous:IntradayRead|null,next:IntradayRead|null,date:string):{read:IntradayRead|null;outcome:SfRefreshOutcome}{
+ const prior=previous?.mode==="live"&&previous.date===date?previous:null;
+ const incoming=next?.mode==="live"&&next.date===date?next:null;
+ const valid=(d:SfDailyTotal|null|undefined):d is SfDailyTotal=>!!d&&d.date===date&&d.store==="M238"&&d.source==="StoreForce Dashboard Daily"&&Number.isSafeInteger(d.traffic)&&d.traffic>=0&&!!d.sourcePeriod&&Number.isFinite(Date.parse(d.capturedAt))&&(d.provenance==="authorized direct source"||d.provenance==="user screenshot");
+ const oldDaily=valid(prior?.sfDaily)?prior!.sfDaily!:null,newDaily=valid(incoming?.sfDaily)?incoming!.sfDaily!:null;
+ if(!incoming)return {read:prior?{...prior,warning:"Sumber SF belum bisa diperiksa; data terakhir tetap ditampilkan."}:null,outcome:"unavailable"};
+ if(!newDaily||oldDaily&&Date.parse(newDaily.capturedAt)<Date.parse(oldDaily.capturedAt)){
+  return {read:{...incoming,sfDaily:oldDaily,sf:incoming.sf??prior?.sf??null,warning:oldDaily?"Total SF Daily terbaru belum tersedia; data terakhir tetap ditampilkan.":incoming.warning},outcome:"unavailable"};
+ }
+ const changed=!oldDaily||newDaily.capturedAt!==oldDaily.capturedAt||newDaily.traffic!==oldDaily.traffic||newDaily.sourcePeriod!==oldDaily.sourcePeriod;
+ return {read:incoming,outcome:changed?"updated":"unchanged"};
+}

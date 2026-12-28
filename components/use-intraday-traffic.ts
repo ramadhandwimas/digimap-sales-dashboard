@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {confirmSpwCutoff,spwCutoffOptions,evidenceMatches,snapshotForReport,compatibleSlotChange,type IntradayComparableReport,type IntradayRead,type SpwCutoffConfirmation} from "@/lib/m238-intraday-join";
+import {confirmSpwCutoff,reconcileSfRefresh,spwCutoffOptions,evidenceMatches,snapshotForReport,compatibleSlotChange,type IntradayComparableReport,type IntradayRead,type SpwCutoffConfirmation,type SfRefreshOutcome} from "@/lib/m238-intraday-join";
 export async function fetchIntradayRead(date:string):Promise<IntradayRead|null>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  try{const res=await fetch("/api/intraday-traffic?date="+encodeURIComponent(date),{cache:"no-store",signal:controller.signal});if(!res.ok)return null;const data=await res.json() as IntradayRead;return data.mode==="live"&&data.date===date?data:null}
@@ -8,10 +8,16 @@ export async function fetchIntradayRead(date:string):Promise<IntradayRead|null>{
 }
 export function useIntradayTraffic(report:IntradayComparableReport|null,active:boolean,revision?:string){
  const [read,setRead]=useState<IntradayRead|null>(null),[busy,setBusy]=useState(false),[confirmed,setConfirmed]=useState<SpwCutoffConfirmation|null>(null),[previous,setPrevious]=useState<SpwCutoffConfirmation|null>(null);
- const epoch=useRef(0),date=report?.date??"";
- const refresh=useCallback(async()=>{
-  const run=++epoch.current;setRead(null);if(!active||!date)return;
-  setBusy(true);const next=await fetchIntradayRead(date);if(run===epoch.current){setRead(next);setBusy(false)}
+ const epoch=useRef(0),lastRead=useRef<IntradayRead|null>(null),date=report?.date??"";
+ const refresh=useCallback(async():Promise<SfRefreshOutcome>=>{
+  const run=++epoch.current;
+  if(!active||!date){setBusy(false);return "unavailable"}
+  setBusy(true);
+  const next=await fetchIntradayRead(date);
+  if(run!==epoch.current)return "superseded";
+  const result=reconcileSfRefresh(lastRead.current,next,date);
+  lastRead.current=result.read;setRead(result.read);setBusy(false);
+  return result.outcome;
  },[active,date]);
  useEffect(()=>{void refresh();return()=>{epoch.current++}},[refresh,revision,report?.total.amount,report?.total.qty,report?.total.invoices]);
  useEffect(()=>{if(!active)return;const handler=()=>void refresh();window.addEventListener("m238:data-activity",handler);return()=>window.removeEventListener("m238:data-activity",handler)},[active,refresh]);
