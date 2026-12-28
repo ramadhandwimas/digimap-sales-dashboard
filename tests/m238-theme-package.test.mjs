@@ -84,3 +84,24 @@ test('interactive theme demo shares real nav and picker and cannot access live d
  assert.doesNotMatch(demo,/fetch\(|\/api\/|localStorage|document\.cookie/);
  assert.match(demo,/data-navigation=\{profile.navigation\}/);
 });
+
+test('every theme supplies distinct artwork and transition, with shared live and preview components',()=>{
+ const app=read('components/mobile-dashboard-app.tsx'),demo=read('app/theme-preview/theme-preview.tsx'),visuals=read('components/mobile-theme-visuals.tsx'),css=read('app/mobile-settings.css');
+ assert.equal(new Set(Object.values(themes).map(p=>p.transition)).size,11);
+ assert.equal(new Set(Object.values(themes).map(p=>p.artwork)).size,11);
+ assert.equal(themes.classic.artwork,'none');
+ for(const p of Object.values(themes)){
+  assert.ok(css.includes('[data-transition="'+p.transition+'"]'),p.name);
+  if(p.artwork!=='none')assert.ok(css.includes('[data-artwork="'+p.artwork+'"]'),p.name);
+ }
+ assert.ok(app.includes('data-transition={THEME_PACKAGES[themePreset].transition}'));
+ assert.ok(app.includes('<ThemeStage key={tab}>'));
+ assert.ok(demo.includes('<ThemeStage key={tab}>'));
+ assert.ok(app.includes('<ThemeArtwork artwork={THEME_PACKAGES[themePreset].artwork}'));
+ assert.ok(demo.includes('<ThemeArtwork artwork={profile.artwork}'));
+ assert.ok(visuals.includes('aria-hidden="true"'));
+ assert.doesNotMatch(visuals,/fetch\(|\/api\/|setInterval|setTimeout/);
+ assert.ok(css.includes('@media(prefers-reduced-motion:reduce){.m238m-app[data-transition]'));
+ assert.ok(css.includes('--m-theme-duration:min(var(--motion-normal,200ms),240ms)'));
+ assert.ok(css.includes('pointer-events:none;'));
+});

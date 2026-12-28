@@ -260,3 +260,85 @@
 [data-font-preview="mono"] .m238-theme-mini-title{font-family:"SFMono-Regular",Menlo,monospace}
 [data-font-preview="tech"] .m238-theme-mini-title{font-family:"Trebuchet MS",Arial,sans-serif}
 [data-font-preview="bold"] .m238-theme-mini-title{font-family:"Arial Black",Arial,sans-serif;font-weight:900;font-style:italic}
+
+/* Theme-specific entrance motion and original, lightweight header illustration.
+   No image downloads, canvas, timers, or animations running in the background. */
+.m238m-app[data-transition]{--m-theme-transition:m238ThemeFade;--m-theme-easing:cubic-bezier(.22,1,.36,1);--m-theme-duration:min(var(--motion-normal,200ms),240ms)}
+.m238m-app[data-transition="fade"]{--m-theme-transition:m238ThemeFade}
+.m238m-app[data-transition="glide"]{--m-theme-transition:m238ThemeGlide}
+.m238m-app[data-transition="soft-zoom"]{--m-theme-transition:m238ThemeZoom}
+.m238m-app[data-transition="pop"]{--m-theme-transition:m238ThemePop;--m-theme-easing:cubic-bezier(.2,.8,.3,1)}
+.m238m-app[data-transition="snap"]{--m-theme-transition:m238ThemeSnap;--m-theme-easing:ease-out}
+.m238m-app[data-transition="rise"]{--m-theme-transition:m238ThemeRise}
+.m238m-app[data-transition="float"]{--m-theme-transition:m238ThemeFloat}
+.m238m-app[data-transition="cut"]{--m-theme-transition:m238ThemeCut;--m-theme-easing:linear}
+.m238m-app[data-transition="dash"]{--m-theme-transition:m238ThemeDash;--m-theme-easing:cubic-bezier(.12,.9,.25,1)}
+.m238m-app[data-transition="panel"]{--m-theme-transition:m238ThemePanel;--m-theme-easing:ease-out}
+.m238m-app[data-transition="reveal"]{--m-theme-transition:m238ThemeReveal}
+@keyframes m238ThemeFade{from{opacity:.65}to{opacity:1}}
+@keyframes m238ThemeGlide{from{opacity:.65;transform:translateX(9px)}to{opacity:1;transform:none}}
+@keyframes m238ThemeZoom{from{opacity:.55;transform:scale(.975)}to{opacity:1;transform:none}}
+@keyframes m238ThemePop{0%{opacity:.7;transform:scale(.96)}70%{opacity:1;transform:scale(1.008)}100%{opacity:1;transform:none}}
+@keyframes m238ThemeSnap{from{opacity:.72;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@keyframes m238ThemeRise{from{opacity:.65;transform:translateY(11px)}to{opacity:1;transform:none}}
+@keyframes m238ThemeFloat{from{opacity:.74;transform:translate(3px,7px) scale(.99)}to{opacity:1;transform:none}}
+@keyframes m238ThemeCut{from{opacity:.82}to{opacity:1}}
+@keyframes m238ThemeDash{from{opacity:.7;transform:translateX(-13px)}to{opacity:1;transform:none}}
+@keyframes m238ThemePanel{from{opacity:.68;transform:translateY(-7px) scale(.99)}to{opacity:1;transform:none}}
+@keyframes m238ThemeReveal{from{opacity:.64;transform:scale(.985) translateY(4px)}to{opacity:1;transform:none}}
+.m238m-theme-stage{min-width:0}
+.m238m-app[data-transition] .m238m-theme-stage{animation:var(--m-theme-transition) var(--m-theme-duration) var(--m-theme-easing)}
+.m238m-app[data-transition] .m238m-theme-stage > .m238m-enter{animation:none!important}
+.m238m-app[data-transition] .m238-settings{animation:var(--m-theme-transition) var(--m-theme-duration) var(--m-theme-easing)}
+/* A freshly mounted Settings screen animates itself, never twice via its stage. */
+.m238m-app[data-transition] .m238m-theme-stage:has(>.m238-settings){animation:none}
+.m238m-app[data-transition] .m238m-bottom button.active .m238m-nav-icon svg{animation:m238ThemeNavMark var(--m-theme-duration) ease-out}
+@keyframes m238ThemeNavMark{from{transform:scale(.88);opacity:.75}to{transform:none;opacity:1}}
+
+.m238m-app .m238m-header:has(>.m238-theme-artwork){isolation:isolate}
+.m238m-app .m238-theme-artwork{position:absolute;z-index:-1;inset:auto 0 0 auto;width:min(58%,220px);height:56px;overflow:hidden;pointer-events:none;user-select:none;color:var(--m-blue);opacity:.40;animation:m238ArtworkEnter var(--m-theme-duration,200ms) ease-out}
+.m238m-app .m238-theme-artwork i{position:absolute;display:block;pointer-events:none}
+@keyframes m238ArtworkEnter{from{opacity:.10;transform:translateX(8px)}to{opacity:.40;transform:none}}
+/* Midnight — moons and an orbital star field. */
+.m238-theme-artwork[data-artwork="orbit"]{background:radial-gradient(circle at 63% 18%,currentColor 1px,transparent 2px),radial-gradient(circle at 86% 24%,currentColor 1px,transparent 2px),radial-gradient(circle at 45% 66%,currentColor 1px,transparent 2px)}
+.m238-theme-artwork[data-artwork="orbit"] i:nth-child(1){width:64px;height:64px;right:34px;top:2px;border:1px solid currentColor;border-radius:50%}
+.m238-theme-artwork[data-artwork="orbit"] i:nth-child(2){width:96px;height:37px;right:18px;top:17px;border:1px solid currentColor;border-radius:50%;transform:rotate(-26deg)}
+.m238-theme-artwork[data-artwork="orbit"] i:nth-child(3){width:24px;height:24px;right:41px;top:8px;border-radius:50%;box-shadow:6px 5px currentColor}
+/* Aurora — curved, translucent bands. */
+.m238-theme-artwork[data-artwork="aurora"] i{width:132px;height:22px;border:5px solid currentColor;border-radius:50%;transform:rotate(-23deg)}
+.m238-theme-artwork[data-artwork="aurora"] i:nth-child(1){top:2px;right:18px;color:#7456e8}
+.m238-theme-artwork[data-artwork="aurora"] i:nth-child(2){top:14px;right:0;color:#2da8b4}
+.m238-theme-artwork[data-artwork="aurora"] i:nth-child(3){top:27px;right:24px;color:#bca6ff}
+/* Playful — three cheerful solid shapes. */
+.m238-theme-artwork[data-artwork="confetti"] i:nth-child(1){width:24px;height:24px;right:50px;top:8px;border-radius:50%;background:#f5be47}
+.m238-theme-artwork[data-artwork="confetti"] i:nth-child(2){width:28px;height:28px;right:19px;top:24px;border-radius:7px;background:#5b63e8;transform:rotate(22deg)}
+.m238-theme-artwork[data-artwork="confetti"] i:nth-child(3){width:20px;height:32px;right:85px;top:21px;border-radius:20px 20px 5px 5px;background:#ec6aa7;transform:rotate(-25deg)}
+/* Graphite — precision technical grid. */
+.m238-theme-artwork[data-artwork="grid"]{background:repeating-linear-gradient(0deg,transparent 0 11px,#b7ff5a22 11px 12px),repeating-linear-gradient(90deg,transparent 0 12px,#b7ff5a22 12px 13px)}
+.m238-theme-artwork[data-artwork="grid"] i{height:3px;background:currentColor;right:20px}
+.m238-theme-artwork[data-artwork="grid"] i:nth-child(1){width:85px;top:13px}.m238-theme-artwork[data-artwork="grid"] i:nth-child(2){width:55px;top:25px}.m238-theme-artwork[data-artwork="grid"] i:nth-child(3){width:28px;top:37px}
+/* Sunset — sun above layered waves. */
+.m238-theme-artwork[data-artwork="sunset"] i:nth-child(1){width:42px;height:42px;right:39px;top:2px;background:#ef6c4d;border-radius:50%}
+.m238-theme-artwork[data-artwork="sunset"] i:nth-child(2){width:135px;height:33px;right:2px;top:34px;background:#c9568c;border-radius:70% 45% 0 0;transform:rotate(-8deg)}
+.m238-theme-artwork[data-artwork="sunset"] i:nth-child(3){width:100px;height:27px;right:0;top:45px;background:#f5ad79;border-radius:65% 35% 0 0}
+/* Forest — abstract foliage, no downloaded image. */
+.m238-theme-artwork[data-artwork="leaf"] i{width:27px;height:42px;background:currentColor;border-radius:0 100% 0 100%}
+.m238-theme-artwork[data-artwork="leaf"] i:nth-child(1){right:46px;top:2px;transform:rotate(-30deg)}
+.m238-theme-artwork[data-artwork="leaf"] i:nth-child(2){right:22px;top:14px;transform:rotate(77deg);background:#7eae84}
+.m238-theme-artwork[data-artwork="leaf"] i:nth-child(3){right:77px;top:16px;transform:rotate(-57deg);background:#315f49}
+/* Mono — a minimal line drawing. */
+.m238-theme-artwork[data-artwork="mono"] i{height:1px;background:currentColor;transform:rotate(-16deg);right:18px}
+.m238-theme-artwork[data-artwork="mono"] i:nth-child(1){width:72px;top:16px}.m238-theme-artwork[data-artwork="mono"] i:nth-child(2){width:98px;top:27px}.m238-theme-artwork[data-artwork="mono"] i:nth-child(3){width:48px;top:38px}
+/* Web Hero — speed lines rather than character art. */
+.m238-theme-artwork[data-artwork="speed"] i{height:6px;right:-5px;transform:skewX(-35deg) rotate(-22deg);border-radius:3px}
+.m238-theme-artwork[data-artwork="speed"] i:nth-child(1){width:125px;top:5px;background:#d92135}.m238-theme-artwork[data-artwork="speed"] i:nth-child(2){width:146px;top:23px;background:#2f7bff}.m238-theme-artwork[data-artwork="speed"] i:nth-child(3){width:80px;top:42px;background:#d8e4f2}
+/* Mecha — isolated traces and terminals. */
+.m238-theme-artwork[data-artwork="circuit"] i{border:2px solid currentColor;border-right:0;border-bottom:0}
+.m238-theme-artwork[data-artwork="circuit"] i:nth-child(1){width:53px;height:17px;right:8px;top:10px}.m238-theme-artwork[data-artwork="circuit"] i:nth-child(2){width:93px;height:19px;right:6px;top:33px}.m238-theme-artwork[data-artwork="circuit"] i:nth-child(3){width:8px;height:8px;right:63px;top:5px;background:currentColor;border-radius:2px}
+/* Alliance — an original geometric crest. */
+.m238-theme-artwork[data-artwork="crest"] i{width:39px;height:39px;right:42px;top:8px;border:2px solid currentColor;transform:rotate(45deg);border-radius:6px}
+.m238-theme-artwork[data-artwork="crest"] i:nth-child(2){width:27px;height:27px;right:48px;top:14px;color:#d8e4f2}
+.m238-theme-artwork[data-artwork="crest"] i:nth-child(3){width:13px;height:13px;right:55px;top:21px;background:#d8e4f2}
+@media(max-width:360px){.m238m-app .m238-theme-artwork{opacity:.27;width:43%}}
+.m238m-app[data-motion="instant"] :is(.m238m-theme-stage,.m238-settings,.m238-theme-artwork,.m238m-bottom button.active .m238m-nav-icon svg){animation:none!important}
+@media(prefers-reduced-motion:reduce){.m238m-app[data-transition] :is(.m238m-theme-stage,.m238-settings,.m238-theme-artwork,.m238m-bottom button.active .m238m-nav-icon svg){animation:none!important}}

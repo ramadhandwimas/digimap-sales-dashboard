@@ -30,6 +30,7 @@ import MobileDailyAccVendors from "@/components/mobile-daily-acc-vendors";
 import TargetRecoveryPanel from "@/components/target-recovery-panel";
 import type {TargetRecovery} from "@/lib/target-recovery";
 import MobileThemeNavigation from "@/components/mobile-theme-navigation";
+import {ThemeArtwork,ThemeStage} from "@/components/mobile-theme-visuals";
 import THEME_PACKAGES,{resolveThemeId,resolveThemePackage,themeStorageValues,type ThemePreset,type MotionPreset,type MotionStyle,type FontPreset} from "@/lib/m238-theme-presets";
 
 const LobChampion=dynamic(()=>import("@/components/lob-champion"),{ssr:false,loading:()=> <div className="m238m-card">Memuat LOB Champion…</div>});
@@ -530,14 +531,16 @@ export default function MobileDashboardApp(){
 
   const pull=useM238PullRefresh(async()=>{clearDailyPhoto();await refresh()},refreshing||loading&&(!overview&&(tab==="home"||tab==="team")),!sheet&&["home","sales","team","report"].includes(tab));
 
-  return <div ref={pull.rootRef} className="m238m-app" data-theme={themePreset} data-navigation={THEME_PACKAGES[themePreset].navigation} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset}>
+  return <div ref={pull.rootRef} className="m238m-app" data-theme={themePreset} data-navigation={THEME_PACKAGES[themePreset].navigation} data-transition={THEME_PACKAGES[themePreset].transition} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset}>
     <header className="m238m-header">
       <div style={{minWidth:0}}><span>M238 Dashboard</span><strong>Digimap PIM 2</strong></div>
       <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}>{tab==="home"?<HomeClosingReminder onOpen={()=>{setSalesMode("champion");setTab("sales");window.scrollTo(0,0)}}/>:null}<TransactionQueueShortcut count={homeQueue?homeQueue.waiting+homeQueue.checking:undefined}/>{tab!=="home"?<button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button>:null}<button onClick={()=>{if(["home","sales","team","report"].includes(tab))void pull.trigger().catch(()=>undefined);else{clearDailyPhoto();void refresh()}}} aria-label="Refresh" disabled={pull.busy}><RefreshCw size={19} className={pull.busy?"spin":""}/></button><PullRefreshIndicator distance={pull.distance} busy={pull.busy&&(!loading||!!overview)}/></div>
+      <ThemeArtwork artwork={THEME_PACKAGES[themePreset].artwork} key={themePreset+":"+tab}/>
     </header>
     <main className="m238m-content">
       {tab==="sales"&&salesMode==="champion"?null:<div className="m238m-period-row"><button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(normalizeWeekLabel(appleFiscalWeek(calendarWeekStart).label)||"Week berjalan")}</small><ChevronRight size={15}/></button>{tab==="home"?<button className="m238m-period-share" onClick={()=>setSheet("share")} aria-label="Share Daily Achievement"><Share2 size={18}/></button>:null}</div>}
 
+      <ThemeStage key={tab}>
       {error&&(tab==="home"||tab==="team"||tab==="report")?<Card className="m238m-error">{error}</Card>:null}
       {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
       {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
@@ -546,6 +549,7 @@ export default function MobileDashboardApp(){
       {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly?.periodB?.start===reportWeekStart?weekly:null} weeklySummary={weekly?.periodB?.start===reportWeekStart?weeklySummary:null} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
       {tab==="admin"?<AdminScreen initialTab={adminStart} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
       {tab==="more"?<MoreScreen initialScreen={returnCashier?"kasir":returnSettings?"settings":"menu"} theme={themePreset} onTheme={applyTheme} onAction={handleMore} onBusyChange={setMoreTaskBusy} onChanged={refreshSettingsData} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
+      </ThemeStage>
     </main>
 
     <MobileThemeNavigation theme={themePreset} tab={tab} disabled={moreTaskBusy} onNavigate={key=>{setReturnCashier(false);setReturnSettings(false);setTab(key)}}/>
