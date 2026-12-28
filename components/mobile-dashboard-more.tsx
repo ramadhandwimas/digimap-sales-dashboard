@@ -23,6 +23,7 @@ const M996CompileReport=dynamic(()=>import("@/components/m996-compile-report"));
 import {Activity,Box,ChevronLeft,ChevronRight,CreditCard,History,LogOut,Mail,MessageCircle,Settings,Users,WalletCards,FileSpreadsheet,Smartphone,WandSparkles,Palette,Check,ReceiptText,Upload,CalendarCheck,Trash2,Building2} from "lucide-react";
 
 import THEME_PACKAGES,{type ThemePreset} from "@/lib/m238-theme-presets";
+import MobileThemePicker from "@/components/mobile-theme-picker";
 
 type Screen="mading"|"netlify-limit"|"vercel-limit"|"kasir"|"tom-jerry"|"sales-tools"|"stock-tools"|"team-tools"|"menu"|"settings"|"data-health"|"activity-history"|"login-history"|"m996-compile"|"stock-request"|"pricelist"|"vas-pricelist"|"device-pricelist"|"copas-repair"|"theme"|"copas-invoices"|"exchange"|"spw-upload"|"cutoff"|"spw-clear"|"soh-upload"|"soh-clear";
 
@@ -47,7 +48,6 @@ export default function MoreScreen({theme,onTheme,onAction,onBusyChange,onChange
  };
 
 
- const themes=(Object.keys(THEME_PACKAGES) as ThemePreset[]).map(id=>({id,...THEME_PACKAGES[id]}));
  const activeTheme=THEME_PACKAGES[theme]??THEME_PACKAGES.classic;
 
  const categories=[
@@ -122,10 +122,7 @@ export default function MoreScreen({theme,onTheme,onAction,onBusyChange,onChange
 
  if(screen==="theme")return <div key={screen} className="m238-settings">{pageHeader("settings")}
   <p className="m238-settings-hint">Satu pilihan mengubah seluruh dashboard. Tema tersimpan otomatis di perangkat ini.</p>
-  <div className="m238-theme-options" aria-label="Pilih tema dashboard">{themes.map(t=><button type="button" key={t.id} className={theme===t.id?"selected":""} aria-pressed={theme===t.id} onClick={()=>onTheme(t.id)}>
-   <span className="m238-theme-mini-preview" aria-hidden="true" style={{background:t.background}}><span style={{background:t.surface}}/><span style={{background:t.accent}}/></span>
-   <span><strong>{t.name}</strong><small>{t.description}</small></span>{theme===t.id?<Check size={18}/>:null}
-  </button>)}</div>
+  <MobileThemePicker theme={theme} onTheme={onTheme}/>
  </div>;
 
  if(screen==="tom-jerry")return <div key={screen} className="m238-settings m238-settings-tool">{pageHeader("kasir")}<TomJerryLabels/></div>;

@@ -29,7 +29,8 @@ import {cachedJson,swrJson,peekJsonCache,prefetchJson,abortCacheScope,clearExpir
 import MobileDailyAccVendors from "@/components/mobile-daily-acc-vendors";
 import TargetRecoveryPanel from "@/components/target-recovery-panel";
 import type {TargetRecovery} from "@/lib/target-recovery";
-import {resolveThemeId,resolveThemePackage,themeStorageValues,type ThemePreset,type MotionPreset,type MotionStyle,type FontPreset} from "@/lib/m238-theme-presets";
+import MobileThemeNavigation from "@/components/mobile-theme-navigation";
+import THEME_PACKAGES,{resolveThemeId,resolveThemePackage,themeStorageValues,type ThemePreset,type MotionPreset,type MotionStyle,type FontPreset} from "@/lib/m238-theme-presets";
 
 const LobChampion=dynamic(()=>import("@/components/lob-champion"),{ssr:false,loading:()=> <div className="m238m-card">Memuat LOB Champion…</div>});
 const ReportScreen=dynamic(()=>import("@/components/mobile-dashboard-report"),{ssr:false,loading:()=> <div className="m238m-stack m238m-fade"><div className="m238m-skeleton hero"/><div className="m238m-skeleton list"/></div>});
@@ -529,7 +530,7 @@ export default function MobileDashboardApp(){
 
   const pull=useM238PullRefresh(async()=>{clearDailyPhoto();await refresh()},refreshing||loading&&(!overview&&(tab==="home"||tab==="team")),!sheet&&["home","sales","team","report"].includes(tab));
 
-  return <div ref={pull.rootRef} className="m238m-app" data-theme={themePreset} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset}>
+  return <div ref={pull.rootRef} className="m238m-app" data-theme={themePreset} data-navigation={THEME_PACKAGES[themePreset].navigation} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset}>
     <header className="m238m-header">
       <div style={{minWidth:0}}><span>M238 Dashboard</span><strong>Digimap PIM 2</strong></div>
       <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}>{tab==="home"?<HomeClosingReminder onOpen={()=>{setSalesMode("champion");setTab("sales");window.scrollTo(0,0)}}/>:null}<TransactionQueueShortcut count={homeQueue?homeQueue.waiting+homeQueue.checking:undefined}/>{tab!=="home"?<button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button>:null}<button onClick={()=>{if(["home","sales","team","report"].includes(tab))void pull.trigger().catch(()=>undefined);else{clearDailyPhoto();void refresh()}}} aria-label="Refresh" disabled={pull.busy}><RefreshCw size={19} className={pull.busy?"spin":""}/></button><PullRefreshIndicator distance={pull.distance} busy={pull.busy&&(!loading||!!overview)}/></div>
@@ -547,31 +548,7 @@ export default function MobileDashboardApp(){
       {tab==="more"?<MoreScreen initialScreen={returnCashier?"kasir":returnSettings?"settings":"menu"} theme={themePreset} onTheme={applyTheme} onAction={handleMore} onBusyChange={setMoreTaskBusy} onChanged={refreshSettingsData} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
     </main>
 
-    <nav aria-label="Navigasi utama" className="m238m-bottom" style={{"--m238m-active-index":String(["home","sales","team","report","more"].indexOf(tab==="admin"?"more":tab))} as CSSProperties}>
-      <span className="m238m-liquid-bubble" aria-hidden="true"/>
-      {(themePreset==="midnight"
-        ?[["home","Home",Activity],["sales","Sales",CreditCard],["team","Team",Briefcase],["report","Report",FileSpreadsheet],["more","More",Settings]]
-        :themePreset==="aurora"
-        ?[["home","Home",Lightbulb],["sales","Sales",TrendingUp],["team","Team",Users],["report","Report",Share2],["more","More",MoreHorizontal]]
-        :themePreset==="playful"
-        ?[["home","Home",Box],["sales","Sales",Target],["team","Team",Users],["report","Report",ClipboardCheck],["more","More",Settings]]
-        :themePreset==="graphite"
-        ?[["home","Home",Activity],["sales","Sales",TrendingUp],["team","Team",Briefcase],["report","Report",FileSpreadsheet],["more","More",Settings]]
-        :themePreset==="sunset"
-        ?[["home","Home",Sun],["sales","Sales",TrendingUp],["team","Team",Users],["report","Report",FileDown],["more","More",MoreHorizontal]]
-        :themePreset==="forest"
-        ?[["home","Home",Home],["sales","Sales",Target],["team","Team",Users],["report","Report",ClipboardCheck],["more","More",Settings]]
-        :themePreset==="mono"
-        ?[["home","Home",Activity],["sales","Sales",CreditCard],["team","Team",Users],["report","Report",FileSpreadsheet],["more","More",MoreHorizontal]]
-        :themePreset==="webhero"
-        ?[["home","Home",Home],["sales","Sales",Zap],["team","Team",Users],["report","Report",Shield],["more","More",Settings]]
-        :themePreset==="mecha"
-        ?[["home","Home",Cpu],["sales","Sales",Target],["team","Team",Users],["report","Report",FileSpreadsheet],["more","More",Settings]]
-        :themePreset==="alliance"
-        ?[["home","Home",Shield],["sales","Sales",TrendingUp],["team","Team",Users],["report","Report",ClipboardCheck],["more","More",Settings]]
-        :[["home","Home",Home],["sales","Sales",TrendingUp],["team","Team",Users],["report","Report",FileDown],["more","More",MoreHorizontal]]
-      ).map(([key,label,Icon])=><button key={String(key)} disabled={moreTaskBusy} aria-current={(tab===key||(tab==="admin"&&key==="more"))?"page":undefined} onClick={()=>{setReturnCashier(false);setReturnSettings(false);setTab(key as Tab)}} className={(tab===key||(tab==="admin"&&key==="more"))?"active":""}><span className="m238m-nav-icon"><Icon size={themePreset==="playful"?22:21}/></span><span className="m238m-nav-label">{String(label)}</span></button>)}
-    </nav>
+    <MobileThemeNavigation theme={themePreset} tab={tab} disabled={moreTaskBusy} onNavigate={key=>{setReturnCashier(false);setReturnSettings(false);setTab(key)}}/>
 
     <Sheet open={sheet==="staff-report"} onClose={()=>setSheet(null)} title="Share Pencapaian Staff">
      {sheet==="staff-report"?<StaffAchievementShare initialDate={today()} initialWeek={periodMode==="week"?activeRange?.from:undefined}/>:null}

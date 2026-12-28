@@ -7,6 +7,10 @@ const source=stripTypeScriptTypes(read('lib/m238-theme-presets.ts'));
 const {default:themes,resolveThemeId,resolveThemePackage,themeStorageValues}=await import('data:text/javascript,'+encodeURIComponent(source));
 test('every theme provides one complete, valid appearance package',()=>{
  assert.equal(Object.keys(themes).length,11);
+ assert.equal(new Set(Object.values(themes).map(t=>t.navigation)).size,11);
+ assert.equal(themes.classic.navigation,'floating');
+ assert.equal(themes.classic.font,'system');
+ assert.ok(new Set(Object.values(themes).map(t=>t.font)).size>=8);
  for(const [key,profile] of Object.entries(themes)){
   assert.equal(resolveThemeId(key),key);
   assert.match(profile.background,/^#[0-9a-f]{6}$/i);
@@ -35,15 +39,48 @@ test('PWA and reduced-motion behavior preserve theme colors and font',()=>{
  assert.equal(themes.aurora.motion,'smooth');
 });
 test('theme selection applies a full package at root; manual controls are removed',()=>{
- const mobile=read('components/mobile-dashboard-app.tsx'),more=read('components/mobile-dashboard-more.tsx'),css=read('app/mobile-settings.css');
+ const mobile=read('components/mobile-dashboard-app.tsx'),more=read('components/mobile-dashboard-more.tsx'),picker=read('components/mobile-theme-picker.tsx'),css=read('app/mobile-settings.css');
  assert.match(mobile,/setThemePreset\(preset\);setFontPreset\(profile.font\);setMotionPreset\(profile.motion\);setMotionStyle\(profile.style\)/);
  assert.match(mobile,/Object.entries\(themeStorageValues\(preset,profile\)\)/);
  assert.match(mobile,/applyTheme\(initial\)/);
  assert.match(more,/navigate\("theme"\)/);
  assert.doesNotMatch(more,/onMotion\b|onFont\b|onMotionStyle\b|Pengaturan animasi lanjutan/);
- assert.match(more,/theme===t.id\?"selected":""/);
+ assert.match(picker,/theme===t.id\?"selected":""/);
  assert.match(css,/\.m238m-app \.m238-settings-tool[\s\S]*?var\(--m-surface\)/);
  assert.match(css,/\.m238m-app\[data-motion="instant"\] \.m238-settings\{animation:none\}/);
  assert.match(mobile,/<TeamAttachmentRate category="ACC" value=\{s.accessories\} total=\{s.amount\}/);
  assert.match(mobile,/<TeamAttachmentRate category="VAS" value=\{s.vas\} total=\{s.amount\}/);
+});
+
+test('every non-Classic theme has its own navigation design; safety remains shared',()=>{
+ const css=read('app/mobile-settings.css'),app=read('components/mobile-dashboard-app.tsx'),more=read('components/mobile-dashboard-more.tsx'),picker=read('components/mobile-theme-picker.tsx'),nav=read('components/mobile-theme-navigation.tsx');
+ assert.match(app,/data-navigation=\{THEME_PACKAGES\[themePreset\]\.navigation\}/);
+ for(const profile of Object.values(themes)){
+  assert.ok(css.includes('[data-navigation="'+profile.navigation+'"]'),profile.name);
+  if(profile.navigation!=='floating'){
+   const selector='[data-navigation="'+profile.navigation+'"]{--m-nav-height:';
+   assert.ok(css.includes(selector),profile.name);
+  }
+ }
+ assert.ok(css.includes('height:var(--m-nav-height)!important'));
+ assert.ok(css.includes('border-radius:var(--m-nav-radius)!important'));
+ assert.ok(css.includes('bottom:calc(8px + env(safe-area-inset-bottom))!important'));
+ assert.ok(css.includes('padding-bottom:calc(var(--m-nav-height) + 44px + env(safe-area-inset-bottom))!important'));
+ assert.ok(css.includes('min-height:44px!important'));
+ assert.ok(css.includes('z-index:40!important'));
+ assert.ok(css.includes('opacity:1!important;max-height:14px!important'));
+ assert.match(picker,/data-nav-preview=\{t.navigation\}/);
+ assert.match(picker,/data-font-preview=\{t.font\}/);
+ assert.match(picker,/className="m238-theme-mini-nav"/);
+ assert.match(app,/<MobileThemeNavigation theme=\{themePreset\}/);
+ assert.match(nav,/aria-label="Navigasi utama"/);
+});
+
+test('interactive theme demo shares real nav and picker and cannot access live data or run in production',()=>{
+ const route=read('app/theme-preview/page.tsx'),demo=read('app/theme-preview/theme-preview.tsx'),proxy=read('proxy.ts');
+ assert.match(route,/if\(!isLoginDesignPreview\(\)\)notFound\(\)/);
+ assert.match(proxy,/pathname === "\/theme-preview"\) && isLoginDesignPreview\(\)/);
+ assert.match(demo,/<MobileThemeNavigation/);assert.match(demo,/<MobileThemePicker/);
+ assert.doesNotMatch(demo,/fetch\(|\/api\/|localStorage|document\.cookie/);
+ assert.match(demo,/data-navigation=\{profile.navigation\}/);
 });
