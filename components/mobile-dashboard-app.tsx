@@ -43,7 +43,7 @@ const QoalaStaffShare=dynamic(()=>import("@/components/qoala-staff-share"),{ssr:
 const StaffTargetComparisonShare=dynamic(()=>import("@/components/staff-target-comparison-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat comparison target staff…</div>});
 const StaffAchievementShare=dynamic(()=>import("@/components/staff-achievement-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat report pencapaian staff…</div>});
 
-const MobileTeamIncentive=dynamic(()=>import("@/components/mobile-team-incentive"),{ssr:false,loading:()=> <p role="status" className="m238m-empty">Memuat estimasi Incentive…</p>});
+const MobileTeamIncentive=dynamic(()=>import("@/components/mobile-team-incentive-tabs"),{ssr:false,loading:()=> <p role="status" className="m238m-empty">Memuat estimasi Incentive…</p>});
 
 type TeamView="achievement"|"target"|"incentive";
 type Tab="home"|"sales"|"team"|"report"|"admin"|"more";
@@ -547,7 +547,7 @@ export default function MobileDashboardApp(){
       {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
       {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
       {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily?.date===today()?{...daily,intradayTraffic:intraday.snapshot}:null} intradayControl={intraday} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob")).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day");void loadSummary(false,false,true).catch(()=>undefined)}} onShare={()=>setSheet("share")}/>:null}
-      {tab==="team"&&overview?<TeamScreen view={teamView} setView={setTeamView} incentiveDates={activeDates} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
+      {tab==="team"&&overview?<TeamScreen view={teamView} setView={setTeamView} incentiveDates={activeDates} monthlyOverview={periodMode==="month"?overview:null} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
       {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly?.periodB?.start===reportWeekStart?weekly:null} weeklySummary={weekly?.periodB?.start===reportWeekStart?weeklySummary:null} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
       {tab==="admin"?<AdminScreen initialTab={adminStart} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
       {tab==="more"?<MoreScreen initialScreen={returnCashier?"kasir":returnSettings?"settings":"menu"} theme={themePreset} onTheme={applyTheme} onAction={handleMore} onBusyChange={setMoreTaskBusy} onChanged={refreshSettingsData} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
@@ -1321,7 +1321,7 @@ function TeamAttachmentRate({category,value,total}:{category:"ACC"|"VAS";value:n
  const label=rate===null?"—":new Intl.NumberFormat("id-ID",{minimumFractionDigits:2,maximumFractionDigits:2}).format(rate)+"%";
  return <b className={rate===null?"":rate>=threshold?"positive":"negative"} title={`AR ${category} · target ≥ ${threshold}%`} aria-label={`AR ${category}: ${label}`}>AR {label}</b>;
 }
-function TeamScreen({view,setView,incentiveDates,rows,allRows,filter,setFilter,onStaff,period,showMonthActual}:{view:TeamView;setView:(view:TeamView)=>void;incentiveDates:{from:string;to:string};rows:Staff[];allRows:Staff[];filter:string;setFilter:(v:string)=>void;onStaff:(s:Staff)=>void;period:string;showMonthActual:boolean}){
+function TeamScreen({view,setView,incentiveDates,monthlyOverview,rows,allRows,filter,setFilter,onStaff,period,showMonthActual}:{view:TeamView;setView:(view:TeamView)=>void;incentiveDates:{from:string;to:string};monthlyOverview:Overview|null;rows:Staff[];allRows:Staff[];filter:string;setFilter:(v:string)=>void;onStaff:(s:Staff)=>void;period:string;showMonthActual:boolean}){
  const[targetKind,setTargetKind]=useState<TeamTargetKind>("amount"),[showActual,setShowActual]=useState(false);
  const[targetSnap,setTargetSnap]=useState<MonthlyTeamTargets|null>(null),[targetLoading,setTargetLoading]=useState(false),[targetError,setTargetError]=useState(""),[targetRetry,setTargetRetry]=useState(0);
  const targetUrl=`/api/team-monthly-targets?period=${period}`;
@@ -1353,7 +1353,7 @@ function TeamScreen({view,setView,incentiveDates,rows,allRows,filter,setFilter,o
  const periodLabel=new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${period}-01T00:00:00+07:00`));
  return <div className="m238m-stack m238m-enter">
   <Segmented value={view} onChange={setView} items={[{value:"achievement",label:"Pencapaian"},{value:"target",label:"Target Bulanan"},{value:"incentive",label:"Incentive"}]}/>
-  {view==="incentive"?<MobileTeamIncentive {...incentiveDates}/>:view==="target"?<>
+  {view==="incentive"?<MobileTeamIncentive {...incentiveDates} period={period} monthlyOverview={monthlyOverview}/>:view==="target"?<>
    <Card className="m238m-monthly-target-intro"><div><span>Target Bulanan Staff</span><strong>{periodLabel}</strong><small>Mengikuti bulan yang dipilih di bagian atas dashboard.</small></div><Target size={22}/></Card>
    {targetError?<Card className="m238m-empty"><span role="alert">{targetError}</span> <button onClick={()=>setTargetRetry(x=>x+1)}>Coba lagi</button></Card>:null}
    {snap?<div className="m238m-target-overview" aria-label="Target bulanan toko">{targetLabels.slice(1).map(([key,label])=><button key={key} type="button" className={targetKind===key?"active":""} aria-pressed={targetKind===key} onClick={()=>setTargetKind(key)}><span>{label}</span><strong>{displayedMoney(snap.store[key])}</strong></button>)}</div>:null}
