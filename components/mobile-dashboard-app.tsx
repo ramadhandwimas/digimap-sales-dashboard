@@ -607,7 +607,7 @@ export default function MobileDashboardApp(){
 }
 
 
-export type HomeCategorySelection={kind:OverviewCategoryKind;group:string|null;scope:string};
+type HomeCategorySelection={kind:OverviewCategoryKind;group:string|null;scope:string};
 const HOME_CATEGORY_LABEL={device:"Device",accessories:"Accessories",vas:"VAS"} as const;
 
 function HomeCategoryDetailSheet({overview,selection,onSelectGroup,onClose}:{overview:Overview;selection:HomeCategorySelection;onSelectGroup:(group:string|null)=>void;onClose:()=>void}){
@@ -641,7 +641,7 @@ function HomeCategoryDetailSheet({overview,selection,onSelectGroup,onClose}:{ove
  </Sheet>
 }
 
-function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,periodMode,fullLoading,operational,onOpenSalesDetail,onGoSales,onGoTeam,onGoReport,onShare}:{mode:HomeMode;setMode:(v:HomeMode)=>void;overview:Overview;traffic:Traffic|null;cvr:number;achievement:number;periodMode:"month"|"week";fullLoading:boolean;operational:ReactNode;onOpenSalesDetail:()=>void;onGoSales:()=>void;onGoTeam:()=>void;onGoReport:()=>void;onShare:()=>void}){
+export function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,periodMode,fullLoading,operational,onOpenSalesDetail,onGoSales,onGoTeam,onGoReport,onShare}:{mode:HomeMode;setMode:(v:HomeMode)=>void;overview:Overview;traffic:Traffic|null;cvr:number;achievement:number;periodMode:"month"|"week";fullLoading:boolean;operational:ReactNode;onOpenSalesDetail:()=>void;onGoSales:()=>void;onGoTeam:()=>void;onGoReport:()=>void;onShare:()=>void}){
  const[category,setCategory]=useState<"amount"|"device"|"accessories"|"vas">("amount");
  const[categoryPick,setCategoryPick]=useState<HomeCategorySelection|null>(null);
  const categoryScope=`${overview.period}|${overview.label}`;

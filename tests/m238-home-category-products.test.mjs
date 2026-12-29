@@ -28,6 +28,7 @@ test("Home drill-down uses same period aggregate, exact tapped group and no extr
  const app=readFileSync(new URL("../components/mobile-dashboard-app.tsx",import.meta.url),"utf8");
  assert.match(route,/selected=periodRows\.filter\(r=>kind\(r\)===category\)/);
  assert.match(route,/buildOverviewCategoryGroups\(selected,row=>/);
+ assert.match(app,/export function HomeScreen\(/);
  assert.match(app,/openCategoryDetail\(category,item\.label\)/);
  assert.match(app,/openCategoryDetail\(category\)/);
  assert.match(app,/categoryPick\?\.scope===categoryScope/);
