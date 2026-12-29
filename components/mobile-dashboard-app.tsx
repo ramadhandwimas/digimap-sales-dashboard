@@ -16,6 +16,7 @@ import HomeClosingReminder from "@/components/home-closing-reminder";
 import TransactionQueueShortcut from "@/components/transaction-queue-shortcut";
 import HomeOperationalInsights,{useHomeQueueSummary} from "@/components/home-operational-insights";
 import type {HomeDataStatus} from "@/lib/m238-home-operations";
+import {overviewPeriodYears} from "@/lib/m238-overview-period";
 import dynamic from "next/dynamic";
 import type {ReportMode} from "@/components/mobile-dashboard-report";
 import {
@@ -107,8 +108,6 @@ const pct=(v:number|null|undefined)=>`${new Intl.NumberFormat("id-ID",{maximumFr
 const today=()=>new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date());
 const periodNow=()=>today().slice(0,7);
 const monthLabel=(p:string)=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${p}-01T00:00:00Z`));
-const periodYears=[2026,2025] as const;
-const monthsByYear=Object.fromEntries(periodYears.map(year=>[year,Array.from({length:12},(_,i)=>`${year}-${String(i+1).padStart(2,"0")}`)])) as Record<(typeof periodYears)[number],string[]>;
 function initials(name:string){return name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join("").toUpperCase()}
 function shortStaffName(name:string){ return name.trim(); }
 function dailyStaffListName(name:string){ const parts=name.trim().split(/\s+/).filter(Boolean); return parts.length>=3?parts.slice(0,2).join(" "):parts.join(" "); }
@@ -184,6 +183,7 @@ function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>void;titl
 }
 
 export default function MobileDashboardApp(){
+ const periodYears=overviewPeriodYears(today()),monthsByYear=Object.fromEntries(periodYears.map(year=>[year,Array.from({length:12},(_,i)=>`${year}-${String(i+1).padStart(2,"0")}`)]));
   const [returnCashier,setReturnCashier]=useState(false),[returnSettings,setReturnSettings]=useState(false);
   useEffect(()=>{const url=new URL(window.location.href),section=url.searchParams.get("section");if(section==="settings"){setReturnCashier(false);setReturnSettings(true);setTab("more");setSheet(null);url.searchParams.delete("section");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}else if(section==="kasir"){setReturnCashier(true);setTab("more");url.searchParams.delete("section");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}},[]);
   const[moreTaskBusy,setMoreTaskBusy]=useState(false),[teamView,setTeamView]=useState<TeamView>("achievement");

@@ -1704,3 +1704,22 @@ html.m238-pull-enabled,html.m238-pull-enabled body{overscroll-behavior-y:none}
 .m238m-spv-note,.m238m-spv-source small{font-size:11px;color:var(--m-secondary);line-height:1.5}
 .m238m-spv-note{margin:12px 0 0}
 .m238m-spv-source button{flex-shrink:0;margin:0}
+
+/* SPV incentive estimates and actionable category focus. */
+.m238m-spv-hero .m238m-spv-eligibility{margin:10px 0 0;font-weight:700;color:#fff5cf;font-size:12px}
+.m238m-spv-insight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.m238m-spv-insight{min-width:0;display:flex;flex-direction:column;gap:6px;padding:13px}
+.m238m-spv-insight span,.m238m-spv-insight small{color:var(--m-secondary);font-size:11px;line-height:1.4}
+.m238m-spv-insight>strong{font-size:clamp(17px,4.6vw,23px);overflow-wrap:anywhere;line-height:1.2}
+.m238m-spv-projection-note{grid-column:1/-1;margin:0;color:var(--m-secondary);font-size:11px;line-height:1.5;padding:0 3px}
+.m238m-spv-focus{display:grid;gap:9px}
+.m238m-spv-focus-head{display:flex;align-items:center;gap:10px}
+.m238m-spv-focus-head>div{display:grid;gap:3px}.m238m-spv-focus-head strong{font-size:15px}
+.m238m-spv-focus-head small,.m238m-spv-focus>small{font-size:11px;color:var(--m-secondary);line-height:1.4}
+.m238m-spv-focus-icon{width:35px;height:35px;display:grid;place-items:center;background:var(--m-surface2);color:var(--m-blue);border-radius:10px;font-size:25px;font-weight:800}
+.m238m-spv-focus-title{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--m-line);padding-top:10px;font-size:14px}
+.m238m-spv-focus-title b{font-size:12px;color:var(--m-blue)}
+.m238m-spv-focus p{margin:0;font-size:12px;line-height:1.5;color:var(--m-secondary)}
+.m238m-spv-focus p b{color:var(--m-text)}
+
+.m238m-spv-hero>div:not(.m238m-spv-meter){display:flex;justify-content:space-between;gap:8px;margin-top:13px;font-size:12px}

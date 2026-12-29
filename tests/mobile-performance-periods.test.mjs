@@ -9,10 +9,10 @@ const mobileCss=fs.readFileSync(new URL("../app/mobile-dashboard.css",import.met
 const dailySummary=fs.readFileSync(new URL("../app/api/daily-summary-fast/route.ts",import.meta.url),"utf8");
 const fixedDailySummary=fs.readFileSync(new URL("../app/api/daily-summary-fast-fixed/route.ts",import.meta.url),"utf8");
 
-test("mobile period picker exposes 2026 and archived 2025",()=>{
- assert.match(mobile,/const periodYears=\[2026,2025\]/);
+test("mobile period picker exposes current and archived years dynamically",()=>{
+ assert.match(mobile,/const periodYears=overviewPeriodYears\(today\(\)\)/);
  assert.match(mobile,/monthsByYear\[year\]/);
- assert.match(overview,/\^202\[56\]-\\d\{2\}\$/);
+ assert.match(overview,/validOverviewPeriod\(period\)/);
  assert.match(overview,/Data Copas Archive 2025/);
  assert.match(staff,/Data Copas Archive 2025/);
  assert.match(mobileCss,/\.m238m-period-year\{padding:/);

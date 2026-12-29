@@ -5,6 +5,7 @@ import {getSheetRanges} from "@/lib/google-sheets";
 import {getCachedSalesSource} from "@/lib/m238-sales-source-cache";
 import {parseSalesRow,vasKey,type SalesRow} from "@/lib/m238-sales-sanitize";
 import {buildOverviewCategoryGroups} from "@/lib/m238-category-products";
+import {validOverviewPeriod,overviewNeedsArchive,overviewLiveDate,overviewCompareThroughMonth} from "@/lib/m238-overview-period";
 
 const ID="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
 const STORE="M238";
@@ -38,15 +39,15 @@ export async function GET(req:NextRequest){
  const rangeMode=validDate(from)&&validDate(to)&&from<=to,cacheKey=[STORE,period,from,to,rangeLabel,lite?"lite":"full"].join("|"),hit=force?undefined:cachedOverview(cacheKey);
  if(hit)return NextResponse.json(hit,{headers:{"cache-control":"private, max-age=60, stale-while-revalidate=120","x-m238-cache":"HIT"}});
 
- if(!/^202[56]-\d{2}$/.test(period))return NextResponse.json({error:"Period harus format YYYY-MM (2025–2026)"},{status:400});
+ if(!validOverviewPeriod(period))return NextResponse.json({error:"Period harus format YYYY-MM mulai 2025"},{status:400});
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
  if(!email||!key)return NextResponse.json({error:"Google Sheets belum dikonfigurasi"},{status:503});
  try{
-  const requestedYear=(rangeMode?from:period).slice(0,4),sheetRanges=lite&&requestedYear==="2026"?["Config!A1:AZ120"]:["'Data Copas Archive 2025'!A2:S32755","Config!A1:AZ120"];
+  const needsArchive=overviewNeedsArchive(lite,period,rangeMode?from:undefined),sheetRanges=needsArchive?["'Data Copas Archive 2025'!A2:S32755","Config!A1:AZ120"]:["Config!A1:AZ120"];
   const [fetched,source]=await Promise.all([getSheetRanges(ID,withDatedTargetRange(sheetRanges,rangeMode?to:period),email,key),getCachedSalesSource(email,key,force)]);
-  const rows2025=lite&&requestedYear==="2026"?[]:(fetched[0]||[]),config=(lite&&requestedYear==="2026"?fetched[0]:fetched[1])||[];
-  const rows2026=source.dataCopas.filter(row=>row.date.startsWith("2026-")).map(rawRow);
-  const currentRows=scoped(rows2026),archiveRows=archiveScoped(rows2025),selectedSource=period.startsWith("2025-")?archiveRows:currentRows;
+  const rows2025=needsArchive?(fetched[0]||[]):[],config=(needsArchive?fetched[1]:fetched[0])||[];
+  const liveRows=source.dataCopas.filter(row=>overviewLiveDate(row.date)).map(rawRow);
+  const currentRows=scoped(liveRows),archiveRows=archiveScoped(rows2025),selectedSource=period.startsWith("2025-")?archiveRows:currentRows;
   const periodRows=rangeMode?[...archiveRows,...currentRows].filter(r=>{const d=iso(r[0]);return d>=from&&d<=to}):selectedSource.filter(r=>iso(r[0]).startsWith(period)),all2026=lite?[]:currentRows,all2025=lite?[]:archiveRows;
   const label=monthLabel(period).toLowerCase(),targetRow=(config||[]).find(r=>s(r[16]).toLowerCase()===label);
   const rangeDates=rangeMode?Array.from({length:Math.floor((Date.parse(to)-Date.parse(from))/86400000)+1},(_,i)=>new Date(Date.parse(from)+i*86400000).toISOString().slice(0,10)):[];
@@ -78,11 +79,11 @@ export async function GET(req:NextRequest){
   const targetRecovery=period===current?buildTargetRecovery(config,source.dataCopas,today):undefined;
   Object.assign(base,{targetRecovery,homeDataStatus:{snapshotAt:Number.isFinite(source.at)?new Date(source.at).toISOString():null,spwDate:source.normalizedSpwDate||null,cutoffDate:currentRows.map(r=>iso(r[0])).filter(d=>d<=today).sort().at(-1)||null}});
   if(lite)return NextResponse.json(saveOverview(cacheKey,base),{headers:{"cache-control":"private, max-age=60, stale-while-revalidate=120","x-m238-cache":"MISS"}});
-  const series2025=monthSeries(all2025,2025),series2026=monthSeries(all2026,2026),currentMonth=Number(current.slice(5,7));
+  const series2025=monthSeries(all2025,2025),series2026=monthSeries(all2026,2026),currentMonth=overviewCompareThroughMonth(today);
   const compare=series2025.map((x,i)=>{const y=series2026[i],started=i+1<=currentMonth||y.amount>0,diff=started?y.amount-x.amount:null,growth=started&&x.amount?((y.amount-x.amount)/x.amount)*100:null,qtyDiff=started?y.qty-x.qty:null,qtyGrowth=started&&x.qty?((y.qty-x.qty)/x.qty)*100:null,deviceDiff=started?y.device-x.device:null,deviceGrowth=started&&x.device?((y.device-x.device)/x.device)*100:null,deviceQtyDiff=started?y.deviceQty-x.deviceQty:null,deviceQtyGrowth=started&&x.deviceQty?((y.deviceQty-x.deviceQty)/x.deviceQty)*100:null;const lobs=Object.keys({...x.lobs,...y.lobs}).map(lob=>{const a=x.lobs[lob]||{amount:0,qty:0},b=y.lobs[lob]||{amount:0,qty:0},amount2026=started?b.amount:null,qty2026=started?b.qty:null,lobDiff=started?(amount2026||0)-a.amount:null,lobGrowth=started&&a.amount?(((amount2026||0)-a.amount)/a.amount)*100:null,lobQtyDiff=started?(qty2026||0)-a.qty:null,lobQtyGrowth=started&&a.qty?(((qty2026||0)-a.qty)/a.qty)*100:null;return{lob,amount2025:a.amount,amount2026,qty2025:a.qty,qty2026,diff:lobDiff,growth:lobGrowth,qtyDiff:lobQtyDiff,qtyGrowth:lobQtyGrowth}});return{month:i+1,period2025:x.period,period2026:y.period,amount2025:x.amount,amount2026:started?y.amount:null,qty2025:x.qty,qty2026:started?y.qty:null,diff,growth,qtyDiff,qtyGrowth,device2025:x.device,device2026:started?y.device:null,deviceQty2025:x.deviceQty,deviceQty2026:started?y.deviceQty:null,deviceDiff,deviceGrowth,deviceQtyDiff,deviceQtyGrowth,lobs,started}});
   const ytdRows=compare.filter(x=>x.month<=currentMonth),sum=(key:string)=>ytdRows.reduce((a,x)=>a+Number((x as unknown as Record<string,unknown>)[key]||0),0),ytd2025=sum("amount2025"),ytd2026=sum("amount2026"),ytdQty2025=sum("qty2025"),ytdQty2026=sum("qty2026"),ytdDevice2025=sum("device2025"),ytdDevice2026=sum("device2026"),ytdDeviceQty2025=sum("deviceQty2025"),ytdDeviceQty2026=sum("deviceQty2026");
   const ytdLobs=DEVICE_LOBS.map(lob=>{const amount2025=ytdRows.reduce((a,r)=>a+(r.lobs.find(x=>x.lob===lob)?.amount2025||0),0),amount2026=ytdRows.reduce((a,r)=>a+(r.lobs.find(x=>x.lob===lob)?.amount2026||0),0),qty2025=ytdRows.reduce((a,r)=>a+(r.lobs.find(x=>x.lob===lob)?.qty2025||0),0),qty2026=ytdRows.reduce((a,r)=>a+(r.lobs.find(x=>x.lob===lob)?.qty2026||0),0);return{lob,amount2025,amount2026,qty2025,qty2026,diff:amount2026-amount2025,growth:amount2025?(amount2026-amount2025)/amount2025*100:null,qtyDiff:qty2026-qty2025,qtyGrowth:qty2025?(qty2026-qty2025)/qty2025*100:null}});
-  const selectedMonth=Number(period.slice(5,7)),lfl=compare[selectedMonth-1]||null;
+  const selectedMonth=Number(period.slice(5,7)),lfl=period.startsWith("2026-")||period.startsWith("2025-")?compare[selectedMonth-1]||null:null;
   const payload={...base,lfl,compare,ytd:{amount2025:ytd2025,amount2026:ytd2026,qty2025:ytdQty2025,qty2026:ytdQty2026,diff:ytd2026-ytd2025,growth:ytd2025?(ytd2026-ytd2025)/ytd2025*100:0,qtyDiff:ytdQty2026-ytdQty2025,qtyGrowth:ytdQty2025?(ytdQty2026-ytdQty2025)/ytdQty2025*100:0,device2025:ytdDevice2025,device2026:ytdDevice2026,deviceQty2025:ytdDeviceQty2025,deviceQty2026:ytdDeviceQty2026,deviceDiff:ytdDevice2026-ytdDevice2025,deviceGrowth:ytdDevice2025?(ytdDevice2026-ytdDevice2025)/ytdDevice2025*100:0,deviceQtyDiff:ytdDeviceQty2026-ytdDeviceQty2025,deviceQtyGrowth:ytdDeviceQty2025?(ytdDeviceQty2026-ytdDeviceQty2025)/ytdDeviceQty2025*100:0,lobs:ytdLobs,throughMonth:currentMonth}};
   return NextResponse.json(saveOverview(cacheKey,payload),{headers:{"cache-control":"private, max-age=60, stale-while-revalidate=120","x-m238-cache":"MISS"}})
  }catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Gagal membaca Overview"},{status:500})}

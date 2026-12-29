@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 import {swrJson} from "@/lib/m238-client-cache";
-import {calculateSpvIncentive,SPV_MAX_INCENTIVE,SPV_MIN_POINTS,type SpvOverview} from "@/lib/m238-spv-incentive";
+import {calculateSpvIncentive,projectSpvIncentive,spvSalesFocus,spvPointsShortfall,SPV_MAX_INCENTIVE,SPV_MIN_POINTS,type SpvOverview} from "@/lib/m238-spv-incentive";
 import MobileTeamIncentive from "./mobile-team-incentive";
 
 const money=new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0});
@@ -11,6 +11,8 @@ const formatDate=(date:string)=>new Intl.DateTimeFormat("id-ID",{day:"numeric",m
 const display=(n:number|null|undefined,format:(n:number)=>string)=>n==null||!Number.isFinite(n)?"—":format(n);
 const rupiah=(v:number)=>money.format(v);
 const pct=(v:number)=>num.format(v)+"%";
+const todayWib=()=>new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date());
+const deficit=(v:number)=>num.format(Math.ceil((v-1e-9)*100)/100);
 const point=(v:number)=>num.format(Math.floor((v+1e-9)*100)/100);
 const isOverview=(v:SpvOverview,period:string)=>v?.period===period&&!!v.target&&!!v.summary;
 function Meter({value,max=100}:{value:number|null;max?:number}){
@@ -33,7 +35,9 @@ function SpvPanel({period,monthlyOverview}:{period:string;monthlyOverview?:SpvOv
   return()=>{active=false};
  },[period,url,retry,incoming]);
  const result=retry>0&&data?.period===period?data:incoming??(data?.period===period?data:null);
- const score=result?calculateSpvIncentive(result):null,cutoff=result?.homeDataStatus?.cutoffDate;
+ const score=result?calculateSpvIncentive(result):null,projection=result?projectSpvIncentive(result,todayWib()):null;
+ const shortfall=score?spvPointsShortfall(score):null,focus=score?spvSalesFocus(score):null;
+ const cutoff=[...(result?.daily??[]).map(r=>r.date),result?.homeDataStatus?.cutoffDate??""].filter(d=>d.startsWith(period+"-")&&d<=todayWib()).sort().at(-1);
  return <section className="m238m-stack" aria-label="Estimasi Incentive SPV">
   <div className="m238m-hero m238m-spv-hero">
    <span>Estimasi Incentive SPV</span>
@@ -41,9 +45,20 @@ function SpvPanel({period,monthlyOverview}:{period:string;monthlyOverview?:SpvOv
    <p>{monthLabel(period)} · Maksimal {rupiah(SPV_MAX_INCENTIVE)}</p>
    <Meter value={score?.points??null}/>
    <div><span>{display(score?.points,point)} / 100 poin</span><span>Minimal {SPV_MIN_POINTS} poin</span></div>
+   {shortfall!==null?<p className="m238m-spv-eligibility">{score?.eligible?"Syarat 85 poin sudah terpenuhi.":"Kurang "+deficit(shortfall)+" poin untuk memenuhi syarat."}</p>:null}
   </div>
   {error===period?<div className="m238m-card"><p role="alert">{result?"Gagal memperbarui. Menampilkan data terakhir bulan ini.":"Estimasi SPV belum bisa dimuat."}</p><button type="button" className="m238m-target-actual-toggle" onClick={()=>setRetry(n=>n+1)}>Coba lagi</button></div>:null}
   {!result&&error!==period?<p role="status" className="m238m-empty">Memuat estimasi Incentive SPV…</p>:null}
+
+  {score?<div className="m238m-spv-insight-grid">
+   <div className="m238m-card m238m-spv-insight"><span>{projection?.closed?"Rekap Incentive Bulanan":"Proyeksi Incentive"}</span><strong className={projection?.score.eligible?"positive":""}>{display(projection?.score.total,rupiah)}</strong><small>{projection?display(projection.score.points,point)+" poin"+(projection.closed?" tercatat":" akhir bulan"):"Menunggu tanggal data penjualan"}</small></div>
+   <div className="m238m-card m238m-spv-insight"><span>Potensi Maksimal</span><strong>{rupiah(SPV_MAX_INCENTIVE)}</strong><small>100 poin</small></div>
+   {projection&&!projection.closed?<p className="m238m-spv-projection-note">Proyeksi rata-rata harian sampai {formatDate(projection.asOf)} ({projection.elapsed}/{projection.daysInMonth} hari kalender). Bukan nominal pasti.</p>:null}
+  </div>:null}
+  {score?.ready&&period===todayWib().slice(0,7)?<div className="m238m-card m238m-spv-focus">
+   <div className="m238m-spv-focus-head"><span className="m238m-spv-focus-icon" aria-hidden="true">◎</span><div><strong>Fokus Team</strong><small>{score.eligible?"Maksimalkan incentive 100 poin":"Kejar minimal 85 poin"}</small></div></div>
+   {focus?<><div className="m238m-spv-focus-title"><strong>{focus.label}</strong><b>+{display(focus.gain,point)} poin</b></div><p>Tambahan penjualan sekitar <b>{rupiah(focus.sales)}</b> di {focus.label} {focus.canReach?"untuk mencapai "+focus.goal+" poin.":"untuk menambah poin."}</p>{focus.remaining>0.000000001?<small>Masih perlu {deficit(focus.remaining)} poin dari kategori lainnya.</small>:null}</>:<p>Semua kategori sudah mencapai bobot maksimal. Pertahankan pencapaian team.</p>}
+  </div>:null}
   {score?<div className="m238m-card m238m-spv-detail">
     <div className="m238m-spv-head"><div><span>Total Poin</span><strong>{display(score.points,point)} / 100</strong></div><b className={score.ready?(score.eligible?"positive":"negative"):""}>{!score.ready?"Target belum lengkap":score.eligible?"Memenuhi syarat":"Belum memenuhi syarat"}</b></div>
     <div className="m238m-spv-store"><span>Achievement Store</span><strong>{display(score.storeAchievement,pct)}</strong></div>
