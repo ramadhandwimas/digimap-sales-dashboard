@@ -8,25 +8,32 @@ const formatMoney=new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR"
 const money=(v:number)=>formatMoney.format(v).replace(/\s+/g,"");
 const clean=(s:string)=>String(s??"").replace(/\s+/g," ").trim();
 
-export function buildHomeCategoryPicturePages(input:CategoryShareInput):CategoryPicturePage[]{
- const pages:PictureRow[][]=[];let rows:PictureRow[]=[];
- const flush=()=>{if(rows.length){pages.push(rows);rows=[]}};
+// A selected category should be one readable report image whenever its full
+// set fits. Only split for genuinely long reports or canvas limits.
+const MAX_CARD_ROWS=48,MAX_CARD_BODY_HEIGHT=3500;
+export function buildHomeCategoryPicturePages(input:CategoryShareInput,measureRow?:(row:PictureRow)=>number):CategoryPicturePage[]{
+ const pages:PictureRow[][]=[];let rows:PictureRow[]=[],bodyHeight=0;
+ const rowHeight=(row:PictureRow)=>measureRow?measureRow(row):row.kind==="product"?Math.max(78,24+Math.max(1,Math.ceil(row.product.name.length/38))*31+(row.product.article?24:0)):row.kind==="group"?56:76;
+ const fits=(next:PictureRow[])=>rows.length+next.length<=MAX_CARD_ROWS&&bodyHeight+next.reduce((height,row)=>height+rowHeight(row),0)<=MAX_CARD_BODY_HEIGHT;
+ const append=(row:PictureRow)=>{rows.push(row);bodyHeight+=rowHeight(row)};
+ const flush=()=>{if(rows.length){pages.push(rows);rows=[];bodyHeight=0}};
  if(input.mode==="summary"){
-  for(const group of input.groups){if(rows.length>=16)flush();rows.push({kind:"summary",group})}
+  for(const group of input.groups){const row:PictureRow={kind:"summary",group};if(rows.length&&!fits([row]))flush();append(row)}
  }else{
   for(const group of input.groups){
    const products=group.products||[];
-   if(rows.length>=12)flush();
-   rows.push({kind:"group",group,continued:false});
-   if(!products.length){rows.push({kind:"empty",message:"Belum ada penjualan produk"});continue}
-   for(const product of products){
-    if(rows.length>=14){flush();rows.push({kind:"group",group,continued:true})}
-    // Keep the group header with at least one product on every page.
-    rows.push({kind:"product",product});
+   const header:PictureRow={kind:"group",group,continued:false};
+   const first:PictureRow=products.length?{kind:"product",product:products[0]}:{kind:"empty",message:"Belum ada penjualan produk"};
+   if(rows.length&&!fits([header,first]))flush();
+   append(header);append(first);
+   for(const product of products.slice(1)){
+    const row:PictureRow={kind:"product",product};
+    if(!fits([row])){flush();append({kind:"group",group,continued:true})}
+    append(row);
    }
   }
  }
- if(!rows.length&&!pages.length)rows.push({kind:"empty",message:"Belum ada penjualan pada periode ini"});
+ if(!rows.length&&!pages.length)append({kind:"empty",message:"Belum ada penjualan pada periode ini"});
  flush();
  return pages.map((rows,index)=>({rows,index,count:pages.length}));
 }
@@ -112,14 +119,17 @@ export function paintHomeCategoryPicture(ctx:CanvasRenderingContext2D,input:Cate
  text(`Hal. ${page.index+1}/${page.count}`,1048,H-25,19,BLUE,800,"right",210);
 }
 export async function makeHomeCategoryPictures(input:CategoryShareInput):Promise<File[]>{
- const pages=buildHomeCategoryPicturePages(input),files:File[]=[];
+ const measuringCanvas=document.createElement("canvas"),measuringContext=measuringCanvas.getContext("2d");
+ if(!measuringContext)throw Error("Canvas tidak tersedia.");
+ const pages=buildHomeCategoryPicturePages(input,row=>rowLayout(measuringContext,row).height),files:File[]=[];
  const safe=(name:string)=>name.replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,64)||"kategori";
  for(const page of pages){
   const canvas=document.createElement("canvas"),measure=canvas.getContext("2d");if(!measure)throw Error("Canvas tidak tersedia.");
   const size=homeCategoryPictureSize(measure,page);
-  canvas.width=size.width;canvas.height=size.height;
+  const scale=Math.min(1,4096/size.height,Math.sqrt(12_000_000/(size.width*size.height)));
+  canvas.width=Math.max(1,Math.floor(size.width*scale));canvas.height=Math.max(1,Math.ceil(size.height*scale));
   const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas tidak tersedia.");
-  paintHomeCategoryPicture(ctx,input,page);
+  ctx.scale(scale,scale);paintHomeCategoryPicture(ctx,input,page);
   const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error("Gambar gagal dibuat.")),"image/png"));
   files.push(new File([blob],`M238-${safe(input.groupLabel||input.categoryLabel)}-${safe(input.periodLabel)}-${page.index+1}.png`,{type:"image/png"}));
   canvas.width=1;canvas.height=1;
