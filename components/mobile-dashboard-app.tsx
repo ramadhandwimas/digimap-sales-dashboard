@@ -534,18 +534,23 @@ export default function MobileDashboardApp(){
   const pull=useM238PullRefresh(async()=>{clearDailyPhoto();await refresh()},refreshing||loading&&(!overview&&(tab==="home"||tab==="team")),!sheet&&["home","sales","team","report"].includes(tab));
 
   return <div ref={pull.rootRef} className="m238m-app" data-theme={themePreset} data-navigation={THEME_PACKAGES[themePreset].navigation} data-transition={THEME_PACKAGES[themePreset].transition} data-motion={motionPreset} data-motion-style={motionStyle} data-font={fontPreset}>
+    <div className="m238m-topbar">
     <header className="m238m-header">
       <div style={{minWidth:0}}><span>M238 Dashboard</span><strong>Digimap PIM 2</strong></div>
       <div className="m238m-header-actions" style={{flexShrink:0,alignItems:"center"}}>{tab==="home"?<HomeClosingReminder onOpen={()=>{setSalesMode("champion");setTab("sales");window.scrollTo(0,0)}}/>:null}<TransactionQueueShortcut count={homeQueue?homeQueue.waiting+homeQueue.checking:undefined}/>{tab!=="home"?<button onClick={()=>setSheet("share")} aria-label="Share"><Share2 size={19}/></button>:null}<button onClick={()=>{if(["home","sales","team","report"].includes(tab))void pull.trigger().catch(()=>undefined);else{clearDailyPhoto();void refresh()}}} aria-label="Refresh" disabled={pull.busy}><RefreshCw size={19} className={pull.busy?"spin":""}/></button><PullRefreshIndicator distance={pull.distance} busy={pull.busy&&(!loading||!!overview)}/></div>
       <ThemeArtwork artwork={THEME_PACKAGES[themePreset].artwork} key={themePreset+":"+tab}/>
     </header>
+    {tab==="sales"&&salesMode==="champion"?null:<div className="m238m-top-controls">
+      <div className="m238m-period-row"><button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(normalizeWeekLabel(appleFiscalWeek(calendarWeekStart).label)||"Week berjalan")}</small><ChevronRight size={15}/></button>{tab==="home"?<button className="m238m-period-share" onClick={()=>setSheet("share")} aria-label="Share Daily Achievement"><Share2 size={18}/></button>:null}</div>
+      {overview&&tab==="home"?<HomeModeTabs mode={homeMode} setMode={setHomeMode}/>:null}
+    </div>}
+    </div>
     <main className="m238m-content">
-      {tab==="sales"&&salesMode==="champion"?null:<div className="m238m-period-row"><button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{periodMode==="week"?(selectedWeek||weekly?.labelB||"Pilih Week"):monthLabel(period)}</span><small>{periodMode==="week"?"Weekly":(normalizeWeekLabel(appleFiscalWeek(calendarWeekStart).label)||"Week berjalan")}</small><ChevronRight size={15}/></button>{tab==="home"?<button className="m238m-period-share" onClick={()=>setSheet("share")} aria-label="Share Daily Achievement"><Share2 size={18}/></button>:null}</div>}
 
       <ThemeStage key={tab}>
       {error&&(tab==="home"||tab==="team"||tab==="report")?<Card className="m238m-error">{error}</Card>:null}
       {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
-      {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
+      {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} showTabs={false} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={()=>setTab("sales")} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
       {tab==="sales"?<SalesScreen mode={salesMode} setMode={setSalesMode} daily={daily?.date===today()?{...daily,intradayTraffic:intraday.snapshot}:null} intradayControl={intraday} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob")).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day");void loadSummary(false,false,true).catch(()=>undefined)}} onShare={()=>setSheet("share")}/>:null}
       {tab==="team"&&overview?<TeamScreen view={teamView} setView={setTeamView} incentiveDates={activeDates} monthlyOverview={periodMode==="month"?overview:null} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
       {tab==="report"?<ReportScreen mode={reportMode} setMode={setReportMode} weekly={weekly?.periodB?.start===reportWeekStart?weekly:null} weeklySummary={weekly?.periodB?.start===reportWeekStart?weeklySummary:null} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
@@ -696,7 +701,15 @@ function HomeCategoryDetailSheet({overview,selection,onSelectGroup,onClose}:{ove
  </Sheet>
 }
 
-export function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,periodMode,fullLoading,operational,onOpenSalesDetail,onGoSales,onGoTeam,onGoReport,onShare}:{mode:HomeMode;setMode:(v:HomeMode)=>void;overview:Overview;traffic:Traffic|null;cvr:number;achievement:number;periodMode:"month"|"week";fullLoading:boolean;operational:ReactNode;onOpenSalesDetail:()=>void;onGoSales:()=>void;onGoTeam:()=>void;onGoReport:()=>void;onShare:()=>void}){
+function HomeModeTabs({mode,setMode}:{mode:HomeMode;setMode:(v:HomeMode)=>void}){
+ return <div className="m238m-home-tabs">
+    <button className={mode==="monthly"?"active":""} onClick={()=>setMode("monthly")}>Overview Bulanan</button>
+    <button className={mode==="ytd"?"active":""} onClick={()=>setMode("ytd")}>YTD Overview</button>
+    <button className={mode==="compare"?"active":""} onClick={()=>setMode("compare")}>Compare<br/>2025 vs 2026</button>
+  </div>
+}
+
+export function HomeScreen({mode,setMode,showTabs=true,overview,traffic,cvr,achievement,periodMode,fullLoading,operational,onOpenSalesDetail,onGoSales,onGoTeam,onGoReport,onShare}:{mode:HomeMode;setMode:(v:HomeMode)=>void;showTabs?:boolean;overview:Overview;traffic:Traffic|null;cvr:number;achievement:number;periodMode:"month"|"week";fullLoading:boolean;operational:ReactNode;onOpenSalesDetail:()=>void;onGoSales:()=>void;onGoTeam:()=>void;onGoReport:()=>void;onShare:()=>void}){
  const[category,setCategory]=useState<"amount"|"device"|"accessories"|"vas">("amount");
  const[categoryPick,setCategoryPick]=useState<HomeCategorySelection|null>(null);
  const categoryScope=`${overview.period}|${overview.label}`;
@@ -733,11 +746,7 @@ export function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,period
  const lobRows=[["iPhone",lobQty.iphone],["iPad",lobQty.ipad],["MacBook",lobQty.mac],["Apple Watch",lobQty.watch],["AirPods",lobQty.airpods]].sort((a,b)=>Number(b[1])-Number(a[1]));
  return <>
  <div className="m238m-stack m238m-enter">
-  <div className="m238m-home-tabs">
-    <button className={mode==="monthly"?"active":""} onClick={()=>setMode("monthly")}>Overview Bulanan</button>
-    <button className={mode==="ytd"?"active":""} onClick={()=>setMode("ytd")}>YTD Overview</button>
-    <button className={mode==="compare"?"active":""} onClick={()=>setMode("compare")}>Compare<br/>2025 vs 2026</button>
-  </div>
+  {showTabs?<HomeModeTabs mode={mode} setMode={setMode}/>:null}
 
   {fullLoading?<Skeleton/>:mode==="monthly"?<>
     <div className="m238m-section-head"><h2>Store Performance</h2>{category!=="amount"?<button className="m238m-link-button" onClick={()=>setCategory("amount")}>Total Sales</button>:null}</div>

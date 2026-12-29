@@ -1723,3 +1723,11 @@ html.m238-pull-enabled,html.m238-pull-enabled body{overscroll-behavior-y:none}
 .m238m-spv-focus p b{color:var(--m-text)}
 
 .m238m-spv-hero>div:not(.m238m-spv-meter){display:flex;justify-content:space-between;gap:8px;margin-top:13px;font-size:12px}
+
+/* One opaque, in-flow sticky toolbar: header, selected period and Home modes
+   share the same stacking context and adapt to safe-area and font changes. */
+.m238m-app[data-theme]{overflow-x:clip;overflow-y:visible}
+.m238m-topbar{position:sticky;top:0;z-index:32;background:var(--m-bg);isolation:isolate}
+.m238m-app[data-theme] .m238m-topbar .m238m-header{position:relative;top:auto;z-index:30}
+.m238m-top-controls{display:grid;gap:12px;max-width:620px;box-sizing:border-box;margin:0 auto;padding:8px 16px 4px}
+.m238m-top-controls .m238m-period-row,.m238m-top-controls .m238m-home-tabs{position:static;top:auto;z-index:auto;margin:0}
