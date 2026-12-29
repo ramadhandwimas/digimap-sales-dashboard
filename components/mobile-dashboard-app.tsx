@@ -30,6 +30,7 @@ import MobileDailyAccVendors from "@/components/mobile-daily-acc-vendors";
 import TargetRecoveryPanel from "@/components/target-recovery-panel";
 import type {TargetRecovery} from "@/lib/target-recovery";
 import type {OverviewCategoryKind,OverviewCategoryDetail} from "@/lib/m238-category-products";
+import {buildHomeCategoryShare,type CategoryShareMode} from "@/lib/m238-home-category-share";
 import MobileThemeNavigation from "@/components/mobile-theme-navigation";
 import {ThemeArtwork,ThemeStage} from "@/components/mobile-theme-visuals";
 import THEME_PACKAGES,{resolveThemeId,resolveThemePackage,themeStorageValues,type ThemePreset,type MotionPreset,type MotionStyle,type FontPreset} from "@/lib/m238-theme-presets";
@@ -612,6 +613,7 @@ const HOME_CATEGORY_LABEL={device:"Device",accessories:"Accessories",vas:"VAS"} 
 
 function HomeCategoryDetailSheet({overview,selection,onSelectGroup,onClose}:{overview:Overview;selection:HomeCategorySelection;onSelectGroup:(group:string|null)=>void;onClose:()=>void}){
  const[search,setSearch]=useState(""),[visible,setVisible]=useState(60);
+ const[shareOpen,setShareOpen]=useState(false),[shareMode,setShareMode]=useState<CategoryShareMode>("products"),[sharePart,setSharePart]=useState(0),[shareFeedback,setShareFeedback]=useState("");
  const detail=overview.categoryDetails?.[selection.kind],groups=detail?.items||[];
  const activeGroup=selection.group===null?null:groups.find(group=>group.label===selection.group);
  const selectedGroups=selection.group===null?groups:activeGroup?[activeGroup]:[];
@@ -623,11 +625,29 @@ function HomeCategoryDetailSheet({overview,selection,onSelectGroup,onClose}:{ove
  const unit=selection.kind==="device"?"unit":"qty";
  const total=selection.group===null?overview.summary[selection.kind]:activeGroup?.value;
  const qty=selection.group===null?detail?.qty:activeGroup?.qty;
+ const canShare=!!detail&&(selection.group===null||!!activeGroup)&&total!==undefined&&qty!==undefined;
+ const effectiveMode=shareMode==="products"&&!ready?"summary":shareMode;
+ const sharePayload=shareOpen&&canShare?buildHomeCategoryShare({categoryLabel,groupLabel:selection.group,periodLabel:overview.label,unit,qty:qty!,total:total!,groups:selectedGroups,mode:effectiveMode}):null;
+ const partIndex=sharePayload?Math.min(sharePart,sharePayload.messages.length-1):0;
+ const shareMessage=sharePayload?.messages[partIndex]||"";
+ const openShare=()=>{setShareOpen(value=>!value);setShareMode(ready?"products":"summary");setSharePart(0);setShareFeedback("")};
+ const sendWhatsApp=()=>{if(shareMessage)window.open(`https://wa.me/?text=${encodeURIComponent(shareMessage)}`,"_blank","noopener,noreferrer")};
+ const copyShare=async()=>{if(!sharePayload)return;try{await navigator.clipboard.writeText(sharePayload.fullText);setShareFeedback("Teks lengkap disalin.")}catch{setShareFeedback("Tidak bisa menyalin otomatis. Pilih dan salin teks pada kotak pesan.")}};
+ const nativeShare=async()=>{if(!sharePayload||!navigator.share)return;try{await navigator.share({title:`Penjualan ${title} • ${overview.label}`,text:sharePayload.fullText})}catch(error){if(!shareWasCancelled(error))setShareFeedback("Share belum berhasil. Gunakan WhatsApp per bagian atau salin teks.")}};
  return <Sheet open onClose={onClose} title={`Detail ${categoryLabel} • ${overview.label}`}>
   <div className="m238m-stack">
    <Card className="m238m-detail-sales"><span>{title}</span><strong>{total===undefined?"—":money.format(total)}</strong><small>{qty===undefined?"Qty belum tersedia":`${num.format(qty)} ${unit}`} • {overview.label}</small></Card>
+   {canShare?<button type="button" className="m238m-home-wa-trigger" onClick={openShare} aria-expanded={shareOpen}><MessageCircle size={19}/><span>Share WhatsApp</span><ChevronRight size={16} aria-hidden="true"/></button>:null}
+   {sharePayload?<Card className="m238m-form-card m238m-home-wa-panel">
+    <div className="m238m-segment" role="group" aria-label="Format share WhatsApp"><button type="button" className={effectiveMode==="summary"?"active":""} aria-pressed={effectiveMode==="summary"} onClick={()=>{setShareMode("summary");setSharePart(0);setShareFeedback("")}}>Ringkasan</button><button type="button" disabled={!ready} className={effectiveMode==="products"?"active":""} aria-pressed={effectiveMode==="products"} onClick={()=>{setShareMode("products");setSharePart(0);setShareFeedback("")}}>Detail Produk</button></div>
+    <label className="m238m-form-label">Preview pesan<textarea className="m238m-wa-message" readOnly value={shareMessage}/></label>
+    {sharePayload.messages.length>1?<><div className="m238m-wa-parts"><button type="button" disabled={partIndex===0} onClick={()=>{setSharePart(partIndex-1);setShareFeedback("")}}>Sebelumnya</button><small>Bagian {partIndex+1}/{sharePayload.messages.length}</small><button type="button" disabled={partIndex===sharePayload.messages.length-1} onClick={()=>{setSharePart(partIndex+1);setShareFeedback("")}}>Berikutnya</button></div><small>Produk banyak, pesan dibagi agar link WhatsApp tidak terlalu panjang.</small></>:null}
+    <button type="button" className="m238m-primary m238m-wa-send" onClick={sendWhatsApp}><MessageCircle size={17}/>Buka WhatsApp{sharePayload.messages.length>1?` · Bagian ${partIndex+1}`:""}</button>
+    <div className="m238m-wa-secondary"><button type="button" className="m238m-link-button" onClick={()=>void copyShare()}>Salin teks lengkap</button>{sharePayload.messages.length>1?<button type="button" className="m238m-link-button" onClick={()=>void nativeShare()} disabled={typeof navigator==="undefined"||!navigator.share}>Share semua</button>:null}</div>
+    {shareFeedback?<small role="status">{shareFeedback}</small>:null}
+   </Card>:null}
    {detail?<Card className="m238m-form-card">
-    <label className="m238m-form-label">Kategori<select value={selection.group??""} onChange={event=>{onSelectGroup(event.target.value||null);setSearch("");setVisible(60)}}><option value="">Semua {categoryLabel}</option>{groups.map(group=><option key={group.label} value={group.label}>{group.label}</option>)}</select></label>
+    <label className="m238m-form-label">Kategori<select value={selection.group??""} onChange={event=>{onSelectGroup(event.target.value||null);setSearch("");setVisible(60);setShareOpen(false);setSharePart(0);setShareFeedback("")}}><option value="">Semua {categoryLabel}</option>{groups.map(group=><option key={group.label} value={group.label}>{group.label}</option>)}</select></label>
     {ready?<label className="m238m-form-label">Cari produk<input type="search" placeholder="Nama produk, SKU, brand…" value={search} onChange={event=>{setSearch(event.target.value);setVisible(60)}}/></label>:null}
    </Card>:null}
    {!ready?<Card className="m238m-empty">Rincian produk belum tersedia. Perbarui dashboard untuk memuat data terbaru.</Card>:<>
