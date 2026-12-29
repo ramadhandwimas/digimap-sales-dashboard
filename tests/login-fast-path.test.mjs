@@ -22,7 +22,8 @@ test("successful login returns before activity history is appended", async () =>
     constructor(body, init = {}) {
       this.body = body;
       this.status = init.status || 200;
-      this.cookies = { set: (...args) => { this.cookie = args; } };
+      this.setCookies = [];
+      this.cookies = { set: (...args) => { this.cookie = args; this.setCookies.push(args); } };
     }
     static json(body, init) { return new Response(body, init); }
   }
@@ -70,6 +71,13 @@ test("successful login returns before activity history is appended", async () =>
     await deferred[0]();
     assert.equal(writes.length, 1);
     assert.equal(writes[0][5], "RAW");
+    const previous = result.setCookies.find(c=>c[0]===motivationMod.exports.LOGIN_MOTIVATION_COOKIE);
+    assert.ok(previous);assert.match(previous[1],/^\d+$/);assert.equal(previous[2].path,"/api/auth/login");assert.ok(previous[2].httpOnly);
+    const next=await mod.exports.POST({headers:new Headers(),cookies:{get:(name)=>name===previous[0]?{value:previous[1]}:undefined},json:async()=>({nik:"12345",password:"secret"})});
+    assert.equal(next.status,200);assert.notEqual(next.body.motivation.text,result.body.motivation.text);
+    assert.equal(next.cookie[0],"session");assert.equal(writes.length,1);assert.equal(deferred.length,2);
+    const failed=await mod.exports.POST({headers:new Headers(),cookies:{get:()=>({value:previous[1]})},json:async()=>({nik:"12345",password:"wrong"})});
+    assert.equal(failed.status,401);assert.equal(failed.setCookies.length,0);assert.equal(deferred.length,2);
   } finally {
     for (const [key, value] of Object.entries(old)) {
       const env = key === "email" ? "GOOGLE_SERVICE_ACCOUNT_EMAIL" : key === "key" ? "GOOGLE_PRIVATE_KEY" : "DASHBOARD_LOGIN_PASSWORD";

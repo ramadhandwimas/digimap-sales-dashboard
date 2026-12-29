@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { loginReturnPath } from "@/lib/m238-login-return";
-import { dailyMotivation } from "@/lib/m238-daily-motivation";
+import { loginMotivation } from "@/lib/m238-daily-motivation";
 import { ArrowRight, Check, Eye, EyeOff, LockKeyhole, ShieldCheck, UserRound } from "lucide-react";
 
 const goToDashboard = () => window.location.replace(loginReturnPath(new URLSearchParams(window.location.search).get("next")));
@@ -13,6 +13,7 @@ export default function LoginExperience({ preview = false }: { preview?: boolean
   const [show, setShow] = useState(false),
     nikRef = useRef<HTMLInputElement>(null),
     passwordRef = useRef<HTMLInputElement>(null),
+    demoPreviousMotivation = useRef<string | undefined>(undefined),
     [loading, setLoading] = useState(false),
     [success, setSuccess] = useState(false),
     [statusText, setStatusText] = useState(""),
@@ -110,15 +111,16 @@ export default function LoginExperience({ preview = false }: { preview?: boolean
   };
 
   const demoLogin = (member: (typeof demoStaff)[number]) => {
+    const { index, day, text } = loginMotivation(demoPreviousMotivation.current);
+    demoPreviousMotivation.current = String(index);
     setWelcome({
       name: member.name, role: member.role,
-      motivation: dailyMotivation(member.nik, demoStaff.map(item => item.nik)),
+      motivation: { day, text },
     });
     setSuccess(true);
   };
 
   const resetDemo = () => { setWelcome(null); setSuccess(false); setAnimate(false); };
-  const dayLabel = welcome?.motivation?.day ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(welcome.motivation.day + "T00:00:00Z")) : "";
 
   return (
     <main className={`m238-login-light ${animate ? "m238-login-animate" : ""}`}>
@@ -138,13 +140,13 @@ export default function LoginExperience({ preview = false }: { preview?: boolean
               <p className="m238-login-role">{welcome.role} · M238</p>
               {welcome.motivation && (
                 <aside className="m238-login-quote">
-                  <span>Today’s Motivation {dayLabel && `· ${dayLabel}`}</span>
+                  <span>Motivation for You</span>
                   <p>{welcome.motivation.text}</p>
                 </aside>
               )}
               <p className="m238-login-confirmed">Login berhasil {!preview && "· Membuka dashboard…"}</p>
               <button className="m238-login-continue" type="button" onClick={preview ? resetDemo : goToDashboard}>
-                {preview ? "Coba akun lain" : "Lanjut sekarang"} <ArrowRight size={17} aria-hidden="true" />
+                {preview ? "Coba login lagi" : "Lanjut sekarang"} <ArrowRight size={17} aria-hidden="true" />
               </button>
             </div>
           ) : (

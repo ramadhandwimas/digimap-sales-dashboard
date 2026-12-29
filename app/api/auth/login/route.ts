@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { after, NextRequest, NextResponse } from "next/server";
 import { appendSheetValues, getSheetRanges } from "@/lib/google-sheets";
-import { dailyMotivation } from "@/lib/m238-daily-motivation";
+import { loginMotivation, LOGIN_MOTIVATION_COOKIE, LOGIN_MOTIVATION_COOKIE_AGE } from "@/lib/m238-daily-motivation";
 import {
   createSessionToken,
   SESSION_COOKIE,
@@ -207,13 +207,15 @@ export async function POST(request: NextRequest) {
   });
   const isSpv = /\bSPV\b|SUPERVISOR/i.test(text(member[3]));
   const role = isSpv ? "Supervisor" : text(member[3]) || "Staff";
-  const activeNiks = rows.filter((row) =>
-    text(row[0]).toUpperCase() === STORE && text(row[1]) &&
-    text(row[2]) && !/ONLINE/i.test(text(row[3]))
-  ).map(row => text(row[1]));
-  const motivation = dailyMotivation(nik, activeNiks);
+  const previous = request.cookies?.get(LOGIN_MOTIVATION_COOKIE)?.value;
+  const { index, day, text: message } = loginMotivation(previous);
+  const motivation = { day, text: message };
   // Greeting is returned only after the same successful authentication as the cookie.
   const response = NextResponse.json({ ok: true, name, role, motivation },{headers:{"cache-control":"private, no-store"}});
+  // This non-authentication cookie survives logout and has no NIK or personal data.
+  response.cookies.set(LOGIN_MOTIVATION_COOKIE, String(index), {
+    ...sessionCookieOptions, path: "/api/auth/login", maxAge: LOGIN_MOTIVATION_COOKIE_AGE,
+  });
   response.cookies.set(
     SESSION_COOKIE,
     createSessionToken(

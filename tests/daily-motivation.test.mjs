@@ -8,25 +8,43 @@ function load(path, env = process.env) {
   new Function("module","exports","process",code)(mod,mod.exports,{env});
   return mod.exports;
 }
-const {dailyMotivation,motivationMessages,jakartaMotivationDate}=load("../lib/m238-daily-motivation.ts");
-const roster=Array.from({length:33},(_,i)=>String(100000+i));
-test("all configured store members receive distinct motivational lines every day",()=>{
- for(let n=0;n<90;n++){
-  const date=new Date(Date.UTC(2026,11,26+n,2));
-  const messages=roster.map(nik=>dailyMotivation(nik,roster,date).text);
-  assert.equal(new Set(messages).size,roster.length);
+const {loginMotivation,motivationMessages,jakartaMotivationDate,LOGIN_MOTIVATION_COOKIE,LOGIN_MOTIVATION_COOKIE_AGE}=load("../lib/m238-daily-motivation.ts");
+test("each successful login in the same day rotates through all 48 quotes without repetition",()=>{
+ const now=new Date("2026-12-30T03:00:00Z");
+ let previous,first;const seen=new Set();
+ for(let i=0;i<motivationMessages.length;i++){
+  const message=loginMotivation(previous,now,()=>0.37);
+  first??=message;
+  assert.equal(message.day,"2026-12-30");
+  assert.ok(!seen.has(message.text));
+  seen.add(message.text);previous=String(message.index);
  }
+ assert.equal(seen.size,motivationMessages.length);
+ assert.equal(loginMotivation(previous,now).text,first.text);
  assert.equal(new Set(motivationMessages).size,motivationMessages.length);
 });
-test("same staff, same Jakarta day and shuffled roster keep the same message",()=>{
- const dateA=new Date("2026-12-25T17:00:01Z"), dateB=new Date("2026-12-26T16:59:59Z");
- assert.deepEqual(dailyMotivation(roster[7],roster,dateA),dailyMotivation(roster[7],[...roster].reverse(),dateB));
+test("the same previous quote changes even when randomized start is not used",()=>{
+ const date=new Date("2026-12-25T17:00:01Z");
+ const first=loginMotivation(undefined,date,()=>0);
+ const second=loginMotivation(String(first.index),date,()=>0);
+ assert.notEqual(first.text,second.text);assert.equal(second.index,1);
 });
-test("motivation rotates at Jakarta midnight, including year boundaries",()=>{
+test("rotation continues across Jakarta midnight and year boundary",()=>{
  const a=new Date("2026-12-31T16:59:59Z"),b=new Date("2026-12-31T17:00:00Z");
  assert.equal(jakartaMotivationDate(a),"2026-12-31");
  assert.equal(jakartaMotivationDate(b),"2027-01-01");
- assert.notEqual(dailyMotivation(roster[0],roster,a).text,dailyMotivation(roster[0],roster,b).text);
+ const first=loginMotivation(undefined,a,()=>0.5),next=loginMotivation(String(first.index),b,()=>0.5);
+ assert.notEqual(first.text,next.text);assert.equal(next.index,first.index+1);
+});
+test("invalid cookie falls back to a valid first quote; cookie stores only an index",()=>{
+ for(const value of ["","NaN","-1","9000","1.5","<bad>"])assert.equal(loginMotivation(value,new Date(),()=>0.5).index,24);
+ assert.equal(LOGIN_MOTIVATION_COOKIE,"m238_login_motivation");
+ assert.equal(LOGIN_MOTIVATION_COOKIE_AGE,365*86400);
+});
+test("welcome does not label motivation as a daily quote",()=>{
+ const ui=fs.readFileSync(new URL("../app/login/login-experience.tsx",import.meta.url),"utf8");
+ assert.match(ui,/Motivation for You/);assert.doesNotMatch(ui,/Today’s Motivation|dayLabel/);
+ assert.match(ui,/demoPreviousMotivation\.current/);
 });
 test("design demo cannot bypass production login or unknown deployment context",()=>{
  for(const env of [{VERCEL_ENV:"production",NODE_ENV:"development"},{CONTEXT:"production",VERCEL_ENV:"preview"},{NODE_ENV:"production"},{}]){

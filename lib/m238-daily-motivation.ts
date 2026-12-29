@@ -56,13 +56,16 @@ export function jakartaMotivationDate(now = new Date()) {
   }).format(now);
 }
 
-export function dailyMotivation(nik: string, activeNiks: readonly string[], now = new Date()) {
-  const day = jakartaMotivationDate(now);
-  const [year, month, date] = day.split("-").map(Number);
-  const dayIndex = Math.floor(Date.UTC(year, month - 1, date) / 86_400_000);
-  // Stable, collision-free assignment for current store roster (max 33 config rows).
-  const roster = [...new Set(activeNiks.map(value => value.trim()).filter(Boolean))].sort();
-  const position = Math.max(0, roster.indexOf(nik.trim()));
-  const index = ((dayIndex + position) % motivationMessages.length + motivationMessages.length) % motivationMessages.length;
-  return { day, text: motivationMessages[index] };
+// Store only the previous message index on the browser, not a staff identifier.
+// Start at a random point, then advance through the bank on each successful login.
+// No repetition within a full cycle, even for several logins on the same day.
+export const LOGIN_MOTIVATION_COOKIE = "m238_login_motivation";
+export const LOGIN_MOTIVATION_COOKIE_AGE = 365 * 24 * 60 * 60;
+export function loginMotivation(previous?: string | null, now = new Date(), random = Math.random) {
+  const count = motivationMessages.length;
+  const previousIndex = typeof previous === "string" && /^\d+$/.test(previous) ? Number(previous) : -1;
+  const index = Number.isSafeInteger(previousIndex) && previousIndex >= 0 && previousIndex < count
+    ? (previousIndex + 1) % count
+    : Math.min(count - 1, Math.max(0, Math.floor(random() * count)));
+  return { index, day: jakartaMotivationDate(now), text: motivationMessages[index] };
 }

@@ -36,7 +36,7 @@ test('Safari and iPadOS 15.4 explicitly included in build targets',()=>{
  assert.doesNotMatch(source,/setNik|setPassword/);
 });
 
-test("successful personalized login greets the authenticated first name and the daily motivation",async()=>{
+test("successful personalized login greets the authenticated first name and the login motivation",async()=>{
  const motivation={day:"2026-12-26",text:"Fixture motivation"};
  const s=setup("12345","fixture-secret",{ok:true,name:"Raka Test",role:"Supervisor",motivation});
  await s.login({preventDefault(){}});
