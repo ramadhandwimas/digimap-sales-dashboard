@@ -4,6 +4,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {getSheetRanges} from "@/lib/google-sheets";
 import {getCachedSalesSource} from "@/lib/m238-sales-source-cache";
 import {parseSalesRow,vasKey,type SalesRow} from "@/lib/m238-sales-sanitize";
+import {buildOverviewCategoryGroups} from "@/lib/m238-category-products";
 
 const ID="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
 const STORE="M238";
@@ -66,13 +67,12 @@ export async function GET(req:NextRequest){
   const estimate={amount:rangeMode?amount:period<current?amount:period>current?0:amount*projectionFactor,device:rangeMode?device:period<current?device:period>current?0:device*projectionFactor,accessories:rangeMode?accessories:period<current?accessories:period>current?0:accessories*projectionFactor,vas:rangeMode?vas:period<current?vas:period>current?0:vas*projectionFactor};
   const pointDevice=Math.min(target.device?device/target.device*60:0,60),pointAccessories=Math.min(target.accessories?accessories/target.accessories*30:0,30),pointVas=Math.min(target.vas?vas/target.vas*10:0,10),point={total:pointDevice+pointAccessories+pointVas,device:pointDevice,accessories:pointAccessories,vas:pointVas};
   const categoryDetails=Object.fromEntries(["device","accessories","vas"].map(category=>{
-   const selected=periodRows.filter(r=>kind(r)===category),groups=new Map<string,{label:string;qty:number;value:number}>();
-   if(category==="vas")for(const label of ["Qoala","Telkomsel","XL","Indosat"])groups.set(label,{label,qty:0,value:0});
-   for(const row of selected){
-    const provider=category==="vas"?vasKey(parseSalesRow(row)):"",label=category==="device"?deviceLob(row):category==="accessories"?(s(row[6])||s(row[9])||"Accessories lainnya"):provider==="qoala"?"Qoala":provider==="telkomsel"?"Telkomsel":provider==="indosat"?"Indosat":provider==="xl"?"XL":"VAS lainnya";
-    const item=groups.get(label)||{label,qty:0,value:0};item.qty+=n(row[7]);item.value+=n(row[8]);groups.set(label,item);
-   }
-   return [category,{qty:sumQty(selected),invoices:new Set(selected.map(r=>s(r[3])).filter(Boolean)).size,items:[...groups.values()].sort((a,b)=>b.value-a.value)}];
+   const selected=periodRows.filter(r=>kind(r)===category);
+   const items=buildOverviewCategoryGroups(selected,row=>{
+    const provider=category==="vas"?vasKey(parseSalesRow(row)):"";
+    return category==="device"?deviceLob(row):category==="accessories"?(s(row[6])||s(row[9])||"Accessories lainnya"):provider==="qoala"?"Qoala":provider==="telkomsel"?"Telkomsel":provider==="indosat"?"Indosat":provider==="xl"?"XL":"VAS lainnya";
+   },n,category==="vas"?["Qoala","Telkomsel","XL","Indosat"]:[]);
+   return [category,{qty:sumQty(selected),invoices:new Set(selected.map(r=>s(r[3])).filter(Boolean)).size,items}];
   }));
   const base={period,label:rangeMode?(rangeLabel||`${from} – ${to}`):monthLabel(period),target,categoryDetails,summary:{amount,device,accessories,vas,invoices:invoices.size,qty,upt:invoices.size?qty/invoices.size:0,atv:invoices.size?amount/invoices.size:0,achievement,gap,pace,status,estimate,point},staff,daily,team:{total:staff.length,productive:staff.filter(x=>x.status==="Productive").length,needPush:staff.filter(x=>x.status!=="Productive").length,totalTransactions:invoices.size,avgUpt:invoices.size?qty/invoices.size:0,avgAtv:invoices.size?amount/invoices.size:0}};
   const targetRecovery=period===current?buildTargetRecovery(config,source.dataCopas,today):undefined;

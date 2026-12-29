@@ -1672,3 +1672,6 @@ html.m238-pull-enabled,html.m238-pull-enabled body{overscroll-behavior-y:none}
 .m238m-app[data-motion="instant"] .m238-hand-wrist,.m238m-app[data-motion="instant"] .m238-hand-finger{animation:none;transform:none}
 .m238m-app[data-motion="instant"] .m238-pull-indicator{transition:none}
 @media(prefers-reduced-motion:reduce){.m238-hand-wrist,.m238-hand-finger{animation:none;transform:none}.m238-pull-indicator,.m238-hand-skeleton-overlay{transition:none;animation:none}}
+
+/* Home category detail: match the existing cards and active theme. */
+.m238m-home-category-row>div:first-child,.m238m-home-product-row>div:first-child{min-width:0;overflow-wrap:anywhere}.m238m-home-category-row>div:last-child,.m238m-home-product-row>div:last-child{flex-shrink:0;text-align:right;max-width:49%}.m238m-home-category-row small{display:flex;align-items:center;gap:4px;justify-content:flex-end}.m238m-home-category-row small svg{color:var(--m-secondary);flex-shrink:0}.m238m-home-product-row b{overflow-wrap:anywhere}.m238m-home-product-row strong{font-size:13px;line-height:1.35}.m238m-home-products-more{align-self:center;padding:12px}

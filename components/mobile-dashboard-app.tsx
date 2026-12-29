@@ -29,6 +29,7 @@ import {cachedJson,swrJson,peekJsonCache,prefetchJson,abortCacheScope,clearExpir
 import MobileDailyAccVendors from "@/components/mobile-daily-acc-vendors";
 import TargetRecoveryPanel from "@/components/target-recovery-panel";
 import type {TargetRecovery} from "@/lib/target-recovery";
+import type {OverviewCategoryKind,OverviewCategoryDetail} from "@/lib/m238-category-products";
 import MobileThemeNavigation from "@/components/mobile-theme-navigation";
 import {ThemeArtwork,ThemeStage} from "@/components/mobile-theme-visuals";
 import THEME_PACKAGES,{resolveThemeId,resolveThemePackage,themeStorageValues,type ThemePreset,type MotionPreset,type MotionStyle,type FontPreset} from "@/lib/m238-theme-presets";
@@ -67,7 +68,7 @@ type Staff={
 type Overview={
  period:string;label:string;homeDataStatus?:HomeDataStatus;
  targetRecovery?:TargetRecovery;
- categoryDetails?:Partial<Record<"device"|"accessories"|"vas",{qty:number;invoices:number;items:{label:string;qty:number;value:number}[]}>>;
+ categoryDetails?:Partial<Record<OverviewCategoryKind,OverviewCategoryDetail>>;
  target:{amount:number;device:number;accessories:number;vas:number};
  summary:{amount:number;device:number;accessories:number;vas:number;invoices:number;qty:number;upt:number;atv:number;achievement:number;gap:number;pace:number;status:string;estimate:{amount:number;device:number;accessories:number;vas:number};point:{total:number;device:number;accessories:number;vas:number}};
  staff:Staff[];daily:{date:string;amount:number}[];
@@ -606,8 +607,47 @@ export default function MobileDashboardApp(){
 }
 
 
-export function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,periodMode,fullLoading,operational,onOpenSalesDetail,onGoSales,onGoTeam,onGoReport,onShare}:{mode:HomeMode;setMode:(v:HomeMode)=>void;overview:Overview;traffic:Traffic|null;cvr:number;achievement:number;periodMode:"month"|"week";fullLoading:boolean;operational:ReactNode;onOpenSalesDetail:()=>void;onGoSales:()=>void;onGoTeam:()=>void;onGoReport:()=>void;onShare:()=>void}){
+export type HomeCategorySelection={kind:OverviewCategoryKind;group:string|null;scope:string};
+const HOME_CATEGORY_LABEL={device:"Device",accessories:"Accessories",vas:"VAS"} as const;
+
+function HomeCategoryDetailSheet({overview,selection,onSelectGroup,onClose}:{overview:Overview;selection:HomeCategorySelection;onSelectGroup:(group:string|null)=>void;onClose:()=>void}){
+ const[search,setSearch]=useState(""),[visible,setVisible]=useState(60);
+ const detail=overview.categoryDetails?.[selection.kind],groups=detail?.items||[];
+ const activeGroup=selection.group===null?null:groups.find(group=>group.label===selection.group);
+ const selectedGroups=selection.group===null?groups:activeGroup?[activeGroup]:[];
+ const ready=!!detail&&(selection.group===null||!!activeGroup)&&selectedGroups.every(group=>Array.isArray(group.products));
+ const productRows=selectedGroups.flatMap(group=>(group.products||[]).map(product=>({product,group:group.label})));
+ const query=search.trim().toLowerCase();
+ const filtered=productRows.filter(({product,group})=>!query||[product.name,product.article,product.brand,product.vendor,group].some(value=>value.toLowerCase().includes(query)));
+ const categoryLabel=HOME_CATEGORY_LABEL[selection.kind],title=activeGroup?.label||selection.group||categoryLabel;
+ const unit=selection.kind==="device"?"unit":"qty";
+ const total=selection.group===null?overview.summary[selection.kind]:activeGroup?.value;
+ const qty=selection.group===null?detail?.qty:activeGroup?.qty;
+ return <Sheet open onClose={onClose} title={`Detail ${categoryLabel} • ${overview.label}`}>
+  <div className="m238m-stack">
+   <Card className="m238m-detail-sales"><span>{title}</span><strong>{total===undefined?"—":money.format(total)}</strong><small>{qty===undefined?"Qty belum tersedia":`${num.format(qty)} ${unit}`} • {overview.label}</small></Card>
+   {detail?<Card className="m238m-form-card">
+    <label className="m238m-form-label">Kategori<select value={selection.group??""} onChange={event=>{onSelectGroup(event.target.value||null);setSearch("");setVisible(60)}}><option value="">Semua {categoryLabel}</option>{groups.map(group=><option key={group.label} value={group.label}>{group.label}</option>)}</select></label>
+    {ready?<label className="m238m-form-label">Cari produk<input type="search" placeholder="Nama produk, SKU, brand…" value={search} onChange={event=>{setSearch(event.target.value);setVisible(60)}}/></label>:null}
+   </Card>:null}
+   {!ready?<Card className="m238m-empty">Rincian produk belum tersedia. Perbarui dashboard untuk memuat data terbaru.</Card>:<>
+    <div className="m238m-section-head"><h2>Produk Terjual</h2><span>{num.format(filtered.length)} produk</span></div>
+    <div className="m238m-list">{filtered.slice(0,visible).map(({product,group})=><Card key={JSON.stringify([group,product.id])} className="m238m-product-detail-row m238m-home-product-row"><div><strong>{product.name}</strong><span>{[selection.group===null?group:"",product.article,product.brand,product.vendor&&product.vendor!==product.brand?product.vendor:""].filter(Boolean).join(" • ")}</span></div><div><b>{money.format(product.value)}</b><small>{num.format(product.qty)} {unit}</small></div></Card>)}
+     {!filtered.length?<Card className="m238m-empty">{query?"Tidak ada produk yang cocok.":"Belum ada penjualan produk pada periode ini."}</Card>:null}
+    </div>
+    {filtered.length>visible?<button type="button" className="m238m-link-button m238m-home-products-more" onClick={()=>setVisible(value=>value+60)}>Tampilkan lebih banyak ({num.format(filtered.length-visible)})</button>:null}
+   </>}
+  </div>
+ </Sheet>
+}
+
+function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,periodMode,fullLoading,operational,onOpenSalesDetail,onGoSales,onGoTeam,onGoReport,onShare}:{mode:HomeMode;setMode:(v:HomeMode)=>void;overview:Overview;traffic:Traffic|null;cvr:number;achievement:number;periodMode:"month"|"week";fullLoading:boolean;operational:ReactNode;onOpenSalesDetail:()=>void;onGoSales:()=>void;onGoTeam:()=>void;onGoReport:()=>void;onShare:()=>void}){
  const[category,setCategory]=useState<"amount"|"device"|"accessories"|"vas">("amount");
+ const[categoryPick,setCategoryPick]=useState<HomeCategorySelection|null>(null);
+ const categoryScope=`${overview.period}|${overview.label}`;
+ const categorySelection=categoryPick?.scope===categoryScope&&mode==="monthly"?categoryPick:null;
+ const openCategoryDetail=(kind:OverviewCategoryKind,group:string|null=null)=>setCategoryPick({kind,group,scope:categoryScope});
+ useEffect(()=>{setCategoryPick(null)},[categoryScope,mode]);
  const categoryTabs=[{key:"amount",label:"Total Sales"},{key:"device",label:"Device"},{key:"accessories",label:"ACC"},{key:"vas",label:"VAS"}] as const;
  const categoryLabel=categoryTabs.find(x=>x.key===category)!.label;
  const categorySales=overview.summary[category],categoryTarget=overview.target[category],hasCategoryTarget=categoryTarget>0;
@@ -636,7 +676,8 @@ export function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,period
  const followStaff=[...staffRows].filter(s=>(s.achievement??((s.target||s.targets?.amount||0)>0?s.amount/(s.target||s.targets?.amount||1)*100:100))<100).sort((a,b)=>(a.achievement??0)-(b.achievement??0))[0]||null;
  const lobQty=staffRows.reduce((a,s)=>({iphone:a.iphone+Number(s.lob?.iphone||0),ipad:a.ipad+Number(s.lob?.ipad||0),mac:a.mac+Number(s.lob?.mac||0),watch:a.watch+Number(s.lob?.watch||0),airpods:a.airpods+Number(s.lob?.airpods||0)}),{iphone:0,ipad:0,mac:0,watch:0,airpods:0});
  const lobRows=[["iPhone",lobQty.iphone],["iPad",lobQty.ipad],["MacBook",lobQty.mac],["Apple Watch",lobQty.watch],["AirPods",lobQty.airpods]].sort((a,b)=>Number(b[1])-Number(a[1]));
- return <div className="m238m-stack m238m-enter">
+ return <>
+ <div className="m238m-stack m238m-enter">
   <div className="m238m-home-tabs">
     <button className={mode==="monthly"?"active":""} onClick={()=>setMode("monthly")}>Overview Bulanan</button>
     <button className={mode==="ytd"?"active":""} onClick={()=>setMode("ytd")}>YTD Overview</button>
@@ -647,7 +688,7 @@ export function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,period
     <div className="m238m-section-head"><h2>Store Performance</h2>{category!=="amount"?<button className="m238m-link-button" onClick={()=>setCategory("amount")}>Total Sales</button>:null}</div>
     <div className="m238m-stack" key={category}>
     <Card className={`m238m-hero m238m-home-hero m238m-category-hero-${category}`}>
-     <div className="m238m-hero-title"><span>{categoryLabel}</span>{category==="amount"?<button type="button" className="m238m-hero-detail" onClick={onOpenSalesDetail} aria-label="Lihat detail Total Sales"><ChevronRight size={18}/></button>:null}</div>
+     <div className="m238m-hero-title"><span>{categoryLabel}</span><button type="button" className="m238m-hero-detail" onClick={category==="amount"?onOpenSalesDetail:()=>openCategoryDetail(category)} aria-label={`Lihat detail ${categoryLabel}`}><ChevronRight size={18}/></button></div>
      <strong>{money.format(categorySales)}</strong><p>{hasCategoryTarget?`${pct(categoryAchievement)} dari Target`:"Target belum diisi"}</p><Progress value={categoryAchievement}/>
      <div className="m238m-hero-meta"><span>Target <b>{hasCategoryTarget?money.format(categoryTarget):"Belum diisi"}</b></span><span>{periodMode==="month"?(category==="amount"?"Point Store":`Point ${categoryLabel}`):"Periode"} <b>{periodMode==="month"?categoryPoint.toFixed(1):overview.label}</b></span></div>
     </Card>
@@ -659,7 +700,7 @@ export function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,period
     <TargetRecoveryPanel plan={overview.targetRecovery} category={category}/>
     {category!=="amount"?<>
      <div className="m238m-section-head"><h2>{category==="device"?"Penjualan per Device":category==="accessories"?"Rincian Accessories":"Qoala & Provider"}</h2><span>{overview.label}</span></div>
-     {categoryDetail?<div className="m238m-list">{categoryDetail.items.map(item=><Card key={item.label} className="m238m-product-detail-row"><div><strong>{item.label}</strong><span>{num.format(item.qty)} {category==="device"?"unit":"qty"}</span></div><div><b>{money.format(item.value)}</b><small>{categorySales?pct(item.value/categorySales*100):"0%"} dari {categoryLabel}</small></div></Card>)}{!categoryDetail.items.length?<Card className="m238m-empty">Belum ada penjualan {categoryLabel} pada periode ini.</Card>:null}</div>:<Card className="m238m-empty">Rincian belum tersedia. Perbarui dashboard untuk memuat data terbaru.</Card>}
+     {categoryDetail?<div className="m238m-list">{categoryDetail.items.map(item=><button type="button" key={item.label} className="m238m-click-card" onClick={()=>openCategoryDetail(category,item.label)} aria-label={`Lihat detail ${item.label}`}><Card className="m238m-product-detail-row m238m-home-category-row"><div><strong>{item.label}</strong><span>{num.format(item.qty)} {category==="device"?"unit":"qty"}</span></div><div><b>{money.format(item.value)}</b><small>{categorySales?pct(item.value/categorySales*100):"0%"} dari {categoryLabel}<ChevronRight size={14} aria-hidden="true"/></small></div></Card></button>)}{!categoryDetail.items.length?<Card className="m238m-empty">Belum ada penjualan {categoryLabel} pada periode ini.</Card>:null}</div>:<Card className="m238m-empty">Rincian belum tersedia. Perbarui dashboard untuk memuat data terbaru.</Card>}
      <div className="m238m-section-head"><h2>Penjualan {categoryLabel} per Staff</h2><span>{categoryStaff.length} staff</span></div>
      <div className="m238m-list">{categoryStaff.map(person=><Card key={person.id} className="m238m-product-detail-row"><div><strong>{person.name}</strong></div><b>{money.format(person[category])}</b></Card>)}{!categoryStaff.length?<Card className="m238m-empty">Belum ada penjualan {categoryLabel} staff.</Card>:null}</div>
     </>:<>
@@ -695,6 +736,8 @@ export function HomeScreen({mode,setMode,overview,traffic,cvr,achievement,period
     </div>
   </>:mode==="ytd"?<YtdOverview overview={overview}/>:<CompareOverview overview={overview} compare={selectedCompare as CompareMonth|undefined}/>}
  </div>
+ {categorySelection?<HomeCategoryDetailSheet key={`${categorySelection.scope}|${categorySelection.kind}`} overview={overview} selection={categorySelection} onSelectGroup={group=>setCategoryPick({...categorySelection,group})} onClose={()=>setCategoryPick(null)}/>:null}
+ </>
 }
 
 function YtdOverview({overview}:{overview:Overview}){
