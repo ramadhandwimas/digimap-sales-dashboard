@@ -30,7 +30,7 @@ import MobileDailyAccVendors from "@/components/mobile-daily-acc-vendors";
 import TargetRecoveryPanel from "@/components/target-recovery-panel";
 import type {TargetRecovery} from "@/lib/target-recovery";
 import type {OverviewCategoryKind,OverviewCategoryDetail} from "@/lib/m238-category-products";
-import {buildHomeCategoryShare,type CategoryShareMode} from "@/lib/m238-home-category-share";
+import {buildHomeCategoryShare,type CategoryShareInput,type CategoryShareMode} from "@/lib/m238-home-category-share";
 import MobileThemeNavigation from "@/components/mobile-theme-navigation";
 import {ThemeArtwork,ThemeStage} from "@/components/mobile-theme-visuals";
 import THEME_PACKAGES,{resolveThemeId,resolveThemePackage,themeStorageValues,type ThemePreset,type MotionPreset,type MotionStyle,type FontPreset} from "@/lib/m238-theme-presets";
@@ -614,9 +614,11 @@ const HOME_CATEGORY_LABEL={device:"Device",accessories:"Accessories",vas:"VAS"} 
 function HomeCategoryDetailSheet({overview,selection,onSelectGroup,onClose}:{overview:Overview;selection:HomeCategorySelection;onSelectGroup:(group:string|null)=>void;onClose:()=>void}){
  const[search,setSearch]=useState(""),[visible,setVisible]=useState(60);
  const[shareOpen,setShareOpen]=useState(false),[shareMode,setShareMode]=useState<CategoryShareMode>("products"),[sharePart,setSharePart]=useState(0),[shareFeedback,setShareFeedback]=useState("");
+ const[shareStyle,setShareStyle]=useState<"picture"|"text">("picture"),[photoPart,setPhotoPart]=useState(0);
+ const[photos,setPhotos]=useState<{input:CategoryShareInput;pages:{file:File;url:string}[]}|null>(null),[photoBusy,setPhotoBusy]=useState(false);
  const detail=overview.categoryDetails?.[selection.kind],groups=detail?.items||[];
  const activeGroup=selection.group===null?null:groups.find(group=>group.label===selection.group);
- const selectedGroups=selection.group===null?groups:activeGroup?[activeGroup]:[];
+ const selectedGroups=useMemo(()=>selection.group===null?detail?.items||[]:activeGroup?[activeGroup]:[],[detail,selection.group,activeGroup]);
  const ready=!!detail&&(selection.group===null||!!activeGroup)&&selectedGroups.every(group=>Array.isArray(group.products));
  const productRows=selectedGroups.flatMap(group=>(group.products||[]).map(product=>({product,group:group.label})));
  const query=search.trim().toLowerCase();
@@ -627,10 +629,33 @@ function HomeCategoryDetailSheet({overview,selection,onSelectGroup,onClose}:{ove
  const qty=selection.group===null?detail?.qty:activeGroup?.qty;
  const canShare=!!detail&&(selection.group===null||!!activeGroup)&&total!==undefined&&qty!==undefined;
  const effectiveMode=shareMode==="products"&&!ready?"summary":shareMode;
- const sharePayload=shareOpen&&canShare?buildHomeCategoryShare({categoryLabel,groupLabel:selection.group,periodLabel:overview.label,unit,qty:qty!,total:total!,groups:selectedGroups,mode:effectiveMode}):null;
+ const shareInput=useMemo<CategoryShareInput|null>(()=>shareOpen&&canShare?({categoryLabel,groupLabel:selection.group,periodLabel:overview.label,unit,qty:qty!,total:total!,groups:selectedGroups,mode:effectiveMode}):null,[shareOpen,canShare,categoryLabel,selection.group,overview.label,unit,qty,total,selectedGroups,effectiveMode]);
+ const sharePayload=useMemo(()=>shareInput?buildHomeCategoryShare(shareInput):null,[shareInput]);
+ const currentPhotos=photos?.input===shareInput?photos.pages:[];
+ const photoIndex=Math.min(photoPart,Math.max(0,currentPhotos.length-1));
+ useEffect(()=>{
+  let alive=true,urls:string[]=[];
+  setPhotos(null);setPhotoPart(0);setPhotoBusy(false);
+  if(!shareInput||shareStyle!=="picture")return;
+  setPhotoBusy(true);setShareFeedback("");
+  void import("@/lib/m238-home-category-picture").then(({makeHomeCategoryPictures})=>makeHomeCategoryPictures(shareInput)).then(files=>{
+   if(!alive)return;
+   const pages=files.map(file=>{const url=URL.createObjectURL(file);urls.push(url);return{file,url}});
+   setPhotos({input:shareInput,pages})
+  }).catch(()=>{if(alive)setShareFeedback("Gambar belum berhasil dibuat. Coba pilih format teks atau buka kembali.")}).finally(()=>{if(alive)setPhotoBusy(false)});
+  return()=>{alive=false;for(const url of urls)URL.revokeObjectURL(url)};
+ },[shareInput,shareStyle]);
+ const sharePhoto=async(all=false)=>{
+  const files=all?currentPhotos.map(page=>page.file):currentPhotos[photoIndex]?[currentPhotos[photoIndex].file]:[];
+  if(!files.length)return;setShareFeedback("");
+  try{
+   if(navigator.share&&(!navigator.canShare||navigator.canShare({files})))await navigator.share({files,title:`Penjualan ${title} • ${overview.label}`});
+   else setShareFeedback("Share foto belum didukung. Unduh PNG lalu kirim ke WhatsApp.")
+  }catch(error){if(!shareWasCancelled(error))setShareFeedback("Share foto belum berhasil. Unduh PNG lalu kirim manual.")}
+ };
  const partIndex=sharePayload?Math.min(sharePart,sharePayload.messages.length-1):0;
  const shareMessage=sharePayload?.messages[partIndex]||"";
- const openShare=()=>{setShareOpen(value=>!value);setShareMode(ready?"products":"summary");setSharePart(0);setShareFeedback("")};
+ const openShare=()=>{setShareOpen(value=>!value);setShareMode(ready?"products":"summary");setShareStyle("picture");setSharePart(0);setPhotoPart(0);setShareFeedback("")};
  const sendWhatsApp=()=>{if(shareMessage)window.open(`https://wa.me/?text=${encodeURIComponent(shareMessage)}`,"_blank","noopener,noreferrer")};
  const copyShare=async()=>{if(!sharePayload)return;try{await navigator.clipboard.writeText(sharePayload.fullText);setShareFeedback("Teks lengkap disalin.")}catch{setShareFeedback("Tidak bisa menyalin otomatis. Pilih dan salin teks pada kotak pesan.")}};
  const nativeShare=async()=>{if(!sharePayload||!navigator.share)return;try{await navigator.share({title:`Penjualan ${title} • ${overview.label}`,text:sharePayload.fullText})}catch(error){if(!shareWasCancelled(error))setShareFeedback("Share belum berhasil. Gunakan WhatsApp per bagian atau salin teks.")}};
@@ -639,11 +664,21 @@ function HomeCategoryDetailSheet({overview,selection,onSelectGroup,onClose}:{ove
    <Card className="m238m-detail-sales"><span>{title}</span><strong>{total===undefined?"—":money.format(total)}</strong><small>{qty===undefined?"Qty belum tersedia":`${num.format(qty)} ${unit}`} • {overview.label}</small></Card>
    {canShare?<button type="button" className="m238m-home-wa-trigger" onClick={openShare} aria-expanded={shareOpen}><MessageCircle size={19}/><span>Share WhatsApp</span><ChevronRight size={16} aria-hidden="true"/></button>:null}
    {sharePayload?<Card className="m238m-form-card m238m-home-wa-panel">
+    <div className="m238m-segment" role="group" aria-label="Media share WhatsApp"><button type="button" className={shareStyle==="picture"?"active":""} aria-pressed={shareStyle==="picture"} onClick={()=>{setShareStyle("picture");setShareFeedback("")}}>Kartu Gambar</button><button type="button" className={shareStyle==="text"?"active":""} aria-pressed={shareStyle==="text"} onClick={()=>{setShareStyle("text");setShareFeedback("")}}>Teks</button></div>
     <div className="m238m-segment" role="group" aria-label="Format share WhatsApp"><button type="button" className={effectiveMode==="summary"?"active":""} aria-pressed={effectiveMode==="summary"} onClick={()=>{setShareMode("summary");setSharePart(0);setShareFeedback("")}}>Ringkasan</button><button type="button" disabled={!ready} className={effectiveMode==="products"?"active":""} aria-pressed={effectiveMode==="products"} onClick={()=>{setShareMode("products");setSharePart(0);setShareFeedback("")}}>Detail Produk</button></div>
+    {shareStyle==="picture"?<>
+     {photoBusy?<p role="status" className="m238m-wa-photo-status">Menyiapkan kartu laporan…</p>:currentPhotos.length?<div className="m238m-wa-photo-stack">
+      <img src={currentPhotos[photoIndex].url} alt={`Preview laporan ${title} halaman ${photoIndex+1}`} className="m238m-wa-photo-preview"/>
+      {currentPhotos.length>1?<div className="m238m-wa-parts"><button type="button" disabled={photoIndex===0} onClick={()=>setPhotoPart(photoIndex-1)}>Sebelumnya</button><small>Foto {photoIndex+1}/{currentPhotos.length}</small><button type="button" disabled={photoIndex===currentPhotos.length-1} onClick={()=>setPhotoPart(photoIndex+1)}>Berikutnya</button></div>:null}
+      <button type="button" className="m238m-primary m238m-wa-send" onClick={()=>void sharePhoto()}><Share2 size={17}/>Share foto ke WhatsApp{currentPhotos.length>1?` · ${photoIndex+1}`:""}</button>
+      <div className="m238m-wa-secondary"><a className="m238m-link-button" href={currentPhotos[photoIndex].url} download={currentPhotos[photoIndex].file.name}>Unduh PNG</a>{currentPhotos.length>1?<button type="button" className="m238m-link-button" onClick={()=>void sharePhoto(true)}>Share semua foto</button>:null}</div>
+     </div>:null}
+    </>:<>
     <label className="m238m-form-label">Preview pesan<textarea className="m238m-wa-message" readOnly value={shareMessage}/></label>
     {sharePayload.messages.length>1?<><div className="m238m-wa-parts"><button type="button" disabled={partIndex===0} onClick={()=>{setSharePart(partIndex-1);setShareFeedback("")}}>Sebelumnya</button><small>Bagian {partIndex+1}/{sharePayload.messages.length}</small><button type="button" disabled={partIndex===sharePayload.messages.length-1} onClick={()=>{setSharePart(partIndex+1);setShareFeedback("")}}>Berikutnya</button></div><small>Produk banyak, pesan dibagi agar link WhatsApp tidak terlalu panjang.</small></>:null}
     <button type="button" className="m238m-primary m238m-wa-send" onClick={sendWhatsApp}><MessageCircle size={17}/>Buka WhatsApp{sharePayload.messages.length>1?` · Bagian ${partIndex+1}`:""}</button>
     <div className="m238m-wa-secondary"><button type="button" className="m238m-link-button" onClick={()=>void copyShare()}>Salin teks lengkap</button>{sharePayload.messages.length>1?<button type="button" className="m238m-link-button" onClick={()=>void nativeShare()} disabled={typeof navigator==="undefined"||!navigator.share}>Share semua</button>:null}</div>
+    </>}
     {shareFeedback?<small role="status">{shareFeedback}</small>:null}
    </Card>:null}
    {detail?<Card className="m238m-form-card">

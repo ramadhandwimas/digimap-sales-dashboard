@@ -1,7 +1,7 @@
 import type {OverviewCategoryGroup} from "./m238-category-products";
 
 export type CategoryShareMode="summary"|"products";
-type CategoryShareInput={categoryLabel:string;groupLabel:string|null;periodLabel:string;unit:string;qty:number;total:number;groups:OverviewCategoryGroup[];mode:CategoryShareMode};
+export type CategoryShareInput={categoryLabel:string;groupLabel:string|null;periodLabel:string;unit:string;qty:number;total:number;groups:OverviewCategoryGroup[];mode:CategoryShareMode};
 const number=new Intl.NumberFormat("id-ID",{maximumFractionDigits:3});
 const rupiah=new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0});
 const clean=(value:string)=>String(value??"").replace(/[\r\n\t]+/g," ").replace(/\s+/g," ").trim();
