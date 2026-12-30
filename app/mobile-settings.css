@@ -342,3 +342,6 @@
 @media(max-width:360px){.m238m-app .m238-theme-artwork{opacity:.27;width:43%}}
 .m238m-app[data-motion="instant"] :is(.m238m-theme-stage,.m238-settings,.m238-theme-artwork,.m238m-bottom button.active .m238m-nav-icon svg){animation:none!important}
 @media(prefers-reduced-motion:reduce){.m238m-app[data-transition] :is(.m238m-theme-stage,.m238-settings,.m238-theme-artwork,.m238m-bottom button.active .m238m-nav-icon svg){animation:none!important}}
+
+/* iOS viewport guard: translate only the dock, preserving each theme geometry. */
+.m238m-app[data-theme] .m238m-bottom{translate:0 var(--m238-dock-correction,0px)}

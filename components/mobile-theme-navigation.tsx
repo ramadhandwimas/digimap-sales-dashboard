@@ -1,10 +1,13 @@
 "use client";
-import type {CSSProperties} from "react";
+import {useRef,type CSSProperties} from "react";
+import {useMobileNavigationViewport} from "@/components/mobile-navigation-viewport-fix";
 import {Activity,Box,Briefcase,ClipboardCheck,CreditCard,FileDown,FileSpreadsheet,Home,Lightbulb,MoreHorizontal,Settings,Share2,Sun,Target,TrendingUp,Users,Cpu,Shield,Zap} from "lucide-react";
 import type {ThemePreset} from "@/lib/m238-theme-presets";
 export type MobileNavTab="home"|"sales"|"team"|"report"|"admin"|"more";
 export default function MobileThemeNavigation({theme,tab,disabled=false,onNavigate}:{theme:ThemePreset;tab:MobileNavTab;disabled?:boolean;onNavigate:(tab:MobileNavTab)=>void}){
- return <nav aria-label="Navigasi utama" className="m238m-bottom" style={{"--m238m-active-index":String(["home","sales","team","report","more"].indexOf(tab==="admin"?"more":tab))} as CSSProperties}>
+ const dockRef=useRef<HTMLElement>(null);
+ useMobileNavigationViewport(dockRef,theme+":"+tab);
+ return <nav ref={dockRef} aria-label="Navigasi utama" className="m238m-bottom" style={{"--m238m-active-index":String(["home","sales","team","report","more"].indexOf(tab==="admin"?"more":tab))} as CSSProperties}>
       <span className="m238m-liquid-bubble" aria-hidden="true"/>
       {(theme==="midnight"
         ?[["home","Home",Activity],["sales","Sales",CreditCard],["team","Team",Briefcase],["report","Report",FileSpreadsheet],["more","More",Settings]]

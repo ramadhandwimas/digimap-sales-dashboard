@@ -1,80 +1,93 @@
 "use client";
 
-import {useEffect} from "react";
+import {useEffect,useRef,type RefObject} from "react";
+import {dockCorrection,dockViewportBottom} from "@/lib/m238-dock-viewport";
 
-const NAV_SELECTOR=".m238m-bottom";
-const FIX_ATTR="data-m238-viewport-fixed";
+const OFFSET="--m238-dock-correction";
 
-function safeAreaBottom(){
-  const probe=document.createElement("div");
-  probe.style.cssText="position:fixed;left:-9999px;bottom:0;padding-bottom:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none";
-  document.body.appendChild(probe);
-  const value=parseFloat(getComputedStyle(probe).paddingBottom)||0;
-  probe.remove();
-  return value;
+function editable(target:EventTarget|null){
+ if(!(target instanceof HTMLElement))return false;
+ if(target.isContentEditable)return true;
+ if(target instanceof HTMLTextAreaElement)return !target.readOnly&&!target.disabled;
+ if(target instanceof HTMLInputElement)return !target.readOnly&&!target.disabled&&!/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/i.test(target.type);
+ return false;
 }
 
-export default function MobileNavigationViewportFix(){
-  useEffect(()=>{
-    let raf=0;
-    let nav:HTMLElement|null=null;
-    let observer:MutationObserver|null=null;
-    const safeBottom=safeAreaBottom();
-
-    const resolveNav=()=>{
-      const next=document.querySelector<HTMLElement>(NAV_SELECTOR);
-      if(next!==nav){
-        if(nav){nav.style.removeProperty("translate");nav.removeAttribute(FIX_ATTR)}
-        nav=next;
-      }
-      return nav;
-    };
-
-    const sync=()=>{
-      cancelAnimationFrame(raf);
-      raf=requestAnimationFrame(()=>{
-        const el=resolveNav();
-        if(!el)return;
-
-        // Measure without our correction first. On iOS/in-app browsers a fixed
-        // element can occasionally behave like it is attached to a shorter
-        // containing block, leaving the navigation floating in the page.
-        el.style.removeProperty("translate");
-        const rect=el.getBoundingClientRect();
-        const vv=window.visualViewport;
-        const viewportBottom=vv?vv.offsetTop+vv.height:window.innerHeight;
-        const targetBottom=viewportBottom-10-safeBottom;
-        const delta=Math.round(targetBottom-rect.bottom);
-
-        // Normal browsers are already aligned. Only compensate when the nav is
-        // clearly detached from the visible bottom, avoiding needless jitter.
-        if(Math.abs(delta)>18){
-          el.style.setProperty("translate",`0 ${delta}px`,"important");
-          el.setAttribute(FIX_ATTR,"1");
-        }else{
-          el.removeAttribute(FIX_ATTR);
-        }
-      });
-    };
-
-    observer=new MutationObserver(sync);
-    observer.observe(document.body,{childList:true,subtree:true});
-    window.addEventListener("scroll",sync,{passive:true});
-    window.addEventListener("resize",sync,{passive:true});
-    window.visualViewport?.addEventListener("resize",sync,{passive:true});
-    window.visualViewport?.addEventListener("scroll",sync,{passive:true});
-    sync();
-
-    return()=>{
-      cancelAnimationFrame(raf);
-      observer?.disconnect();
-      window.removeEventListener("scroll",sync);
-      window.removeEventListener("resize",sync);
-      window.visualViewport?.removeEventListener("resize",sync);
-      window.visualViewport?.removeEventListener("scroll",sync);
-      if(nav){nav.style.removeProperty("translate");nav.removeAttribute(FIX_ATTR)}
-    };
-  },[]);
-
-  return null;
+// Scoped to the actual dock, not a document-wide mutation observer. Native
+// fixed positioning remains the default; only a measured displacement changes it.
+export function useMobileNavigationViewport(ref:RefObject<HTMLElement|null>,layoutKey:string){
+ const resync=useRef<(()=>void)|null>(null);
+ useEffect(()=>{
+  const nav=ref.current;
+  if(!nav||!CSS.supports("translate","0 1px"))return;
+  let frame=0,applied=0,lastFullHeight=0,lastWidth=0;
+  let focusTimer=0,settleTimer=0;
+  const vv=window.visualViewport;
+  const installedPhone=document.documentElement.dataset.m238IosWebapp==="true"&&/iPhone|iPod/.test(navigator.userAgent);
+  const write=(offset:number)=>{
+   if(offset===applied)return;
+   if(offset===0)nav.style.removeProperty(OFFSET);
+   else nav.style.setProperty(OFFSET,`${offset}px`);
+   applied=offset;
+  };
+  const sync=()=>{
+   frame=0;
+   if(!nav.isConnected)return;
+   const style=getComputedStyle(nav);
+   if(style.position!=="fixed"||nav.getClientRects().length===0){write(0);return;}
+   const scale=vv?.scale??1;
+   const width=window.innerWidth;
+   if(Math.abs(width-lastWidth)>2){lastWidth=width;lastFullHeight=0;}
+   const editing=editable(document.activeElement);
+   const layoutHeight=Math.max(window.innerHeight,document.documentElement.clientHeight);
+   const bottom=dockViewportBottom({layoutHeight,visualHeight:vv?.height,visualTop:vv?.offsetTop,scale,installedPhone,editing,lastFullHeight});
+   if(installedPhone&&!editing&&Math.abs(scale-1)<0.02)lastFullHeight=Math.max(lastFullHeight,bottom);
+   const rect=nav.getBoundingClientRect();
+   // Nothing to align while a demo/alternate nav is hidden.
+   if(rect.width<=0||rect.height<=0){write(0);return;}
+   write(dockCorrection({viewportBottom:bottom,rectBottom:rect.bottom,currentOffset:applied,bottomGap:parseFloat(style.bottom),scale}));
+  };
+  const schedule=()=>{if(!frame)frame=requestAnimationFrame(sync);};
+  const afterFocus=(event:FocusEvent)=>{
+   schedule();
+   if(!editable(event.target))return;
+   window.clearTimeout(focusTimer);window.clearTimeout(settleTimer);
+   // iOS reports keyboard and viewport updates in several stages after blur.
+   // Two bounded follow-ups cover delayed updates without a polling loop.
+   focusTimer=window.setTimeout(schedule,100);
+   settleTimer=window.setTimeout(schedule,450);
+  };
+  const onOrientation=()=>{lastWidth=0;lastFullHeight=0;schedule();};
+  const observer=typeof ResizeObserver==="undefined"?null:new ResizeObserver(schedule);
+  observer?.observe(nav);
+  resync.current=schedule;
+  window.addEventListener("scroll",schedule,{passive:true});
+  window.addEventListener("resize",schedule,{passive:true});
+  window.addEventListener("orientationchange",onOrientation,{passive:true});
+  window.addEventListener("pageshow",schedule);
+  vv?.addEventListener("scroll",schedule,{passive:true});
+  vv?.addEventListener("resize",schedule,{passive:true});
+  document.addEventListener("focusin",afterFocus);
+  document.addEventListener("focusout",afterFocus);
+  document.addEventListener("visibilitychange",schedule);
+  schedule();
+  return()=>{
+   resync.current=null;
+   if(frame)cancelAnimationFrame(frame);
+   window.clearTimeout(focusTimer);window.clearTimeout(settleTimer);
+   observer?.disconnect();
+   window.removeEventListener("scroll",schedule);
+   window.removeEventListener("resize",schedule);
+   window.removeEventListener("orientationchange",onOrientation);
+   window.removeEventListener("pageshow",schedule);
+   vv?.removeEventListener("scroll",schedule);
+   vv?.removeEventListener("resize",schedule);
+   document.removeEventListener("focusin",afterFocus);
+   document.removeEventListener("focusout",afterFocus);
+   document.removeEventListener("visibilitychange",schedule);
+   nav.style.removeProperty(OFFSET);
+  };
+ },[ref]);
+ // Recheck when a tab or theme changes; keep the keyboard recovery reference.
+ useEffect(()=>{resync.current?.()},[layoutKey]);
 }
