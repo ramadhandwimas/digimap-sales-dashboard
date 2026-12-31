@@ -1,11 +1,11 @@
 export type ThirdPartyPhotoRow={name:string;qty:number;value:number};
 export type ThirdPartyPhotoData={
- periodLabel:string;mode:"week"|"month";supplier?:string;
+ periodLabel:string;mode:"week"|"month"|"daily"|"range";supplier?:string;
  rows:ThirdPartyPhotoRow[];total:{qty:number;value:number};
 };
 const num=new Intl.NumberFormat("id-ID",{maximumFractionDigits:2});
 const rupiah=(value:number)=>"Rp"+num.format(value);
-export function thirdPartyPhotoPeriod(request:{mode:"week"|"month";period:string;week:string;range:{from:string;to:string}|null},data:{mode?:string;month?:string;week?:string;from?:string;to?:string;periodLabel?:string}|null){
+export function thirdPartyPhotoPeriod(request:{mode:"week"|"month"|"daily"|"range";period:string;week:string;range:{from:string;to:string}|null},data:{mode?:string;month?:string;week?:string;from?:string;to?:string;periodLabel?:string}|null){
  if(!data?.periodLabel)return null;
  if(request.mode==="month")return data.mode==="month"&&data.month===request.period?data.periodLabel:null;
  if(request.range){
@@ -34,7 +34,7 @@ export async function thirdPartyPicture(data:ThirdPartyPhotoData):Promise<Blob>{
  rect("#143472",0,0,w,200);
  text("DIGIMAP PIM 2  •  M238",xName,44,"#bfdbfe",24,true);
  text("Report Third Party",xName,92,"#ffffff",49,true);
- text(data.mode==="week"?"Mingguan  •  "+data.periodLabel:"Bulanan  •  "+data.periodLabel,xName,144,"#dbeafe",27,false,false,944);
+ text((data.mode==="week"?"Mingguan":data.mode==="month"?"Bulanan":data.mode==="daily"?"Harian":"Rentang")+"  •  "+data.periodLabel,xName,144,"#dbeafe",27,false,false,944);
  text(data.supplier?"Penjualan Staff  •  "+data.supplier:"Ringkasan Semua Vendor",xName,178,"#ffffff",23,true,false,944);
  rect("#dbeafe",48,214,984,52);
  text(data.supplier?"Nama Staff":"Vendor",xName,240,"#17376e",23,true);

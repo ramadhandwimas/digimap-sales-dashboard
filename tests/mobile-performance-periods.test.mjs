@@ -11,7 +11,7 @@ const fixedDailySummary=fs.readFileSync(new URL("../app/api/daily-summary-fast-f
 
 test("mobile period picker exposes current and archived years dynamically",()=>{
  assert.match(mobile,/const periodYears=overviewPeriodYears\(today\(\)\)/);
- assert.match(mobile,/monthsByYear\[year\]/);
+ assert.match(mobile,/monthsByYear\[draftYear\]/);
  assert.match(overview,/validOverviewPeriod\(period\)/);
  assert.match(overview,/Data Copas Archive 2025/);
  assert.match(staff,/Data Copas Archive 2025/);
@@ -25,7 +25,7 @@ test("mobile initial and daily loading use lightweight paths",()=>{
  assert.match(mobile,/\/api\/daily-fast\?date=/);
  assert.doesNotMatch(mobile,/legacyUrl=`\/api\/data\?period=/);
  assert.match(mobile,/\/api\/week-periods/);
- assert.match(mobile,/setPeriod\(draftPeriod\);setSummary\(null\)/);
+ assert.match(mobile,/applyScope\("month",draftPeriod,null\)/);
  assert.match(dailySummary,/if\(needsLive\)sourceRanges\.push/);
  assert.match(dailySummary,/if\(years\.has\("2025"\)\)sourceRanges\.push/);
  assert.match(dailySummary,/if\(!years\.has\("2025"\)&&req\.nextUrl\.searchParams\.get\("focus"\)!=="0"\)try/);

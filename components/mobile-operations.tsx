@@ -1,5 +1,6 @@
 "use client";
 
+import {periodMonths} from "@/lib/m238-dashboard-period";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {ChevronRight,Pencil,Search,Shuffle,Trash2,Upload,X} from "lucide-react";
 import {useStokanClock} from "@/components/use-stokan-clock";
@@ -64,7 +65,7 @@ const operationCss=`
 .m238m-soh-tabs button.active{background:var(--m-surface);color:var(--m-blue);box-shadow:0 1px 4px rgba(0,0,0,.08)}
 `;
 
-export default function MobileOperations({kind,period,periodMode,selectedWeek,activeRange}:{kind:string;period:string;periodMode:"month"|"week";selectedWeek:string;activeRange:{from:string;to:string}|null}){
+export default function MobileOperations({kind,period,periodMode,selectedWeek,activeRange}:{kind:string;period:string;periodMode:"month"|"week"|"daily"|"range";selectedWeek:string;activeRange:{from:string;to:string}|null}){
  let view:React.ReactNode=null;
  if(kind==="soh")view=<SohMobile/>;
  else if(kind==="stokan")view=<StokanMobile/>;
@@ -98,9 +99,9 @@ function SohMobile(){
   </>}
  </div>
 }
-function MadingMobile({period,periodMode,selectedWeek,activeRange}:{period:string;periodMode:"month"|"week";selectedWeek:string;activeRange:{from:string;to:string}|null}){
+function MadingMobile({period,periodMode,selectedWeek,activeRange}:{period:string;periodMode:"month"|"week"|"daily"|"range";selectedWeek:string;activeRange:{from:string;to:string}|null}){
  const[data,setData]=useState<any>(null),[overview,setOverview]=useState<any>(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
- useEffect(()=>{let alive=true;const weekly=periodMode==="week"&&activeRange,mUrl=weekly?`/api/mading?from=${activeRange!.from}&to=${activeRange!.to}`:`/api/mading?period=${period}`,oUrl=weekly?`/api/overview?period=${activeRange!.from.slice(0,7)}&from=${activeRange!.from}&to=${activeRange!.to}&label=${encodeURIComponent(selectedWeek)}`:`/api/overview?period=${period}`,mh=peekJsonCache<any>(mUrl),oh=peekJsonCache<any>(oUrl);if(mh)setData(mh.data);if(oh)setOverview(oh.data);setLoading(!(mh&&oh));Promise.all([cachedJson<any>(mUrl,180000,false,{scope:"mading"}),cachedJson<any>(oUrl,180000,false,{scope:"mading-overview"})]).then(([m,o])=>{if(!alive)return;setData(m);setOverview(o);setError("")}).catch(e=>alive&&setError((mh||oh)?"Gagal memperbarui data. Menampilkan data terakhir.":e instanceof Error?e.message:"Gagal membaca Mading")).finally(()=>alive&&setLoading(false));return()=>{alive=false}},[period,periodMode,selectedWeek,activeRange]);
+ useEffect(()=>{let alive=true;const weekly=periodMode!=="month"&&activeRange,mUrl=weekly?`/api/mading?from=${activeRange!.from}&to=${activeRange!.to}`:`/api/mading?period=${period}`,oUrl=weekly?`/api/overview?period=${activeRange!.from.slice(0,7)}&from=${activeRange!.from}&to=${activeRange!.to}&label=${encodeURIComponent(selectedWeek)}`:`/api/overview?period=${period}`,mh=peekJsonCache<any>(mUrl),oh=peekJsonCache<any>(oUrl);if(mh)setData(mh.data);if(oh)setOverview(oh.data);setLoading(!(mh&&oh));Promise.all([cachedJson<any>(mUrl,180000,false,{scope:"mading"}),cachedJson<any>(oUrl,180000,false,{scope:"mading-overview"})]).then(([m,o])=>{if(!alive)return;setData(m);setOverview(o);setError("")}).catch(e=>alive&&setError((mh||oh)?"Gagal memperbarui data. Menampilkan data terakhir.":e instanceof Error?e.message:"Gagal membaca Mading")).finally(()=>alive&&setLoading(false));return()=>{alive=false}},[period,periodMode,selectedWeek,activeRange]);
  if(loading&&!data)return <Card>Memuat Mading…</Card>;
  if(error)return <ErrorBox text={error}/>;
  const t=overview?.target||{amount:0,device:0,accessories:0,vas:0},s=data?.summary||{},e=data?.estimate||{},isWeek=periodMode==="week"&&!!activeRange;
@@ -139,10 +140,10 @@ function MadingMobile({period,periodMode,selectedWeek,activeRange}:{period:strin
  </div>
 }
 
-function BnplMobile({period,periodMode,selectedWeek,activeRange}:{period:string;periodMode:"month"|"week";selectedWeek:string;activeRange:{from:string;to:string}|null}){
+function BnplMobile({period,periodMode,selectedWeek,activeRange}:{period:string;periodMode:"month"|"week"|"daily"|"range";selectedWeek:string;activeRange:{from:string;to:string}|null}){
  const[data,setData]=useState<any>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[editing,setEditing]=useState<any>(null),[selected,setSelected]=useState<any>(null),[categoryDetail,setCategoryDetail]=useState<"BNPL"|"Trade-In"|null>(null),[providerDetail,setProviderDetail]=useState<string|null>(null);
  const[date,setDate]=useState(today()),[category,setCategory]=useState<"BNPL"|"Trade-In">("BNPL"),[provider,setProvider]=useState("HCI"),[qty,setQty]=useState(1),[amount,setAmount]=useState(0),[notes,setNotes]=useState(""),[busy,setBusy]=useState(false);
- const load=async(force=false)=>{const periods=periodMode==="week"&&activeRange?[...new Set([activeRange.from.slice(0,7),activeRange.to.slice(0,7)])]:[period],urls=periods.map(p=>"/api/bnpl?period="+p),cached=urls.map(u=>peekJsonCache<any>(u)).filter(Boolean);if(cached.length===urls.length){const parts=cached.map(x=>x!.data),base=parts[0]||{},rows=parts.flatMap(x=>x.rows||[]);setData({...base,rows});setLoading(false)}else setLoading(!data);try{const responses=await Promise.all(urls.map((u,i)=>cachedJson<any>(u,180000,force,{scope:"bnpl-"+i}))),base=responses[0]||{},rows=responses.flatMap(x=>x.rows||[]);setData({...base,rows});setError("")}catch(e){setError(data?"Gagal memperbarui data. Menampilkan data terakhir.":e instanceof Error?e.message:"Gagal membaca BNPL")}finally{setLoading(false)}};
+ const load=async(force=false)=>{const periods=periodMode!=="month"&&activeRange?periodMonths(activeRange.from,activeRange.to):[period],urls=periods.map(p=>"/api/bnpl?period="+p),cached=urls.map(u=>peekJsonCache<any>(u)).filter(Boolean);if(cached.length===urls.length){const parts=cached.map(x=>x!.data),base=parts[0]||{},rows=parts.flatMap(x=>x.rows||[]);setData({...base,rows});setLoading(false)}else setLoading(!data);try{const responses=await Promise.all(urls.map((u,i)=>cachedJson<any>(u,180000,force,{scope:"bnpl-"+i}))),base=responses[0]||{},rows=responses.flatMap(x=>x.rows||[]);setData({...base,rows});setError("")}catch(e){setError(data?"Gagal memperbarui data. Menampilkan data terakhir.":e instanceof Error?e.message:"Gagal membaca BNPL")}finally{setLoading(false)}};
  useEffect(()=>{void load()},[period,periodMode,activeRange]);
  const providers=(data?.providers?.[category]||(category==="BNPL"?["HCI","Indodana","Kredivo","Akulaku","SPayLater","KreditPlus"]:["Laku6 Master Device","OnePulse"])) as string[];
  useEffect(()=>{if(!providers.includes(provider))setProvider(providers[0]||"")},[category,data]);
@@ -152,7 +153,7 @@ function BnplMobile({period,periodMode,selectedWeek,activeRange}:{period:string;
  const remove=async(id:string)=>{if(!confirm("Hapus data BNPL / Trade-In ini?"))return;setBusy(true);try{const r=await fetch("/api/bnpl",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({id})}),j=await r.json();if(!r.ok)throw new Error(j.error||"Gagal menghapus");setSelected(null);await load(true)}catch(e){setError(e instanceof Error?e.message:"Gagal menghapus")}finally{setBusy(false)}};
  const displayProvider=(v:string)=>v==="HCI"?"Home Credit":v;
  const monthEnd=`${period}-${String(new Date(Number(period.slice(0,4)),Number(period.slice(5,7)),0).getDate()).padStart(2,"0")}`;
- const rangeFrom=periodMode==="week"&&activeRange?activeRange.from:`${period}-01`,cutoff=periodMode==="week"&&activeRange?activeRange.to:(period===today().slice(0,7)?today():monthEnd);
+ const rangeFrom=periodMode!=="month"&&activeRange?activeRange.from:`${period}-01`,cutoff=periodMode!=="month"&&activeRange?activeRange.to:(period===today().slice(0,7)?today():monthEnd);
  const visibleRows=(data?.rows||[]).filter((r:any)=>r.date>=rangeFrom&&r.date<=cutoff);
  const visibleBnpl=visibleRows.filter((r:any)=>r.category==="BNPL").reduce((a:any,r:any)=>({qty:a.qty+Number(r.qty||0),amount:a.amount+Number(r.amount||0)}),{qty:0,amount:0});
  const visibleTrade=visibleRows.filter((r:any)=>r.category==="Trade-In").reduce((a:any,r:any)=>({qty:a.qty+Number(r.qty||0),amount:a.amount+Number(r.amount||0)}),{qty:0,amount:0});
@@ -176,7 +177,7 @@ function BnplMobile({period,periodMode,selectedWeek,activeRange}:{period:string;
   <Card className="m238m-form-card"><strong>{editing?"Edit BNPL / Trade-In":"Input BNPL / Trade-In"}</strong><input type="date" value={date} onChange={e=>setDate(e.target.value)}/><div className="m238m-form-grid"><select value={category} onChange={e=>setCategory(e.target.value as "BNPL"|"Trade-In")}><option value="BNPL">BNPL</option><option value="Trade-In">Trade-In</option></select><select value={provider} onChange={e=>setProvider(e.target.value)}>{providers.map(x=><option key={x} value={x}>{displayProvider(x)}</option>)}</select></div><div className="m238m-form-grid"><input inputMode="numeric" type="number" min={0} value={qty} onChange={e=>setQty(Number(e.target.value))} placeholder="Qty"/><input inputMode="numeric" type="number" min={0} value={amount} onChange={e=>setAmount(Number(e.target.value))} placeholder="Amount"/></div><input value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Notes (opsional)"/><div className="m238m-form-actions"><button className="m238m-primary" disabled={busy||!provider} onClick={()=>void save()}>{busy?"Menyimpan…":editing?"Simpan Perubahan":"Simpan"}</button>{editing?<button className="m238m-cancel" onClick={reset}>Batal</button>:null}</div></Card>
 
   {error?<ErrorBox text={error}/>:null}
-  <SectionHead title="Daily Tracking" meta={periodMode==="week"?(selectedWeek||`${rangeFrom} – ${cutoff}`):period}/>
+  <SectionHead title="Daily Tracking" meta={periodMode!=="month"?(selectedWeek||`${rangeFrom} – ${cutoff}`):period}/>
   {loading&&!data?<Card>Memuat data…</Card>:groups.length?<div className="m238m-bnpl-days">{groups.map(([d,rows])=>{
     const totalQty=rows.reduce((a:number,r:any)=>a+Number(r.qty||0),0),totalAmount=rows.reduce((a:number,r:any)=>a+Number(r.amount||0),0);
     return <Card key={d} className="m238m-bnpl-day-card">
@@ -186,8 +187,8 @@ function BnplMobile({period,periodMode,selectedWeek,activeRange}:{period:string;
   })}</div>:<Card className="m238m-empty">Belum ada data BNPL / Trade-In pada periode ini.</Card>}
 
   {categoryDetail?<div className="m238m-record-backdrop" onClick={()=>setCategoryDetail(null)}><div className="m238m-record-sheet" onClick={e=>e.stopPropagation()}>
-    <div className="m238m-record-sheet-head"><div><span>{periodMode==="week"?(selectedWeek||`${rangeFrom} – ${cutoff}`):`Periode ${period}`}</span><strong>{categoryDetail==="BNPL"?"BNPL":"Trade-In"}</strong></div><button onClick={()=>setCategoryDetail(null)}><X size={18}/></button></div>
-    <Card className="m238m-copy-card"><strong>{periodMode==="week"?`${rangeFrom} – ${cutoff}`:`1 – ${cutoff.slice(8,10)} ${new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(cutoff+"T00:00:00Z"))}`}</strong><p>Pilih provider untuk melihat transaksi pada periode aktif.</p></Card>
+    <div className="m238m-record-sheet-head"><div><span>{periodMode!=="month"?(selectedWeek||`${rangeFrom} – ${cutoff}`):`Periode ${period}`}</span><strong>{categoryDetail==="BNPL"?"BNPL":"Trade-In"}</strong></div><button onClick={()=>setCategoryDetail(null)}><X size={18}/></button></div>
+    <Card className="m238m-copy-card"><strong>{periodMode!=="month"?`${rangeFrom} – ${cutoff}`:`1 – ${cutoff.slice(8,10)} ${new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(cutoff+"T00:00:00Z"))}`}</strong><p>Pilih provider untuk melihat transaksi pada periode aktif.</p></Card>
     <div className="m238m-list">{summaryFor(categoryDetail).map(r=><button key={r.provider} className="m238m-click-card" onClick={()=>{setProviderDetail(r.provider);setCategoryDetail(null)}}><Card className="m238m-product-detail-row"><div><strong>{displayProvider(r.provider)}</strong><span>{num.format(r.qty)} qty</span></div><div><b>{money.format(r.amount)}</b><ChevronRight size={15}/></div></Card></button>)}</div>
   </div></div>:null}
 

@@ -1731,3 +1731,22 @@ html.m238-pull-enabled,html.m238-pull-enabled body{overscroll-behavior-y:none}
 .m238m-app[data-theme] .m238m-topbar .m238m-header{position:relative;top:auto;z-index:30}
 .m238m-top-controls{display:grid;gap:12px;max-width:620px;box-sizing:border-box;margin:0 auto;padding:8px 16px 4px}
 .m238m-top-controls .m238m-period-row,.m238m-top-controls .m238m-home-tabs{position:static;top:auto;z-index:auto;margin:0}
+
+/* Compact period picker; fixed apply action remains accessible above iOS safe area. */
+.m238m-period-filter{display:flex;flex-direction:column;gap:12px;padding:4px 0 0;min-width:0}
+.m238m-period-filter .m238m-segment{margin:0;flex-shrink:0}
+.m238m-period-filter .m238m-segment button{min-width:0;padding:10px 4px;font-size:13px}
+.m238m-period-current{align-self:flex-start;border:1px solid var(--m238-line,#dce1ea);border-radius:14px;padding:9px 13px;font-size:13px;font-weight:750;color:var(--m238-accent,#0789f9);background:var(--m238-card,#fff)}
+.m238m-period-select,.m238m-period-dates label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700}
+.m238m-period-select select,.m238m-period-dates input{display:block;width:100%;min-height:45px;border:1px solid var(--m238-line,#dce1ea);border-radius:13px;padding:10px;color:inherit;background:var(--m238-card,#fff);font-size:16px}
+.m238m-period-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.m238m-period-grid button{border:1px solid var(--m238-line,#dce1ea);border-radius:13px;min-height:48px;padding:10px 4px;background:var(--m238-card,#fff);color:inherit;font-weight:700}
+.m238m-period-grid button.selected{color:white;background:var(--m238-accent,#087ef3);border-color:transparent}
+.m238m-period-grid.weeks button{display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;font-size:12px;min-height:60px}
+.m238m-period-grid.weeks small{font-size:10px;font-weight:500}
+.m238m-period-dates{display:grid;gap:12px}
+.m238m-period-apply{position:sticky;bottom:0;z-index:2;padding-top:10px;padding-bottom:env(safe-area-inset-bottom,0px);background:var(--m238-bg,#f2f2f7)}
+.m238m-period-apply button{width:100%}
+.m238m-period-row .m238m-period span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.dark .m238m-period-filter select,.dark .m238m-period-filter input,.dark .m238m-period-grid button:not(.selected),.dark .m238m-period-current{background:#23242a;border-color:#41424a}
+.dark .m238m-period-apply{background:#18181b}

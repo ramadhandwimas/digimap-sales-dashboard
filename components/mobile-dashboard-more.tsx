@@ -27,7 +27,7 @@ import MobileThemePicker from "@/components/mobile-theme-picker";
 
 type Screen="mading"|"netlify-limit"|"vercel-limit"|"kasir"|"tom-jerry"|"sales-tools"|"stock-tools"|"team-tools"|"menu"|"settings"|"data-health"|"activity-history"|"login-history"|"m996-compile"|"stock-request"|"pricelist"|"vas-pricelist"|"device-pricelist"|"copas-repair"|"theme"|"copas-invoices"|"exchange"|"spw-upload"|"cutoff"|"spw-clear"|"soh-upload"|"soh-clear";
 
-export default function MoreScreen({theme,onTheme,onAction,onBusyChange,onChanged,period,periodMode,selectedWeek,activeRange,initialScreen="menu"}:{initialScreen?:"menu"|"kasir"|"settings";theme:ThemePreset;onTheme:(v:ThemePreset)=>void;onAction:(action:string)=>void;onBusyChange?:(busy:boolean)=>void;onChanged?:()=>void|Promise<void>;period:string;periodMode:"month"|"week";selectedWeek:string;activeRange:{from:string;to:string}|null}){
+export default function MoreScreen({theme,onTheme,onAction,onBusyChange,onChanged,period,periodMode,selectedWeek,activeRange,initialScreen="menu"}:{initialScreen?:"menu"|"kasir"|"settings";theme:ThemePreset;onTheme:(v:ThemePreset)=>void;onAction:(action:string)=>void;onBusyChange?:(busy:boolean)=>void;onChanged?:()=>void|Promise<void>;period:string;periodMode:"month"|"week"|"daily"|"range";selectedWeek:string;activeRange:{from:string;to:string}|null}){
  const[screen,setScreen]=useState<Screen>(initialScreen),[busy,setBusy]=useState(false);
  const[trail,setTrail]=useState<{screen:Screen;scroll:number}[]>(initialScreen==="menu"?[]:[{screen:"menu",scroll:0}]);
  const nextScroll=useRef(0);

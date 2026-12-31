@@ -17,8 +17,8 @@ export async function GET(req:NextRequest){
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
  if(!email||!key)return NextResponse.json({error:"Google Sheets belum dikonfigurasi"},{status:503});
  try{
-  const dataRange=period.startsWith("2025-")?"'Data Copas Archive 2025'!A2:S32755":"'Data Copas'!A2:S50000";
-  const[dataRows,config,dated=[]]=await getSheetRanges(ID,withDatedTargetRange([dataRange,"Config!A1:AZ120"],rangeMode?to:period),email,key),hasStore=(dataRows||[]).some(r=>s(r[15]).toUpperCase()===STORE);
+  const dateFrom=rangeMode?from:period+"-01",dateTo=rangeMode?to:period+"-31",dataRanges=[...(dateFrom<"2026-01-01"?["'Data Copas Archive 2025'!A2:S32755"]:[]),...(dateTo>="2026-01-01"?["'Data Copas'!A2:S50000"]:[])];
+  const fetched=await getSheetRanges(ID,withDatedTargetRange([...dataRanges,"Config!A1:AZ120"],rangeMode?to:period),email,key),dataRows=fetched.slice(0,dataRanges.length).flat(),config=fetched[dataRanges.length]||[],dated=fetched[dataRanges.length+1]||[],hasStore=(dataRows||[]).some(r=>s(r[15]).toUpperCase()===STORE);
   const rows=(dataRows||[]).map(parseSalesRow).filter(r=>(rangeMode?(r.date>=from&&r.date<=to):r.date.startsWith(period))&&(!hasStore||r.store===STORE)&&isValidSale(r,true)&&r.id);
   const label=monthLabel(period).toLowerCase(),targetRow=(config||[]).find(r=>s(r[16]).toLowerCase()===label),target={amount:n(targetRow?.[17]),device:n(targetRow?.[18]),accessories:n(targetRow?.[19]),vas:n(targetRow?.[20])};
   const configById=new Map<string,{name:string;position:string;share:number}>();
@@ -26,7 +26,7 @@ export async function GET(req:NextRequest){
   for(const r of withM238DatedRoster(rawRoster,dated,period)){if(s(r[7]).toUpperCase()!==STORE||!s(r[8])||/SUPERVISOR|ONLINE/i.test(s(r[10])))continue;configById.set(s(r[8]),{name:s(r[9]),position:s(r[10]),share:n(r[11])})}
   const byMonth=new Map<string,{amount:number;device:number;accessories:number;vas:number;weights:Map<string,number>}>();
   const dayCount=(Date.parse(to)-Date.parse(from))/86400000+1;
-  if(rangeMode&&dated.length&&dayCount>0&&dayCount<=31)for(let i=0;i<dayCount;i++){
+  if(rangeMode&&dayCount>0&&dayCount<=367)for(let i=0;i<dayCount;i++){
    const date=new Date(Date.parse(from)+i*86400000).toISOString().slice(0,10),month=date.slice(0,7),d=dailyTargetFromConfig(config||[],date);
    const group=byMonth.get(month)||{amount:0,device:0,accessories:0,vas:0,weights:new Map(withM238DatedRoster(rawRoster,dated,month).filter(r=>s(r[7]).toUpperCase()===STORE).map(r=>[s(r[8]),Math.max(0,n(r[11]))]))};
    group.amount+=d.amount;group.device+=d.device;group.accessories+=d.accessories;group.vas+=d.vas;byMonth.set(month,group);
