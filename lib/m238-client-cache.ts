@@ -43,7 +43,7 @@ function normalizeUrl(url:string){
     return u.pathname+(q.size?"?"+q.toString():"");
   }catch{return url}
 }
-export function cacheKeyForUrl(url:string){return "M238:"+normalizeUrl(url)}
+export function cacheKeyForUrl(url:string){const normalized=normalizeUrl(url);let revision="";if(typeof window!=="undefined"&&/^\/api\/(?:overview|data|daily-fast|daily-summary-fast(?:-fixed)?|team-monthly-targets|report-target-progress|staff-performance-month|incentive-range|weekly-report|weekly-fast)(?:\?|$)/.test(normalized)){try{revision=localStorage.getItem("m238:target-revision")||""}catch{}}return "M238:"+normalized+(revision?"::target-"+revision:"")}
 
 function storageKey(key:string){return PREFIX+key}
 function safeParse(raw:string|null):CacheEntry|undefined{

@@ -1,7 +1,7 @@
 import {dailyTargetFromConfig,withDatedTargetRange,withM238DatedRoster,useDatedTargetWeights} from "@/lib/daily-target-plan";
 import {buildTargetRecovery} from "@/lib/target-recovery";
 import {NextRequest,NextResponse} from "next/server";
-import {getSheetRanges} from "@/lib/google-sheets";
+import {getSheetRanges,getSheetRangesFresh,getSheetReadGeneration} from "@/lib/google-sheets";
 import {getCachedSalesSource} from "@/lib/m238-sales-source-cache";
 import {parseSalesRow,vasKey,type SalesRow} from "@/lib/m238-sales-sanitize";
 import {buildOverviewCategoryGroups} from "@/lib/m238-category-products";
@@ -36,7 +36,7 @@ function rawRow(r:SalesRow):unknown[]{return[r.date,r.id,r.name,r.invoice,r.arti
 
 export async function GET(req:NextRequest){
  const period=req.nextUrl.searchParams.get("period")||jakartaToday().slice(0,7),from=req.nextUrl.searchParams.get("from")||"",to=req.nextUrl.searchParams.get("to")||"",rangeLabel=req.nextUrl.searchParams.get("label")||"",lite=req.nextUrl.searchParams.get("lite")==="1",force=req.nextUrl.searchParams.get("refresh")==="1";
- const rangeMode=validDate(from)&&validDate(to)&&from<=to,cacheKey=[STORE,period,from,to,rangeLabel,lite?"lite":"full"].join("|"),hit=force?undefined:cachedOverview(cacheKey);
+ const rangeMode=validDate(from)&&validDate(to)&&from<=to,cacheKey=[STORE,period,from,to,rangeLabel,lite?"lite":"full",getSheetReadGeneration(ID)].join("|"),hit=force?undefined:cachedOverview(cacheKey);
  if(hit)return NextResponse.json(hit,{headers:{"cache-control":"private, max-age=60, stale-while-revalidate=120","x-m238-cache":"HIT"}});
 
  if(!validOverviewPeriod(period))return NextResponse.json({error:"Period harus format YYYY-MM mulai 2025"},{status:400});
@@ -44,7 +44,7 @@ export async function GET(req:NextRequest){
  if(!email||!key)return NextResponse.json({error:"Google Sheets belum dikonfigurasi"},{status:503});
  try{
   const needsArchive=overviewNeedsArchive(lite,period,rangeMode?from:undefined),sheetRanges=needsArchive?["'Data Copas Archive 2025'!A2:S32755","Config!A1:AZ120"]:["Config!A1:AZ120"];
-  const [fetched,source]=await Promise.all([getSheetRanges(ID,withDatedTargetRange(sheetRanges,rangeMode?to:period),email,key),getCachedSalesSource(email,key,force)]);
+  const [fetched,source]=await Promise.all([(force?getSheetRangesFresh:getSheetRanges)(ID,withDatedTargetRange(sheetRanges,rangeMode?to:period),email,key),getCachedSalesSource(email,key,force)]);
   const rows2025=needsArchive?(fetched[0]||[]):[],config=(needsArchive?fetched[1]:fetched[0])||[];
   const liveRows=source.dataCopas.filter(row=>overviewLiveDate(row.date)).map(rawRow);
   const currentRows=scoped(liveRows),archiveRows=archiveScoped(rows2025),selectedSource=period.startsWith("2025-")?archiveRows:currentRows;

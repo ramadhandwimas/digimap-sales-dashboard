@@ -1,5 +1,6 @@
 "use client";
 import {DelayedHandLoader} from "@/components/m238-hand-loader";
+import {overviewPeriodYears} from "@/lib/m238-overview-period";
 import SpvMenuLink from "@/components/spv-menu-link";
 import TransactionQueueShortcut from "@/components/transaction-queue-shortcut";
 import CashierSidebarMenu from "@/components/cashier-sidebar-menu";
@@ -72,10 +73,7 @@ const today = () =>
     timeZone: "Asia/Jakarta",
   }).format(new Date());
 const currentPeriod = () => today().slice(0, 7),
-  months = Array.from(
-    { length: 12 },
-    (_, i) => `2026-${String(i + 1).padStart(2, "0")}`,
-  ),
+  months = overviewPeriodYears(today()).filter(year=>year>=2026).flatMap(year=>Array.from({length:12},(_,i)=>`${year}-${String(i+1).padStart(2,"0")}`)),
   monthName = (v: string) =>
     new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" }).format(
       new Date(`${v}-01T00:00:00`),
@@ -279,7 +277,7 @@ function Bar({
 export default function DashboardV3() {
   const [tab, setTab] = useState("dashboard"),
     [period, setPeriod] = useState(
-      months.includes(currentPeriod()) ? currentPeriod() : "2026-09",
+      currentPeriod(),
     ),
     [staff, setStaff] = useState("ALL"),
     [data, setData] = useState<M238Payload | null>(null),
@@ -335,7 +333,9 @@ fileRef = useRef<HTMLInputElement>(null),
 
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("section")==="settings") {
+    const search=new URLSearchParams(window.location.search),targetPeriod=search.get("targetPeriod");
+    if(targetPeriod&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(targetPeriod)){setPeriod(targetPeriod);setTab("dashboard")}
+    if (search.get("section")==="settings") {
       setTab("settings");
     }
     if (new URLSearchParams(window.location.search).get("section")==="kasir") {

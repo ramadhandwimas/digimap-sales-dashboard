@@ -1,3 +1,4 @@
+import {validOverviewPeriod} from "@/lib/m238-overview-period";
 import {NextRequest,NextResponse} from "next/server";
 import {withDatedTargetRange,withM238DatedRoster,dailyTargetFromConfig,type PlannedTarget} from "@/lib/daily-target-plan";
 import {getSheetRanges} from "@/lib/google-sheets";
@@ -12,7 +13,7 @@ const accRate=(price:number)=>price<=599000?5000:price<=2000000?10000:price<=400
 export async function GET(req:NextRequest){
  const period=req.nextUrl.searchParams.get("period")||"",from=req.nextUrl.searchParams.get("from")||"",to=req.nextUrl.searchParams.get("to")||"";
  const rangeMode=/^20\d{2}-\d{2}-\d{2}$/.test(from)&&/^20\d{2}-\d{2}-\d{2}$/.test(to)&&from<=to;
- if(!/^202[56]-\d{2}$/.test(period))return NextResponse.json({error:"Period harus format YYYY-MM (2025–2026)"},{status:400});
+ if(!validOverviewPeriod(period))return NextResponse.json({error:"Period harus format YYYY-MM mulai 2025"},{status:400});
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
  if(!email||!key)return NextResponse.json({error:"Google Sheets belum dikonfigurasi"},{status:503});
  try{

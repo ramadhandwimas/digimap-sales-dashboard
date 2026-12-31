@@ -216,9 +216,10 @@ export default function MobileDashboardApp(){
   const fullOverview=fullOverviewResult?.period===period?fullOverviewResult.data:null;
   const traffic=trafficResult?.url===trafficUrl?trafficResult.data:null;
   const overviewRequest=useRef(0),fullOverviewRequest=useRef(0);
-  const dirtyViews=useRef({overview:false,daily:false,summary:false});
+  const dirtyViews=useRef({overview:false,daily:false,summary:false}),targetRefreshPeriod=useRef("");
+  useEffect(()=>{try{const changed=sessionStorage.getItem("m238:target-changed"),url=new URL(window.location.href),requested=url.searchParams.get("targetPeriod");if(changed){dirtyViews.current={overview:true,daily:true,summary:true};sessionStorage.removeItem("m238:target-changed")}if(requested&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(requested)){setPeriod(requested);setDraftPeriod(requested);targetRefreshPeriod.current=requested;dirtyViews.current.overview=true;url.searchParams.delete("targetPeriod");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}}catch{}},[]);
   const loadOverview=useCallback(async(force=false)=>{
-    force=force||dirtyViews.current.overview;dirtyViews.current.overview=false;
+    force=force||dirtyViews.current.overview||targetRefreshPeriod.current===period;dirtyViews.current.overview=false;if(targetRefreshPeriod.current===period)targetRefreshPeriod.current="";
     const sequence=++overviewRequest.current,isCurrent=()=>sequence===overviewRequest.current;
     setError("");
     let hasMatchingData=!!peekJsonCache<Overview>(overviewUrl);
@@ -239,7 +240,7 @@ export default function MobileDashboardApp(){
     }catch(e){
       warning(e instanceof Error?e:new Error("Data gagal dimuat"));throw e;
     }finally{if(isCurrent()){setLoading(false);setRefreshing(false);}}
-  },[overviewUrl,trafficUrl]);
+  },[overviewUrl,trafficUrl,period]);
 
   const loadFullOverview=useCallback(async(force=false)=>{
     const sequence=++fullOverviewRequest.current;

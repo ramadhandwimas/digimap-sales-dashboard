@@ -26,7 +26,7 @@ test("mobile initial and daily loading use lightweight paths",()=>{
  assert.doesNotMatch(mobile,/legacyUrl=`\/api\/data\?period=/);
  assert.match(mobile,/\/api\/week-periods/);
  assert.match(mobile,/setPeriod\(draftPeriod\);setSummary\(null\)/);
- assert.match(dailySummary,/if\(years\.has\("2026"\)\)sourceRanges\.push/);
+ assert.match(dailySummary,/if\(needsLive\)sourceRanges\.push/);
  assert.match(dailySummary,/if\(years\.has\("2025"\)\)sourceRanges\.push/);
  assert.match(dailySummary,/if\(!years\.has\("2025"\)&&req\.nextUrl\.searchParams\.get\("focus"\)!=="0"\)try/);
  assert.match(fixedDailySummary,/const includesArchive2025=requestedFrom<"2026-01-01"/);
@@ -38,7 +38,7 @@ test("mobile initial and daily loading use lightweight paths",()=>{
 
 test("mobile overview uses clean cut-off sales and refresh bypasses the overview cache",()=>{
  assert.match(overview,/getCachedSalesSource/);
- assert.match(overview,/source\.dataCopas\.filter\(row=>row\.date\.startsWith\("2026-"\)\)/);
+ assert.match(overview,/source\.dataCopas\.filter\(row=>overviewLiveDate\(row\.date\)\)/);
  assert.doesNotMatch(overview,/source\.rawSales/);
  assert.match(overview,/hit=force\?undefined:cachedOverview\(cacheKey\)/);
  assert.doesNotMatch(overview,/\["'Data Copas'!A2:S50000","'Data Copas Archive 2025'/);

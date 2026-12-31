@@ -3,7 +3,7 @@ export function validOverviewPeriod(period:string){
  return /^20(?:2[5-9]|[3-9]\d)-(0[1-9]|1[0-2])$/.test(period);
 }
 export function overviewPeriodYears(today:string){
- const y=Number(today.slice(0,4)),last=Number.isInteger(y)&&y>=2025&&y<=2099?Math.max(2026,y):2026;
+ const y=Number(today.slice(0,4)),last=Number.isInteger(y)&&y>=2025&&y<=2099?Math.min(2099,Math.max(2027,y+1)):2027;
  return Array.from({length:last-2025+1},(_,i)=>last-i);
 }
 export function overviewNeedsArchive(lite:boolean,period:string,rangeFrom?:string){
