@@ -1732,21 +1732,35 @@ html.m238-pull-enabled,html.m238-pull-enabled body{overscroll-behavior-y:none}
 .m238m-top-controls{display:grid;gap:12px;max-width:620px;box-sizing:border-box;margin:0 auto;padding:8px 16px 4px}
 .m238m-top-controls .m238m-period-row,.m238m-top-controls .m238m-home-tabs{position:static;top:auto;z-index:auto;margin:0}
 
-/* Compact period picker; fixed apply action remains accessible above iOS safe area. */
-.m238m-period-filter{display:flex;flex-direction:column;gap:12px;padding:4px 0 0;min-width:0}
-.m238m-period-filter .m238m-segment{margin:0;flex-shrink:0}
-.m238m-period-filter .m238m-segment button{min-width:0;padding:10px 4px;font-size:13px}
-.m238m-period-current{align-self:flex-start;border:1px solid var(--m238-line,#dce1ea);border-radius:14px;padding:9px 13px;font-size:13px;font-weight:750;color:var(--m238-accent,#0789f9);background:var(--m238-card,#fff)}
-.m238m-period-select,.m238m-period-dates label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700}
-.m238m-period-select select,.m238m-period-dates input{display:block;width:100%;min-height:45px;border:1px solid var(--m238-line,#dce1ea);border-radius:13px;padding:10px;color:inherit;background:var(--m238-card,#fff);font-size:16px}
+/* Period picker: the footer is a real sibling of the scroll viewport.
+   Never position it inside the scroll content (iOS can paint it over items). */
+.m238m-sheet-layer.m238m-period-layer{touch-action:pan-y!important;overscroll-behavior:contain}
+.m238m-sheet.m238m-period-dialog{box-sizing:border-box;height:auto!important;max-height:min(88dvh,820px)!important;max-width:620px;margin-inline:auto;flex:0 0 auto;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;overflow:hidden!important;padding:6px 16px 0!important}
+.m238m-period-dialog>.m238m-handle-button,.m238m-period-dialog>.m238m-sheet-head{flex:0 0 auto;position:relative}
+.m238m-period-dialog>.m238m-sheet-scroll{flex:0 1 auto!important;min-height:0!important;height:auto!important;overflow-y:auto!important;overscroll-behavior:contain;touch-action:pan-y!important;display:block!important;padding:0 0 8px!important;scroll-padding:8px}
+.m238m-period-dialog>.m238m-sheet-footer{position:relative;flex:0 0 auto;isolation:isolate;padding:10px 0 calc(12px + max(env(safe-area-inset-bottom,0px),var(--m238-webapp-safe-bottom,0px)));border-top:1px solid var(--m-line);background:var(--m-bg)}
+.m238m-period-filter{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:10px;padding:0;min-width:0}
+.m238m-period-filter>*{flex-shrink:0}
+.m238m-period-filter .m238m-segment{margin:0;grid-auto-columns:minmax(0,1fr)}
+.m238m-period-filter .m238m-segment button{min-width:0;min-height:40px;padding:8px 3px;font-size:13px}
+.m238m-period-toolbar{display:flex;align-items:flex-end;gap:10px;min-width:0}
+.m238m-period-toolbar.with-year .m238m-period-select{flex:1;min-width:0}
+.m238m-period-current{flex-shrink:0;border:1px solid color-mix(in srgb,var(--m-secondary) 24%,var(--m-line));border-radius:12px;min-height:44px;padding:8px 12px;font-size:13px;font-weight:750;color:var(--m-blue);background:var(--m-surface);white-space:nowrap}
+.m238m-period-select,.m238m-period-dates label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;min-width:0}
+.m238m-period-select select,.m238m-period-dates input{box-sizing:border-box;display:block;width:100%;min-width:0;min-height:44px;border:1px solid color-mix(in srgb,var(--m-secondary) 24%,var(--m-line));border-radius:12px;padding:8px 10px;color:var(--m-text);background:var(--m-surface);font-size:16px}
+.m238m-period-dates input::-webkit-date-and-time-value{text-align:left;min-height:20px}
 .m238m-period-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.m238m-period-grid button{border:1px solid var(--m238-line,#dce1ea);border-radius:13px;min-height:48px;padding:10px 4px;background:var(--m238-card,#fff);color:inherit;font-weight:700}
-.m238m-period-grid button.selected{color:white;background:var(--m238-accent,#087ef3);border-color:transparent}
-.m238m-period-grid.weeks button{display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;font-size:12px;min-height:60px}
-.m238m-period-grid.weeks small{font-size:10px;font-weight:500}
+.m238m-period-grid button{box-sizing:border-box;min-width:0;border:1px solid color-mix(in srgb,var(--m-secondary) 24%,var(--m-line));border-radius:12px;min-height:44px;padding:8px 3px;background:var(--m-surface);color:var(--m-text);font-size:13px;font-weight:700;touch-action:manipulation}
+.m238m-period-grid button.selected{color:#fff;background:var(--m-blue);border-color:transparent}
+.m238m-period-grid.weeks button{display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;font-size:12px;min-height:53px;line-height:1.2}
+.m238m-period-grid.weeks strong{white-space:nowrap}
+.m238m-period-grid.weeks small{font-size:10px;font-weight:500;white-space:nowrap}
 .m238m-period-dates{display:grid;gap:12px}
-.m238m-period-apply{position:sticky;bottom:0;z-index:2;padding-top:10px;padding-bottom:env(safe-area-inset-bottom,0px);background:var(--m238-bg,#f2f2f7)}
-.m238m-period-apply button{width:100%}
+.m238m-period-hint{margin:0;color:var(--m-secondary);font-size:12px;line-height:1.4}
+.m238m-period-hint button{color:var(--m-blue);font-weight:700}
+.m238m-period-apply-button{min-height:48px;width:100%;touch-action:manipulation}
+.m238m-period-dialog button:disabled{opacity:.45;cursor:not-allowed}
+.m238m-app:is([data-theme="midnight"],[data-theme="graphite"],[data-theme="mono"],[data-theme="bumblebee"]) :is(.m238m-period-grid button.selected,.m238m-period-apply-button){color:#101114}
 .m238m-period-row .m238m-period span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.dark .m238m-period-filter select,.dark .m238m-period-filter input,.dark .m238m-period-grid button:not(.selected),.dark .m238m-period-current{background:#23242a;border-color:#41424a}
-.dark .m238m-period-apply{background:#18181b}
+@media(max-width:350px){.m238m-sheet.m238m-period-dialog{padding-inline:12px!important}.m238m-period-grid.weeks small{font-size:9px}.m238m-period-grid.weeks button{font-size:11px}.m238m-period-current{padding-inline:9px;font-size:12px}}
+@media(max-height:450px){.m238m-sheet.m238m-period-dialog{max-height:min(96dvh,820px)!important}.m238m-period-dialog>.m238m-sheet-footer{padding-top:6px;padding-bottom:max(6px,env(safe-area-inset-bottom,0px))}.m238m-period-apply-button{min-height:44px}}

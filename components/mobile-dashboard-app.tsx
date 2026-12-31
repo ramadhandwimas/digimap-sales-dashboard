@@ -2,7 +2,7 @@
 import {DelayedHandLoader,PullRefreshIndicator} from "@/components/m238-hand-loader";
 import {useM238PullRefresh} from "@/components/use-m238-pull-refresh";
 import IntradayTrafficCard from "@/components/intraday-traffic-card";
-import {periodMonths,periodLabel,validDateRange,fiscalYearsWeeks,fiscalYearFor,type DashboardPeriodMode} from "@/lib/m238-dashboard-period";
+import {periodMonths,periodLabel,type DashboardPeriodMode} from "@/lib/m238-dashboard-period";
 import PeriodShare from "@/components/period-achievement-share";
 import {fetchIntradayRead,useIntradayTraffic,type IntradayController} from "@/components/use-intraday-traffic";
 import {snapshotForReport} from "@/lib/m238-intraday-join";
@@ -17,7 +17,8 @@ import HomeClosingReminder from "@/components/home-closing-reminder";
 import TransactionQueueShortcut from "@/components/transaction-queue-shortcut";
 import HomeOperationalInsights,{useHomeQueueSummary} from "@/components/home-operational-insights";
 import type {HomeDataStatus} from "@/lib/m238-home-operations";
-import {overviewPeriodYears} from "@/lib/m238-overview-period";
+import Sheet from "@/components/mobile-dashboard-sheet";
+import DashboardPeriodPicker from "@/components/dashboard-period-picker";
 import dynamic from "next/dynamic";
 import type {ReportMode} from "@/components/mobile-dashboard-report";
 import {
@@ -164,32 +165,12 @@ function ClosingNeeds({overview}:{overview:Overview}){
  </Card>
 }
 
-function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>void;title:string;children:ReactNode}){
-  const[startY,setStartY]=useState<number|null>(null),[dragY,setDragY]=useState(0);
-  useEffect(()=>{
-    if(!open)return;
-    const body=document.body,key="m238SheetLocks",count=Number(body.dataset[key]||0)+1;
-    body.dataset[key]=String(count);body.style.overflow="hidden";
-    return()=>{const next=Math.max(0,Number(body.dataset[key]||1)-1);if(next)body.dataset[key]=String(next);else{delete body.dataset[key];body.style.overflow=""}};
-  },[open]);
-  if(!open)return null;
-  const move=(y:number)=>{if(startY==null)return;setDragY(Math.max(0,y-startY))};
-  const end=()=>{if(dragY>90)onClose();setStartY(null);setDragY(0)};
-  return <div className="m238m-sheet-layer" onClick={onClose}>
-    <div className="m238m-sheet" style={{transform:dragY?`translateY(${dragY}px)`:undefined,transition:dragY?"none":undefined}} onClick={e=>e.stopPropagation()}>
-      <button className="m238m-handle-button" aria-label="Geser untuk menutup" onTouchStart={e=>setStartY(e.touches[0].clientY)} onTouchMove={e=>move(e.touches[0].clientY)} onTouchEnd={end}><span className="m238m-handle"/></button>
-      <div className="m238m-sheet-head"><h3>{title}</h3><button onClick={onClose}><X size={18}/></button></div>
-      <div className="m238m-sheet-scroll">{children}</div>
-    </div>
-  </div>
-}
 
 export default function MobileDashboardApp(){
- const periodYears=overviewPeriodYears(today()),monthsByYear=Object.fromEntries(periodYears.map(year=>[year,Array.from({length:12},(_,i)=>`${year}-${String(i+1).padStart(2,"0")}`)]));
   const [returnCashier,setReturnCashier]=useState(false),[returnSettings,setReturnSettings]=useState(false);
   useEffect(()=>{const url=new URL(window.location.href),section=url.searchParams.get("section");if(section==="settings"){setReturnCashier(false);setReturnSettings(true);setTab("more");setSheet(null);url.searchParams.delete("section");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}else if(section==="kasir"){setReturnCashier(true);setTab("more");url.searchParams.delete("section");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}},[]);
   const[moreTaskBusy,setMoreTaskBusy]=useState(false),[teamView,setTeamView]=useState<TeamView>("achievement");
-  const[tab,setTab]=useState<Tab>("home"),[period,setPeriod]=useState(periodNow()),[draftPeriod,setDraftPeriod]=useState(periodNow()),[draftYear,setDraftYear]=useState(Number(periodNow().slice(0,4))),[draftFrom,setDraftFrom]=useState(today()),[draftTo,setDraftTo]=useState(today()),[draftQuarter,setDraftQuarter]=useState(1),[periodMode,setPeriodMode]=useState<DashboardPeriodMode>("month"),[draftPeriodMode,setDraftPeriodMode]=useState<DashboardPeriodMode>("month"),[selectedWeek,setSelectedWeek]=useState(""),[draftWeek,setDraftWeek]=useState(""),[activeRange,setActiveRange]=useState<{from:string;to:string}|null>(null),[sheet,setSheet]=useState<SheetName>(null),[moreKind,setMoreKind]=useState(""),[moreData,setMoreData]=useState<any>(null),[moreBusy,setMoreBusy]=useState(false);
+  const[tab,setTab]=useState<Tab>("home"),[period,setPeriod]=useState(periodNow()),[periodMode,setPeriodMode]=useState<DashboardPeriodMode>("month"),[selectedWeek,setSelectedWeek]=useState(""),[activeRange,setActiveRange]=useState<{from:string;to:string}|null>(null),[sheet,setSheet]=useState<SheetName>(null),[moreKind,setMoreKind]=useState(""),[moreData,setMoreData]=useState<any>(null),[moreBusy,setMoreBusy]=useState(false);
   const[calendarWeekStart,setCalendarWeekStart]=useState(()=>appleFiscalWeek(today()).from);
   const reportWeekStart=periodMode==="week"&&activeRange?activeRange.from:calendarWeekStart;
   useEffect(()=>{
@@ -221,7 +202,7 @@ export default function MobileDashboardApp(){
   const traffic=trafficResult?.url===trafficUrl&&!trafficResult.data.degraded?trafficResult.data:null;
   const overviewRequest=useRef(0),fullOverviewRequest=useRef(0);
   const dirtyViews=useRef({overview:false,daily:false,summary:false}),targetRefreshPeriod=useRef("");
-  useEffect(()=>{try{const changed=sessionStorage.getItem("m238:target-changed"),url=new URL(window.location.href),requested=url.searchParams.get("targetPeriod");if(changed){dirtyViews.current={overview:true,daily:true,summary:true};sessionStorage.removeItem("m238:target-changed")}if(requested&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(requested)){setPeriod(requested);setDraftPeriod(requested);targetRefreshPeriod.current=requested;dirtyViews.current.overview=true;url.searchParams.delete("targetPeriod");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}}catch{}},[]);
+  useEffect(()=>{try{const changed=sessionStorage.getItem("m238:target-changed"),url=new URL(window.location.href),requested=url.searchParams.get("targetPeriod");if(changed){dirtyViews.current={overview:true,daily:true,summary:true};sessionStorage.removeItem("m238:target-changed")}if(requested&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(requested)){setPeriod(requested);targetRefreshPeriod.current=requested;dirtyViews.current.overview=true;url.searchParams.delete("targetPeriod");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}}catch{}},[]);
   const loadOverview=useCallback(async(force=false)=>{
     force=force||dirtyViews.current.overview||targetRefreshPeriod.current===period;dirtyViews.current.overview=false;if(targetRefreshPeriod.current===period)targetRefreshPeriod.current="";
     const sequence=++overviewRequest.current,isCurrent=()=>sequence===overviewRequest.current;
@@ -364,11 +345,9 @@ export default function MobileDashboardApp(){
     try{
       const data=await cachedJson<{weeks:WeekPeriod[]}>("/api/week-periods",60_000,force,{scope:"week-periods"});
       setWeekPeriods(data.weeks);
-      setDraftWeek(previous=>previous||appleFiscalWeek(today()).from);
       setWeekPeriodsState("ready");
     }catch{setWeekPeriodsState("error")}
   },[]);
-  useEffect(()=>{if(sheet==="period"&&draftPeriodMode==="week")void loadWeekPeriods()},[sheet,draftPeriodMode,loadWeekPeriods]);
 
   const refresh=useCallback(async()=>{
     setRefreshing(true);
@@ -430,13 +409,7 @@ export default function MobileDashboardApp(){
     return teamAll;
   },[teamAll,teamFilter]);
 
-  const openPeriodSheet=()=>{
-    setDraftPeriod(period);setDraftPeriodMode(periodMode);setDraftFrom(activeRange?.from||today());setDraftTo(activeRange?.to||today());
-    const w=appleFiscalWeek(activeRange?.from||today());setDraftYear(periodMode==="week"?fiscalYearFor(w.from):Number(period.slice(0,4)));setDraftQuarter(Number(w.label.slice(-1)));setDraftWeek(w.from);
-    setSheet("period");
-  };
-  const draftWeeks=fiscalYearsWeeks(draftYear,weekPeriods).filter(w=>w.from>="2025-01-01");
-  const changeDraftMode=(mode:DashboardPeriodMode)=>{setDraftPeriodMode(mode);if(mode==="week"){const w=appleFiscalWeek(today());setDraftYear(fiscalYearFor(w.from));setDraftQuarter(Number(w.label.slice(-1)));setDraftWeek(w.from)}else if(mode==="month"){setDraftYear(Number(draftPeriod.slice(0,4)))}};
+  const openPeriodSheet=()=>setSheet("period");
   const applyScope=(mode:DashboardPeriodMode,month:string,range:{from:string;to:string}|null,label="")=>{
     if(mode===periodMode&&month===period&&(range?.from||"")===(activeRange?.from||"")&&(range?.to||"")===(activeRange?.to||"")){setSheet(null);if(mode==="daily"&&range?.from===today())setSalesMode("daily");return}
     summaryRequest.current++;weeklyRequest.current++;feedbackReq.current++;cxReq.current++;
@@ -445,12 +418,6 @@ export default function MobileDashboardApp(){
   };
   const dailyToday=()=>applyScope("daily",periodNow(),{from:today(),to:today()});
   const changeSalesMode=(mode:SalesMode)=>{if(mode==="daily"&&!isLiveDaily){dailyToday();return}setSalesMode(mode)};
-  const applyPeriod=()=>{
-    if(draftPeriodMode==="week"){const w=draftWeeks.find(item=>item.from===draftWeek);if(w)applyScope("week",w.from.slice(0,7),{from:w.from,to:w.to},w.label);return}
-    if(draftPeriodMode==="month"){applyScope("month",draftPeriod,null);return}
-    const to=draftPeriodMode==="daily"?draftFrom:draftTo;if(!validDateRange(draftFrom,to)||to>today())return;
-    applyScope(draftPeriodMode,draftFrom.slice(0,7),{from:draftFrom,to},periodLabel(draftPeriodMode,draftFrom.slice(0,7),{from:draftFrom,to},""));
-  };
   const shareText=`M238 PIM 2 • ${activeLabel}\nSales ${money.format(overview?.summary.amount||0)}\nAchievement ${pct(achievement)}\nUPT ${(overview?.summary.upt||0).toFixed(1)}`;
   const shareWhatsAppSummary=()=>{if(!overview)return;window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`,"_blank");setSheet(null)};
 
@@ -577,21 +544,7 @@ export default function MobileDashboardApp(){
     <Sheet open={sheet==="staff-report"} onClose={()=>setSheet(null)} title="Share Pencapaian Staff">
      {sheet==="staff-report"&&isLiveDaily?<StaffAchievementShare initialDate={activeDates.from}/>:sheet==="staff-report"&&overview?<PeriodShare key={overviewUrl+":staff"} overview={overview} range={activeDates} label={activeLabel} summary={summary} staffOnly/>:sheet==="staff-report"?<Skeleton/>:null}
     </Sheet>
-    <Sheet open={sheet==="period"} onClose={()=>setSheet(null)} title="Pilih Periode">
-      <div className="m238m-period-filter">
-        <Segmented value={draftPeriodMode} onChange={changeDraftMode} items={[{value:"daily",label:"Daily"},{value:"week",label:"Week"},{value:"month",label:"Month"},{value:"range",label:"Range"}]}/>
-        <button className="m238m-period-current" onClick={()=>{const d=today(),w=appleFiscalWeek(d);setDraftFrom(draftPeriodMode==="range"?d.slice(0,7)+"-01":d);setDraftTo(d);setDraftYear(draftPeriodMode==="week"?fiscalYearFor(w.from):Number(d.slice(0,4)));setDraftPeriod(d.slice(0,7));setDraftWeek(w.from);setDraftQuarter(Number(w.label.slice(-1)))}}>{draftPeriodMode==="daily"?"Hari ini":draftPeriodMode==="week"?"Week berjalan":draftPeriodMode==="range"?"Bulan berjalan":"Bulan ini"}</button>
-        {draftPeriodMode==="month"||draftPeriodMode==="week"?<>
-          <label className="m238m-period-select">{draftPeriodMode==="week"?"Fiscal Year":"Tahun"}<select value={draftYear} onChange={e=>{const y=Number(e.target.value);setDraftYear(y);if(draftPeriodMode==="month")setDraftPeriod(y+"-"+draftPeriod.slice(5));else setDraftWeek("")}}>{[...new Set([...periodYears,fiscalYearFor(today()),draftYear])].sort((a,b)=>b-a).map(y=><option key={y} value={y}>{y}</option>)}</select></label>
-          {draftPeriodMode==="month"?<div className="m238m-period-grid">{(monthsByYear[draftYear]||Array.from({length:12},(_,i)=>draftYear+"-"+String(i+1).padStart(2,"0"))).map(p=><button key={p} aria-pressed={draftPeriod===p} className={draftPeriod===p?"selected":""} onClick={()=>setDraftPeriod(p)}>{new Intl.DateTimeFormat("id-ID",{month:"short",timeZone:"UTC"}).format(new Date(p+"-01T00:00:00Z"))}</button>)}</div>:<>
-            <Segmented value={String(draftQuarter)} onChange={v=>{setDraftQuarter(Number(v));setDraftWeek("")}} items={[1,2,3,4].map(q=>({value:String(q),label:"Q"+q}))}/>
-            <div className="m238m-period-grid weeks">{draftWeeks.filter(w=>Number(w.label.slice(-1))===draftQuarter).map(w=><button key={w.from} aria-pressed={draftWeek===w.from} className={draftWeek===w.from?"selected":""} onClick={()=>setDraftWeek(w.from)}><strong>{normalizeWeekLabel(w.label)||w.label}</strong><small>{w.from.slice(5)} – {w.to.slice(5)}</small></button>)}</div>
-            {weekPeriodsState==="error"?<small>Label kalender digunakan. <button onClick={()=>void loadWeekPeriods(true)}>Muat data lagi</button></small>:null}
-          </>}
-        </>:<div className="m238m-period-dates"><label>{draftPeriodMode==="daily"?"Tanggal":"Dari tanggal"}<input type="date" min="2025-01-01" max={today()} value={draftFrom} onChange={e=>setDraftFrom(e.target.value)}/></label>{draftPeriodMode==="range"?<label>Sampai tanggal<input type="date" min={draftFrom||"2025-01-01"} max={today()} value={draftTo} onChange={e=>setDraftTo(e.target.value)}/></label>:null}</div>}
-        <div className="m238m-period-apply"><button className="m238m-primary" disabled={draftPeriodMode==="week"?!draftWeeks.some(w=>w.from===draftWeek):draftPeriodMode==="month"?!draftPeriod:!validDateRange(draftFrom,draftPeriodMode==="daily"?draftFrom:draftTo)} onClick={applyPeriod}>Terapkan</button></div>
-      </div>
-    </Sheet>
+    {sheet==="period"?<DashboardPeriodPicker mode={periodMode} period={period} range={activeRange} today={today()} recordedWeeks={weekPeriods} weekState={weekPeriodsState} loadWeeks={loadWeekPeriods} onClose={()=>setSheet(null)} onApply={applyScope}/>:null}
 
     <Sheet open={sheet==="share"} onClose={()=>setSheet(null)} title="Share Report">
       {sheet==="share"&&overview?<PeriodShare key={overviewUrl} overview={overview} range={activeDates} label={activeLabel} summary={summary}/>:sheet==="share"?<Skeleton/>:null}
