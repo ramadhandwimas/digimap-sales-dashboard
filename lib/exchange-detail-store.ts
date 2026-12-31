@@ -11,8 +11,9 @@ const reportExchange=new Map<string,{generation:number;at:number;value:ExchangeS
 const reportPending=new Map<string,Promise<ExchangeState>>();
 const reportBackoff=new Map<string,number>();
 async function readExchangeStateFresh(c:CopasCredentials):Promise<ExchangeState>{
- const meta=await readExchangeSheetMetadata(c),detail=meta.sheets.find(s=>s.title===DETAIL_SHEET),raw=meta.sheets.find(s=>s.title==="RAW SalesPerson"),archive=meta.archive;
- const ranges=[`'RAW SalesPerson'!Y2:Y${raw?.gridProperties.rowCount||65536}`];
+ const meta=await readExchangeSheetMetadata(c),detail=meta.sheets.find(s=>s.title===DETAIL_SHEET),raw=meta.sheets.find(s=>s.title.toUpperCase().replace(/\s/g,"")==="RAWSALESPERSON"),archive=meta.archive;
+ if(!raw)throw new Error("RAW SalesPerson tidak tersedia.");
+ const ranges=[`'${raw.title.replace(/'/g,"''")}'!Y2:Y${raw.gridProperties.rowCount}`];
  const detailIndex=detail?ranges.push(`'${DETAIL_SHEET}'!A1:Q${detail.gridProperties.rowCount}`)-1:-1;
  const archiveIndex=archive?ranges.push(`'${EXCHANGE_ARCHIVE}'!A1:D${archive.gridProperties.rowCount}`)-1:-1;
  const blocks=await getSheetRangesFresh(COPAS_ID,ranges,c.email,c.key);
@@ -34,9 +35,9 @@ export async function readExchangeState(c:CopasCredentials,options:{report?:bool
  finally{if(reportPending.get(flightKey)===task)reportPending.delete(flightKey)}
 }
 export async function readInvoiceExchangePlan(c:CopasCredentials,invoice:string,store:string){
- const meta=await readExchangeHistory(c),detail=meta.sheets.find(s=>s.title===DETAIL_SHEET),audit=meta.sheets.find(s=>s.title===AUDIT_SHEET),copas=meta.sheets.find(s=>s.title==="Data Copas"),raw=meta.sheets.find(s=>s.title==="RAW SalesPerson"),gross=meta.sheets.find(s=>s.title===GROSS_SHEET);
+ const meta=await readExchangeHistory(c),detail=meta.sheets.find(s=>s.title===DETAIL_SHEET),audit=meta.sheets.find(s=>s.title===AUDIT_SHEET),copas=meta.sheets.find(s=>s.title==="Data Copas"),raw=meta.sheets.find(s=>s.title.toUpperCase().replace(/\s/g,"")==="RAWSALESPERSON"),gross=meta.sheets.find(s=>s.title===GROSS_SHEET);
  if(!copas||!raw||!detail||!audit||!gross)throw new Error("Detail Exchange belum siap. Hubungi pengelola dashboard.");
- const [values,[normalized]]=await Promise.all([getSheetRangesFresh(COPAS_ID,[`'Data Copas'!D2:D${copas.gridProperties.rowCount}`,`'${GROSS_SHEET}'!A2:Q65536`,`'${DETAIL_SHEET}'!A1:Q${detail.gridProperties.rowCount}`,`'${AUDIT_SHEET}'!A1:Q${audit.gridProperties.rowCount}`,`'RAW SalesPerson'!Y2:Y${raw.gridProperties.rowCount}`],c.email,c.key),getSheetRangesFresh(MASTER,["'SALES DASHBOARD DATA'!A2:Q65537"],c.email,c.key)]);
+ const [values,[normalized]]=await Promise.all([getSheetRangesFresh(COPAS_ID,[`'Data Copas'!D2:D${copas.gridProperties.rowCount}`,`'${GROSS_SHEET}'!A2:Q65536`,`'${DETAIL_SHEET}'!A1:Q${detail.gridProperties.rowCount}`,`'${AUDIT_SHEET}'!A1:Q${audit.gridProperties.rowCount}`,`'${raw.title.replace(/'/g,"''")}'!Y2:Y${raw.gridProperties.rowCount}`],c.email,c.key),getSheetRangesFresh(MASTER,["'SALES DASHBOARD DATA'!A2:Q65537"],c.email,c.key)]);
  const [copasIndex,grossRows,detailRows,auditRows,column]=values;
  const matches=(copasIndex||[]).flatMap((r,i)=>String(r[0]??"").trim()===invoice?[i+2]:[]);
  const [copasBlock]=matches.length?await getSheetRangesFresh(COPAS_ID,[`'Data Copas'!A${matches[0]}:Q${matches.at(-1)}`],c.email,c.key):[[]];
@@ -45,7 +46,7 @@ export async function readInvoiceExchangePlan(c:CopasCredentials,invoice:string,
  const parse=(r:unknown[],normalized=false):ExchangeSale=>({date:copasDate(r[0]),id:String(r[1]??""),name:String(r[2]??""),invoice:String(r[3]??"").trim(),article:String(r[4]??"").trim().toUpperCase(),description:String(r[5]??""),qty:Number(r[7])||0,amount:Number(r[8])||0,store:String(r[15]||"M238"),sourceKey:normalized?String(r[16]??""):undefined});
  const active=(normalized||[]).map(r=>parse(r,true)),rawRows=(grossRows||[]).map(r=>parse(r)),dates=new Set(active.map(r=>r.date));
  // One source for each date: accumulated Data Copas, then current SPW as authority.
- const activeRows=active.length?active:rawRows,activeDates=active.length?dates:new Set(rawRows.map(r=>r.date));
+ const activeRows=[...active,...rawRows.filter(r=>!dates.has(r.date))],activeDates=new Set(activeRows.map(r=>r.date));
  const rows=[...(copasRows||[]).map(r=>parse(r)).filter(r=>!activeDates.has(r.date)),...activeRows];
  const state={history:meta.history,details:(detailRows||[]).slice(1),legacy:(column||[]).map(r=>String(r[0]??"").trim()).filter(Boolean)};
  return{plan:buildExchangePlan(rows,invoice,store,state),detail,audit,raw,column:column||[],state,auditRows:auditRows||[]};
@@ -63,5 +64,10 @@ export async function saveInvoiceExchange(c:CopasCredentials,snapshot:Awaited<Re
  snapshot.column.forEach((r,i)=>{if(String(r[0]??"").trim()===snapshot.plan.invoice)requests.push({updateCells:{range:{sheetId:snapshot.raw.sheetId,startRowIndex:i+1,endRowIndex:i+2,startColumnIndex:24,endColumnIndex:25},rows:[{values:[{}]}],fields:"userEnteredValue"}})});
  let response:Response;try{response=await sheetRequestOnce(COPAS_ID,":batchUpdate",c.email,c.key,{method:"POST",body:JSON.stringify({requests})})}catch{throw new CopasInvoiceError("Status simpan belum terkonfirmasi. Cek ulang invoice sebelum mencoba kembali.",503,false)}
  if(!response.ok)throw new CopasInvoiceError(`Simpan exchange ditolak (${response.status}). Data tidak diubah sebagian.`,503,response.status<500);
+ // Read only the audit rows just written, not the full ledger. The Sheets
+ // batch is atomic across detail, audit and legacy-Y removal.
+ let audit;
+ try{[audit]=await getSheetRangesFresh(COPAS_ID,[`'${AUDIT_SHEET}'!A${auditStart+1}:Q${auditEnd}`],c.email,c.key)}catch{throw new CopasInvoiceError("Google Sheets menerima exchange, tetapi pembacaan ulang belum terverifikasi. Cek riwayat sebelum mencoba lagi.",503)}
+ if(audit?.length!==rows.length||!rows.every((r,i)=>String(audit[i]?.[0])===operationId&&String(audit[i]?.[8])===String(r[8])&&String(audit[i]?.[15])===String(r[15])&&Number(audit[i]?.[13])===Number(r[13])))throw new CopasInvoiceError("Exchange belum terverifikasi di riwayat. Cek ulang sebelum mencoba lagi.",503);
  return{operationId,date:items[0].date,exchangedQty:items.reduce((a,r)=>a+r.exchangeQty,0),remainingQty:items.reduce((a,r)=>a+r.qty-r.exchangeQty,0),exchangedAmount:items.reduce((a,r)=>a+r.exchangeAmount,0),remainingAmount:items.reduce((a,r)=>a+r.amount-r.exchangeAmount,0)};
 }

@@ -148,15 +148,24 @@ export async function removeCopasInvoice(credentials:CopasCredentials,snapshot:A
  return{operationId,timestamp};
 }
 
-export async function saveRawExchangeInvoice(credentials:CopasCredentials,invoice:string){
+export async function saveRawExchangeInvoice(credentials:CopasCredentials,invoice:string,owner?:string){
  const sheets=await metadata(credentials),column=await readRawExchangeColumn(credentials,sheets),plan=planRawExchangeEntry(column,invoice);
  if(!plan.added)return plan;
  const raw=sheets.find(sheet=>sheet.title.toUpperCase().replace(/\s/g,"")==="RAWSALESPERSON")!;
  const requests:unknown[]=[];
  if(plan.rowNumber>raw.gridProperties.rowCount)requests.push({appendDimension:{sheetId:raw.sheetId,dimension:"ROWS",length:plan.rowNumber-raw.gridProperties.rowCount}});
- requests.push({updateCells:{range:{sheetId:raw.sheetId,startRowIndex:plan.rowNumber-1,endRowIndex:plan.rowNumber,startColumnIndex:24,endColumnIndex:25},rows:[cells([plan.invoice])],fields:"userEnteredValue"}},unlock());
+ requests.push({updateCells:{range:{sheetId:raw.sheetId,startRowIndex:plan.rowNumber-1,endRowIndex:plan.rowNumber,startColumnIndex:24,endColumnIndex:25},rows:[cells([plan.invoice])],fields:"userEnteredValue"}},unlock(owner));
+ // Verify the exact cell against a fresh read. The batch also releases the
+ // owner-specific lock; never replay an ambiguous mutation.
+ const title=raw.title.replace(/'/g,"''");
+ const verified=async()=>{try{const [values]=await getSheetRangesFresh(COPAS_ID,[`'${title}'!Y${plan.rowNumber}:Y${plan.rowNumber}`],credentials.email,credentials.key);return String(values?.[0]?.[0]??"").trim()===plan.invoice}catch{return false}};
+ const uncertain=()=>new CopasInvoiceError("Status penyimpanan belum terverifikasi. Cek riwayat/kolom Y sebelum mencoba kembali.",503,false);
  let response:Response;
- try{response=await batch(credentials,requests)}catch{throw new CopasInvoiceError("Status penyimpanan belum terkonfirmasi. Cek daftar kolom Y sebelum mencoba lagi.",503,false)}
- if(!response.ok)throw new CopasInvoiceError(`Nomor invoice exchange belum disimpan (${response.status}).`,503,response.status<500);
+ try{response=await batch(credentials,requests)}catch{if(await verified())return plan;throw uncertain()}
+ if(!response.ok){
+  if(response.status===408||response.status>=500){if(await verified())return plan;throw uncertain()}
+  throw new CopasInvoiceError(response.status===429?"Google Sheets sedang membatasi penyimpanan. Nomor belum disimpan; coba lagi nanti.":`Nomor invoice exchange belum disimpan (${response.status}).`,503);
+ }
+ if(!await verified())throw new CopasInvoiceError("Google Sheets menerima nomor tetapi pembacaan ulang belum terverifikasi. Cek riwayat sebelum mencoba kembali.",503);
  return plan;
 }

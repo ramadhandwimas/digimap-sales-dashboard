@@ -39,3 +39,11 @@ test("all theme docks mount the same scoped guard without a global mutation obse
  assert.doesNotMatch(guard,/MutationObserver|setInterval/);
  assert.match(css,/\.m238m-app\[data-theme\] \.m238m-bottom\{translate:0 var\(--m238-dock-correction,0px\)\}/);
 });
+
+test("installed app ignores rubber-band visual offset with no keyboard, but honors keyboard height",()=>{
+ assert.equal(dockViewportBottom({layoutHeight:852,visualHeight:852,visualTop:150,installedPhone:true,editing:false,lastFullHeight:852}),852);
+ assert.equal(dockViewportBottom({layoutHeight:852,visualHeight:852,visualTop:-150,installedPhone:true,editing:false,lastFullHeight:852}),852);
+ assert.equal(dockViewportBottom({layoutHeight:852,visualHeight:480,visualTop:20,installedPhone:true,editing:true,lastFullHeight:852}),500);
+ const guard=read("components/mobile-navigation-viewport-fix.tsx"),css=read("app/mobile-settings.css");
+ assert.match(guard,/m238-mobile-dock-active/);assert.match(guard,/event.preventDefault\(\)/);assert.match(css,/html.m238-mobile-dock-active body\{overscroll-behavior-y:none\}/);
+});

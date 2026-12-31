@@ -345,3 +345,18 @@
 
 /* iOS viewport guard: translate only the dock, preserving each theme geometry. */
 .m238m-app[data-theme] .m238m-bottom{translate:0 var(--m238-dock-correction,0px)}
+
+
+/* Settings / Exchange use the same viewport as the rest of the dashboard.
+   Disable root rubber-band even where custom pull-to-refresh is off.
+   Inner sheets and lists remain independently scrollable. */
+@media(max-width:768px){
+ html.m238-mobile-dock-active,html.m238-mobile-dock-active body{overscroll-behavior-y:none}
+ html.m238-mobile-dock-active .m238m-app[data-theme]{overscroll-behavior-y:none}
+}
+.m238-exchange-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;background:var(--m-surface2,#f1f4f8);border-radius:13px;padding:4px}
+.m238-exchange-tabs>button{min-height:44px;padding:7px 4px;border:0;border-radius:10px;font-size:12px;font-weight:750;color:var(--m-secondary,#64748b);background:transparent;white-space:normal}
+.m238-exchange-tabs>button[aria-pressed=true]{background:var(--m-surface,#fff);color:var(--m-blue,#087ef6);box-shadow:0 1px 4px #0001}
+.m238-exchange-saved{padding:12px;border-radius:12px;background:color-mix(in srgb,#16a34a 8%,var(--m-surface,#fff));border:1px solid color-mix(in srgb,#16a34a 32%,var(--m-line,#ddd));font-size:13px;overflow-wrap:anywhere}
+.m238-exchange-saved p{margin:5px 0;color:var(--m-secondary,#64748b);font-size:12px}
+.m238-exchange-saved button{min-height:38px;color:var(--m-blue,#087ef6);font-weight:750;background:transparent;border:0}

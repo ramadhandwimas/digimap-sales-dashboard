@@ -8,7 +8,10 @@ export function dockViewportBottom({layoutHeight,visualHeight,visualTop=0,scale=
  // viewport briefly after focus is lost. A known full-height viewport at the
  // same width is the recovery reference, not the physical screen dimensions.
  if(installedPhone&&!editing&&Math.abs(scale-1)<0.02){
-  const visible=Math.max(layoutHeight,visual);
+  // Ignore a transient pan/negative offset while the installed web app is
+  // rubber-banding. Positive offsets remain meaningful during keyboard editing.
+  const fullVisual=typeof visualHeight==="number"&&Number.isFinite(visualHeight)?visualHeight:layoutHeight;
+  const visible=Math.max(layoutHeight,fullVisual);
   return lastFullHeight-visible>120?lastFullHeight:visible;
  }
  return visual;

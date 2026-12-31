@@ -133,8 +133,8 @@ test('Data Penjualan exposes invoice exchange/cancel checking and blocks back na
  try{
   await act(async()=>button(view,'Kasir').props.onClick());
   await act(async()=>button(view,'Data Penjualan').props.onClick());
-  await act(async()=>button(view,'Cek Invoice Exchange/Cancel').props.onClick());
-  assert.equal(view.root.findAllByType('h1')[0].children.join(''),'Cek Invoice Exchange/Cancel');
+  await act(async()=>button(view,'Exchange / Cancel').props.onClick());
+  assert.equal(view.root.findAllByType('h1')[0].children.join(''),'Exchange / Cancel');
   await act(async()=>view.root.findByType('tool-page').props.onBusyChange(true));
   assert.equal(view.root.findByProps({'aria-label':'Kembali ke Data Penjualan'}).props.disabled,true);
   await act(async()=>view.root.findByType('tool-page').props.onBusyChange(false));
@@ -148,7 +148,7 @@ test('category tools return to their category, retain busy locks and preserve ex
  await act(async()=>{view=create(React.createElement(More,{theme:'classic',motion:'smooth',motionStyle:'clean',font:'system',onTheme:()=>{},onMotion:()=>{},onMotionStyle:()=>{},onFont:()=>{},onAction:v=>actions.push(v),onBusyChange:v=>busy.push(v)}))});
  try{
   for(const [category,tools] of [
-   ['Data Penjualan',[['Upload SPW','spw-upload'],['No Exchange Invoice',null],['Cut Off Data','cutoff'],['Clear SPW','spw-clear']]],
+   ['Data Penjualan',[['Upload SPW','spw-upload'],['Exchange / Cancel',null],['Cut Off Data','cutoff'],['Clear SPW','spw-clear']]],
    ['Stok Toko',[['Upload SOH','soh-upload'],['Clear SOH','soh-clear']]],
    ['Settings',[]],
   ]){
@@ -200,7 +200,10 @@ test('Kasir/Settings/Stok have one menu location for operational tools; routes a
   for(const label of ['Perbarui Master Device','Perbarui Master Aksesoris','Perbarui Master VAS','Perbaiki Data Copas','Tom & Jerry','Price Ticket','Mading'])assert.equal(labels.filter(t=>t.startsWith(label)).length,1,label);
   assert.equal(labels.filter(t=>t.startsWith('Upload SPW')).length,0);
   await act(async()=>button(view,'Data Penjualan').props.onClick());
-  for(const label of ['Upload SPW','Cut Off Data','No Exchange Invoice','Cek Invoice Exchange/Cancel','Compile Data M996','BNPL','Clear SPW'])assert.ok(button(view,label),label);
+  for(const label of ['Upload SPW','Cut Off Data','Exchange / Cancel','Compile Data M996','BNPL','Clear SPW'])assert.ok(button(view,label),label);
+  assert.equal(button(view,'No Exchange Invoice'),undefined);
+  assert.equal(button(view,'Cek Invoice Exchange/Cancel'),undefined);
+  assert.equal(view.root.findAllByType('button').filter(b=>text(b).startsWith('Exchange / Cancel')).length,1);
   assert.equal(button(view,'Clear SOH'),undefined);
   assert.equal(button(view,'Perbaiki Data Copas'),undefined);
   await act(async()=>view.root.findByProps({'aria-label':'Kembali ke Kasir'}).props.onClick());

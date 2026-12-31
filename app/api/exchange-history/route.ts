@@ -18,9 +18,10 @@ export async function GET(req:NextRequest){
  if(!email||!key)return json({error:"Koneksi Google Sheets belum tersedia."},503);
  try{
   const meta=await readExchangeHistory({email,key});
-  const raw=meta.sheets.find(s=>s.title==="RAW SalesPerson"),copas=meta.sheets.find(s=>s.title==="Data Copas"),detail=meta.sheets.find(s=>s.title===DETAIL_SHEET),gross=meta.sheets.find(s=>s.title===GROSS_SHEET),log=meta.sheets.find(s=>s.title===LOG);
+  const raw=meta.sheets.find(s=>s.title.toUpperCase().replace(/\s/g,"")==="RAWSALESPERSON"),copas=meta.sheets.find(s=>s.title==="Data Copas"),detail=meta.sheets.find(s=>s.title===DETAIL_SHEET),gross=meta.sheets.find(s=>s.title===GROSS_SHEET),log=meta.sheets.find(s=>s.title===LOG);
   if(!raw||!copas)throw Error("Sumber exchange belum lengkap.");
-  const ranges=[`'RAW SalesPerson'!Y2:Y${raw.gridProperties.rowCount}`],add=(title:string,range:string)=>ranges.push(`'${title}'!${range}`)-1;
+  const rawTitle=raw.title.replace(/'/g,"''");
+  const ranges=[`'${rawTitle}'!Y2:Y${raw.gridProperties.rowCount}`],add=(title:string,range:string)=>ranges.push(`'${title}'!${range}`)-1;
   const di=detail?add(detail.title,`A1:Q${detail.gridProperties.rowCount}`):-1,li=log?add(log.title,`A1:W${log.gridProperties.rowCount}`):-1;
   const blocks=await getSheetRangesFresh(COPAS_ID,ranges,email,key),details=di>=0?blocks[di]:[],logs=li>=0?blocks[li]:[];
   if(detail&&!DETAIL_HEADERS.every((v,i)=>details?.[0]?.[i]===v))throw Error("Struktur Detail Exchange berubah.");
@@ -29,7 +30,7 @@ export async function GET(req:NextRequest){
   const needEvidence=legacy.length>0||meta.history.some(r=>String(r[0])===period)||(details||[]).some(r=>r[3]==="CONFIRMED"&&copasDate(r[5])?.slice(0,7)===period);
   let sources:unknown[][][]=[];
   if(needEvidence){
-   const sourceRanges=[`'Data Copas'!A2:Q${copas.gridProperties.rowCount}`,`'RAW SalesPerson'!AB2:AR${raw.gridProperties.rowCount}`];
+   const sourceRanges=[`'Data Copas'!A2:Q${copas.gridProperties.rowCount}`,`'${rawTitle}'!AB2:AR${raw.gridProperties.rowCount}`];
    if(gross)sourceRanges.push(`'${gross.title}'!A2:Q${gross.gridProperties.rowCount}`);
    const [source,[normalized]]=await Promise.all([getSheetRangesFresh(COPAS_ID,sourceRanges,email,key),getSheetRangesFresh(MASTER,["'SALES DASHBOARD DATA'!A2:Q65537"],email,key)]);
    sources=[normalized||[],source[2]||[],source[0]||[],source[1]||[],(logs||[]).slice(1).map(r=>r.slice(6,23))];

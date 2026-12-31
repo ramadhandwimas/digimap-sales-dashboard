@@ -5,15 +5,16 @@ import {createRequire} from 'node:module';
 import ts from 'typescript';
 const require=createRequire(import.meta.url);
 function load(path,mocks={}){
- mocks={"@/lib/m238-cutoff-source":{},"@/lib/spw-store":{SpwWriteError:class extends Error{}},"@/lib/exchange-detail-store":{readExchangeState:async()=>({details:[],legacy:[],history:[]})},"@/lib/exchange-detail":{adjustExchangeSales:rows=>rows,GROSS_SHEET:"Exchange Gross Sales"},"@/lib/exchange-archive-store":{readExchangeHistory:async()=>({history:[]})},"@/lib/exchange-archive":{archiveExclusions:()=>()=>false},...mocks};const code=ts.transpileModule(fs.readFileSync(new URL(`../${path}`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const loaded={exports:{}};new Function('require','module','exports',code)(id=>mocks[id]??require(id),loaded,loaded.exports);return loaded.exports}
+ mocks={"@/lib/m238-sales-source-cache":{clearCachedSalesSource:()=>{}},"@/lib/m238-cutoff-source":{},"@/lib/spw-store":{SpwWriteError:class extends Error{}},"@/lib/exchange-detail-store":{readExchangeState:async()=>({details:[],legacy:[],history:[]})},"@/lib/exchange-detail":{adjustExchangeSales:rows=>rows,GROSS_SHEET:"Exchange Gross Sales"},"@/lib/exchange-archive-store":{readExchangeHistory:async()=>({history:[]})},"@/lib/exchange-archive":{archiveExclusions:()=>()=>false},...mocks};const code=ts.transpileModule(fs.readFileSync(new URL(`../${path}`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const loaded={exports:{}};new Function('require','module','exports',code)(id=>mocks[id]??require(id),loaded,loaded.exports);return loaded.exports}
 const model=load('lib/copas-invoices.ts');
 const row=(invoice='10005011',article='APP001')=>['18-10-2026','123','Staff',invoice,article,'iPhone','iPhone',1,20000000,'IPHONE','APPLE','APPLE','DEVICES','','Week 4 Q1','M238','Digimap','FORMULA R','FORMULA S'];
 const credentials={email:'test@example.com',key:'test'};
 function harness(){
- const state={sheets:[{sheetId:11,title:'Data Copas',gridProperties:{rowCount:100,columnCount:26}},{sheetId:12,title:'RAW SalesPerson',gridProperties:{rowCount:100,columnCount:26}}],values:{11:[['Date','Sales ID','Sales Name','Invoice'],row(),row('10005012'),row()],12:[['RAW'],[...Array(24).fill(''),'10005011'],[...Array(24).fill(''),'10005011'],[...Array(24).fill(''),'10005099']]},locks:new Set(),batches:[],reject:false,cache:[]};
+ const state={sheets:[{sheetId:11,title:'Data Copas',gridProperties:{rowCount:100,columnCount:26}},{sheetId:12,title:'RAW SalesPerson',gridProperties:{rowCount:100,columnCount:26}}],values:{11:[['Date','Sales ID','Sales Name','Invoice'],row(),row('10005012'),row()],12:[['RAW'],[...Array(24).fill(''),'10005011'],[...Array(24).fill(''),'10005011'],[...Array(24).fill(''),'10005099']]},locks:new Set(),batches:[],reject:false,cache:[],hideReadback:false,ambiguousWrite:false};
  const response=(body={},status=200)=>({ok:status<400,status,json:async()=>body,text:async()=>JSON.stringify(body)});
  const sheets={
   getSheetRangesFresh:async(_id,ranges)=>ranges.map(range=>{
+   if(state.hideReadback&&/!Y(\d+):Y\1$/.test(range))return [[]];
    const match=range.match(/^'(.+)'!([A-Z]+)(\d+):([A-Z]+)(\d+)$/),sheet=state.sheets.find(sheet=>sheet.title===match[1]);
    const col=value=>[...value].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)-1;
    return(state.values[sheet.sheetId]||[]).slice(Number(match[3])-1,Number(match[5])).map(row=>row.slice(col(match[2]),col(match[4])+1));
@@ -31,6 +32,7 @@ function harness(){
     if(request.deleteRange){const {range,shiftDimension}=request.deleteRange;assert.equal(shiftDimension,'ROWS');const target=state.values[range.sheetId],count=range.endRowIndex-range.startRowIndex;for(let r=range.startRowIndex;r<target.length;r++){const moved=target[r+count]?.slice(range.startColumnIndex,range.endColumnIndex)||[];for(let c=range.startColumnIndex;c<range.endColumnIndex;c++)target[r][c]=moved[c-range.startColumnIndex]??''}}
     if(request.deleteDeveloperMetadata)state.locks.delete(request.deleteDeveloperMetadata.dataFilter.developerMetadataLookup.metadataId);
    }
+   if(state.ambiguousWrite&&requests.some(r=>r.updateCells?.range.sheetId===12))throw Error('response lost');
    return response();
   },
  };
@@ -131,7 +133,7 @@ test('direct exchange API accepts only the exchange number, skips duplicates and
   const {postExchange,state}=harness();
   const empty=await postExchange({action:'exchange',noExchange:'  '});assert.equal(empty.status,400);assert.equal(state.batches.length,0);
   const saved=await postExchange({action:'exchange',noExchange:'100051953'});
-  assert.equal(saved.status,200);assert.equal(saved.body.added,true);assert.equal(saved.body.noExchange,'100051953');assert.equal(state.locks.size,0);
+  assert.equal(saved.status,200);assert.equal(saved.body.added,true);assert.equal(saved.body.verified,true);assert.equal(saved.body.noExchange,'100051953');assert.equal(state.locks.size,0);
   const again=await postExchange({action:'exchange',noExchange:'100051953'});assert.equal(again.status,200);assert.equal(again.body.added,false);assert.equal(state.locks.size,0);
   assert.equal(state.values[12].filter(row=>row[24]==='100051953').length,1);
   assert.equal(state.values[11][1][3],'10005011');
@@ -168,4 +170,18 @@ test('standalone compact repairs existing gaps without a column Y match or archi
   assert.deepEqual(state.values[11].slice(1,3).map(value=>value[3]),['keep','keep2']);assert.equal(state.sheets.length,2);assert.equal(state.locks.size,0);
   const again=await post({action:'compact'});assert.equal(again.status,200);assert.equal(again.body.compactedRows,0);
  }finally{if(email===undefined)delete process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;else process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL=email;if(key===undefined)delete process.env.GOOGLE_PRIVATE_KEY;else process.env.GOOGLE_PRIVATE_KEY=key}
+});
+
+
+test('successful write without a fresh matching Y cell is not reported as verified',async()=>{
+ const {store,state}=harness();const owner=await store.acquireCopasLock(credentials);state.hideReadback=true;
+ await assert.rejects(store.saveRawExchangeInvoice(credentials,'10005901',owner),/belum terverifikasi/);
+ assert.equal(state.values[12].filter(r=>r[24]==='10005901').length,1);
+ assert.equal(state.locks.size,0);
+});
+test('lost batch acknowledgement is reconciled by exact Y readback without writing twice',async()=>{
+ const {store,state}=harness();const owner=await store.acquireCopasLock(credentials);state.ambiguousWrite=true;
+ const saved=await store.saveRawExchangeInvoice(credentials,'10005902',owner);
+ assert.equal(saved.added,true);assert.equal(state.values[12].filter(r=>r[24]==='10005902').length,1);
+ assert.equal(state.batches.filter(req=>req.some(r=>r.updateCells?.range.sheetId===12)).length,1);
 });

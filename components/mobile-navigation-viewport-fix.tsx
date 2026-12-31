@@ -4,6 +4,7 @@ import {useEffect,useRef,type RefObject} from "react";
 import {dockCorrection,dockViewportBottom} from "@/lib/m238-dock-viewport";
 
 const OFFSET="--m238-dock-correction";
+const DOCK_CLASS="m238-mobile-dock-active";
 
 function editable(target:EventTarget|null){
  if(!(target instanceof HTMLElement))return false;
@@ -20,10 +21,34 @@ export function useMobileNavigationViewport(ref:RefObject<HTMLElement|null>,layo
  useEffect(()=>{
   const nav=ref.current;
   if(!nav||!CSS.supports("translate","0 1px"))return;
+  const html=document.documentElement,root=nav.closest<HTMLElement>(".m238m-app");
+  const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1;
+  // Prevent native root rubber-band in every tab, including More/Settings
+  // where the custom pull-to-refresh hook is intentionally disabled.
+  html.classList.add(DOCK_CLASS);
+  let touch:{x:number;y:number;inner:boolean}|null=null;
+  const touchStart=(event:TouchEvent)=>{
+   if(event.touches.length!==1||!(event.target instanceof HTMLElement)){touch=null;return}
+   let inner=false;
+   for(let el:HTMLElement|null=event.target;el&&el!==root;el=el.parentElement){
+    if(el.matches("input,textarea,select,[contenteditable=true],[role=dialog],dialog")){inner=true;break}
+    const style=getComputedStyle(el);if(/auto|scroll/.test(style.overflowY)&&el.scrollHeight>el.clientHeight+2){inner=true;break}
+   }
+   const t=event.touches[0];touch={x:t.clientX,y:t.clientY,inner};
+  };
+  const touchMove=(event:TouchEvent)=>{
+   if(!touch||touch.inner||event.touches.length!==1||!event.cancelable||!root?.querySelector(".m238-settings,.m238m-more"))return;
+   const t=event.touches[0],dy=t.clientY-touch.y,dx=t.clientX-touch.x;
+   if(Math.abs(dy)<5||Math.abs(dy)<=Math.abs(dx))return;
+   const scrolling=document.scrollingElement,top=window.scrollY||scrolling?.scrollTop||0;
+   if((top<=1&&dy>0)||(scrolling&&top+window.innerHeight>=scrolling.scrollHeight-1&&dy<0))event.preventDefault();
+  };
+  const clearTouch=()=>{touch=null};
+  if(isIOS&&root){root.addEventListener("touchstart",touchStart,{passive:true});root.addEventListener("touchmove",touchMove,{passive:false});root.addEventListener("touchend",clearTouch,{passive:true});root.addEventListener("touchcancel",clearTouch,{passive:true})}
   let frame=0,applied=0,lastFullHeight=0,lastWidth=0;
   let focusTimer=0,settleTimer=0;
   const vv=window.visualViewport;
-  const installedPhone=document.documentElement.dataset.m238IosWebapp==="true"&&/iPhone|iPod/.test(navigator.userAgent);
+  const installedPhone=html.dataset.m238IosWebapp==="true"&&isIOS;
   const write=(offset:number)=>{
    if(offset===applied)return;
    if(offset===0)nav.style.removeProperty(OFFSET);
@@ -86,6 +111,8 @@ export function useMobileNavigationViewport(ref:RefObject<HTMLElement|null>,layo
    document.removeEventListener("focusout",afterFocus);
    document.removeEventListener("visibilitychange",schedule);
    nav.style.removeProperty(OFFSET);
+   html.classList.remove(DOCK_CLASS);
+   if(isIOS&&root){root.removeEventListener("touchstart",touchStart);root.removeEventListener("touchmove",touchMove);root.removeEventListener("touchend",clearTouch);root.removeEventListener("touchcancel",clearTouch)}
   };
  },[ref]);
  // Recheck when a tab or theme changes; keep the keyboard recovery reference.

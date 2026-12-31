@@ -1,3 +1,4 @@
+import {clearCachedSalesSource} from "@/lib/m238-sales-source-cache";
 import {GROSS_SHEET} from "@/lib/exchange-detail";
 import {readExchangeHistory} from "@/lib/exchange-archive-store";
 import {archiveExclusions} from "@/lib/exchange-archive";
@@ -299,10 +300,10 @@ export async function POST(req:NextRequest){
   if(action==="exchange"){
    let invoice:string;
    try{invoice=planRawExchangeEntry([],body.noExchange).invoice}catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Nomor invoice exchange wajib diisi."},{status:400})}
-   await acquireCopasLock({email,key});copasLocked=true;
-   const saved=await saveRawExchangeInvoice({email,key},invoice);
-   if(saved.added)copasLocked=false; // The atomic Y write also releases the lock.
-   return NextResponse.json({ok:true,added:saved.added,noExchange:saved.invoice,rowNumber:saved.rowNumber,message:saved.added?"Nomor invoice exchange berhasil disimpan ke kolom Y.":"Nomor invoice exchange sudah terdaftar di kolom Y."},{headers:{"cache-control":"no-store"}});
+   cutoffOwner=await acquireCopasLock({email,key});copasLocked=true;
+   const saved=await saveRawExchangeInvoice({email,key},invoice,cutoffOwner);
+   if(saved.added){copasLocked=false;clearCachedSalesSource();} // The atomic Y write also releases the lock.
+   return NextResponse.json({ok:true,verified:true,added:saved.added,noExchange:saved.invoice,rowNumber:saved.rowNumber,message:saved.added?"Nomor invoice exchange berhasil disimpan dan terverifikasi di kolom Y.":"Nomor invoice exchange sudah terdaftar di kolom Y."},{headers:{"cache-control":"no-store"}});
   }
   return NextResponse.json({error:"Action tidak dikenal"},{status:400});
  }catch(e){if(e instanceof CutoffConflictError)return NextResponse.json({error:e.message,differences:e.differences,voucherExcluded,qtyReconciled},{status:409,headers:{"cache-control":"no-store"}});if(e instanceof CopasInvoiceError)copasUnlockSafe=e.safeToUnlock;return NextResponse.json({error:e instanceof Error?e.message:"Operasi gagal"},{status:e instanceof CopasInvoiceError||e instanceof SpwWriteError?e.status:500})}
