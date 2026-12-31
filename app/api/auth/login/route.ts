@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { after, NextRequest, NextResponse } from "next/server";
-import { appendSheetValues, getSheetRanges } from "@/lib/google-sheets";
+import { appendSheetValues, getSheetRangesFresh } from "@/lib/google-sheets";
 import { loginMotivation, LOGIN_MOTIVATION_COOKIE, LOGIN_MOTIVATION_COOKIE_AGE } from "@/lib/m238-daily-motivation";
 import {
   createSessionToken,
@@ -33,7 +33,7 @@ const readLoginConfig = unstable_cache(
     const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
       key = process.env.GOOGLE_PRIVATE_KEY;
     if (!email || !key) throw new Error("Login credentials unavailable");
-    return getSheetRanges(
+    return getSheetRangesFresh(
       SHEET_ID,
       ["Config!H28:L60", "Config!AG1000"],
       email,
@@ -42,7 +42,7 @@ const readLoginConfig = unstable_cache(
   },
   ["m238-login-config-v1"],
   // This cache controls roster freshness, not the login duration.
-  { revalidate: 15 * 60 },
+  { revalidate: 15 * 60, tags: ["m238-login-config"] },
 );
 
 let loginConfigInflight: ReturnType<typeof readLoginConfig> | undefined;

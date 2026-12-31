@@ -31,13 +31,13 @@ export function mtWithoutSalesTarget(position:unknown,share:unknown){
  return /^(?:MT|Management Trainee)$/i.test(role)&&!(weight>0);
 }
 
-export const M238_DATED_TARGETS_RANGE="'Bobot Target M238'!A2:C120";
+export const M238_DATED_TARGETS_RANGE="'Bobot Target M238'!A2:H120";
 export const M238_DATED_TARGETS_START="2026-12";
-export const useDatedTargetWeights=(period:string)=>/^20\d{2}-(?:0[1-9]|1[0-2])/.test(period)&&period.slice(0,7)>=M238_DATED_TARGETS_START;
+export const useDatedTargetWeights=(period:string)=>/^20\d{2}-(?:0[1-9]|1[0-2])/.test(period);
 export const withDatedTargetRange=(ranges:string[],period:string)=>useDatedTargetWeights(period)?[...ranges,M238_DATED_TARGETS_RANGE]:ranges;
 const targetRole=(v:unknown)=>String(v??"").trim().replace(/\s+/g," ").toUpperCase();
 export function effectiveM238TargetWeight(role:unknown,base:unknown,dated:unknown[][],period:string):unknown{
- if(!useDatedTargetWeights(period))return base;
+ if(!useDatedTargetWeights(period)||period.slice(0,7)<M238_DATED_TARGETS_START)return base;
  let since="",value=base;
  for(const row of dated){
   const start=String(row[0]??"").trim(),weight=row[2];
@@ -46,12 +46,23 @@ export function effectiveM238TargetWeight(role:unknown,base:unknown,dated:unknow
  }
  return value;
 }
+// The roster journal lives in E:H beside (not inside) the dated weight table.
+function historicalStaffConfig(rows:unknown[][],dated:unknown[][],period:string,compact:boolean){
+ const exact=period.length>=10,selected=period.slice(0,exact?10:7);
+ const snapshots=dated.filter(r=>String(r[4]??"").slice(0,exact?10:7)>selected&&r[5]&&r[7]).sort((a,b)=>String(a[4]).localeCompare(String(b[4])));
+ if(!snapshots.length)return rows;
+ const before=JSON.parse(String(snapshots[0][7])).before;
+ if(!Array.isArray(before)||before.length!==21||before.some(r=>!Array.isArray(r)||r.length!==5))throw Error("Riwayat roster M238 tidak valid.");
+ const offset=compact?0:7,base=compact||rows.length<=33?0:27,out=rows.map(r=>r.slice());
+ for(let i=0;i<21;i++){while(out.length<=base+i)out.push([]);for(let j=0;j<5;j++)out[base+i][offset+j]=before[i][j]}
+ return out;
+}
 // Full Config rows and the compact H:L roster share the same structure at
 // different offsets. Return copies only for rows whose weight was overridden.
 export function withM238DatedRoster(rows:unknown[][],dated:unknown[][],period:string,compact=false){
  if(!dated.length||!useDatedTargetWeights(period))return rows;
  const offset=compact?0:7;
- return rows.map(r=>{
+ return historicalStaffConfig(rows,dated,period,compact).map(r=>{
   if(targetRole(r[offset])!=="M238"||!r[offset+1])return r;
   const weight=r[offset+4],newWeight=effectiveM238TargetWeight(r[offset+3],weight,dated,period);
   if(newWeight===weight)return r;

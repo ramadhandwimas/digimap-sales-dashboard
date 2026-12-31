@@ -27,7 +27,7 @@ test('Kasir opens independent tool pages, locks back while working, and Settings
  assert.ok(button(view,'Versi Lama'));
  await act(async()=>button(view,'Settings').props.onClick());
  assert.equal(view.root.findAllByType('h1')[0].children.join(''),'Settings');
- assert.equal(view.root.findAllByType('tool-page').length,0);
+ assert.equal(view.root.findAllByType('tool-page').length,1); // lazy SPV-only roster entry
  assert.equal(button(view,'Master Device'),undefined);
  assert.equal(button(view,'Tom & Jerry'),undefined);
  await act(async()=>view.root.findByProps({'aria-label':'Kembali ke More'}).props.onClick());

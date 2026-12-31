@@ -1,6 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {ensureSheet,getSheetRangesFresh,sheetReadRequest,sheetRequestOnce} from "@/lib/google-sheets";
+import {ROSTER_HISTORY_RANGE,rosterHistory,rosterBeforePeriod,applyRosterMutations} from "@/lib/m238-roster-history";
 import {isStoreSpv} from "@/lib/spv-access";
 import {addDays,dateValid,findScheduleWeeklyBlock,firstScheduleWeeklyBlock,initialSchedule,orderRoster,latestRecords,monday,scheduleWeeklyBlock,validateSchedule,ScheduleRecord} from "@/lib/spv-schedule";
 const MASTER="1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk",SOURCE="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
@@ -21,11 +22,17 @@ async function read(email:string,key:string){
 export async function GET(req:NextRequest){try{
  const auth=await authorize(req);if("error"in auth)return NextResponse.json({error:auth.error},{status:auth.status,headers});
  const start=req.nextUrl.searchParams.get("week")||"";if(!dateValid(start)||monday(start)!==start)return NextResponse.json({error:"Pilih tanggal awal minggu (Senin)."},{status:400,headers});
- const [records,[config],[weekly]]=await Promise.all([read(auth.email,auth.key),getSheetRangesFresh(SOURCE,["Config!H28:L60"],auth.email,auth.key),getSheetRangesFresh(MASTER,["'Schedule weekly'!A1:J3000"],auth.email,auth.key)]);
- const seen=new Set<string>(),people=config.filter(r=>String(r[0]).trim().toUpperCase()==="M238"&&/^\d{6,10}$/.test(String(r[1]).trim())&&String(r[2]||"").trim()).flatMap(r=>{const id=String(r[1]).trim();if(seen.has(id))return [];seen.add(id);return [{uid:id,id,name:String(r[2]).trim(),position:String(r[3]||"Sales Assistant").trim()}]});
+ const [records,[config,dated],[weekly]]=await Promise.all([read(auth.email,auth.key),getSheetRangesFresh(SOURCE,["Config!H28:L60",ROSTER_HISTORY_RANGE],auth.email,auth.key),getSheetRangesFresh(MASTER,["'Schedule weekly'!A1:J3000"],auth.email,auth.key)]);
+ const changes=rosterHistory(dated||[]);
+ const rosterFor=(date:string)=>rosterBeforePeriod(changes,date)||config;
+ const peopleFor=(date:string)=>{const seen=new Set<string>();return rosterFor(date).filter(r=>String(r[0]).trim().toUpperCase()==="M238"&&/^\d{6,10}$/.test(String(r[1]).trim())&&String(r[2]||"").trim()).flatMap(r=>{const id=String(r[1]).trim();if(seen.has(id))return [];seen.add(id);return [{uid:id,id,name:String(r[2]).trim(),position:String(r[3]||"Sales Assistant").trim()}]})};
  const previousStart=addDays(start,-7);
  const normalized=records.map(r=>({...r,data:{...r.data,people:orderRoster(r.data.people,weekly)}}));
- return NextResponse.json({record:normalized.find(r=>r.data.start===start)||null,initial:initialSchedule(weekly,start,people,normalized),previous:normalized.find(r=>r.data.start===previousStart)?.data||initialSchedule(weekly,previousStart,people,normalized),syncTarget:WEEKLY_TAB,isolated:process.env.VERCEL_ENV!=="production"},{headers});
+ const initialFor=(date:string)=>{
+  const adapted=normalized.map(r=>r.data.start<date?{...r,data:{...r.data,people:applyRosterMutations(r.data.people,changes,r.data.start,date,(id,name,position)=>({uid:id,id,name,position,shifts:Array(7).fill("")}))}}:r);
+  return initialSchedule(weekly,date,peopleFor(date),adapted)
+ };
+ return NextResponse.json({record:normalized.find(r=>r.data.start===start)||null,initial:initialFor(start),previous:normalized.find(r=>r.data.start===previousStart)?.data||initialFor(previousStart),syncTarget:WEEKLY_TAB,isolated:process.env.VERCEL_ENV!=="production"},{headers});
  }catch{return NextResponse.json({error:"Schedule belum dapat dibaca. Coba muat ulang; isian yang belum disimpan tetap di layar."},{status:503,headers})}}
 export async function POST(req:NextRequest){let release:(()=>Promise<void>)|undefined;try{
  const auth=await authorize(req);if("error"in auth)return NextResponse.json({error:auth.error},{status:auth.status,headers});

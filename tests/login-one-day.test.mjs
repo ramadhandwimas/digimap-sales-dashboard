@@ -35,7 +35,7 @@ test("session check reuses the signed cookie without rolling expiry, exposing st
  const NextResponse={json:(body,init={})=>({body,status:init.status||200,headers:init.headers})};
  const route=load("app/api/auth/login/route.ts",{
   "next/server":{NextResponse},"next/cache":{unstable_cache:fn=>fn},
-  "@/lib/google-sheets":{getSheetRanges:async()=>{warmed++;throw Error("unexpected")}},
+  "@/lib/google-sheets":{getSheetRangesFresh:async()=>{warmed++;throw Error("unexpected")}},
   "@/lib/auth-session":auth,
   "@/lib/m238-daily-motivation":load("lib/m238-daily-motivation.ts")
  });

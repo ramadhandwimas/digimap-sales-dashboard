@@ -35,7 +35,7 @@ test("successful login returns before activity history is appended", async () =>
     },
     "@/lib/m238-daily-motivation": motivationMod.exports,
     "@/lib/google-sheets": {
-      getSheetRanges: async () => [[
+      getSheetRangesFresh: async () => [[
         ["M238", "12345", "Test Staff", "Sales Assistant"],
       ], []],
       appendSheetValues: async (...args) => { writes.push(args); },
@@ -101,7 +101,7 @@ test("login warmup loads the cached staff list without exposing it", async () =>
     "next/server": { after: () => {}, NextResponse: Response },
     "@/lib/m238-daily-motivation": motivationMod.exports,
     "@/lib/google-sheets": {
-      getSheetRanges: async () => {
+      getSheetRangesFresh: async () => {
         reads += 1;
         return [[["M238", "12345", "Test Staff", "Sales Assistant"]], []];
       },

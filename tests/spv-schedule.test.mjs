@@ -24,6 +24,7 @@ function apiFixture(options={}){
   '@/lib/auth-session':{SESSION_COOKIE:'session',verifySessionToken:()=>session},
   '@/lib/spv-access':{isStoreSpv:async()=>options.allowed!==false},
   '@/lib/spv-schedule':m,
+  '@/lib/m238-roster-history':load('lib/m238-roster-history.ts'),
   '@/lib/google-sheets':{
    ensureSheet:async()=>{mutations.push('ensure')},
    sheetReadRequest:async()=>new Response(JSON.stringify({sheets:[sheet,weeklyPreview,weekly]})),
