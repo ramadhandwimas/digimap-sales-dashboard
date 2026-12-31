@@ -26,7 +26,7 @@ export default function StaffRosterSettings({onBusyChange,onChanged}:{onBusyChan
  const startEdit=(p:Draft,kind:"edit"|"replace")=>{setError("");setNotice("");setReview(false);setEdit({kind,value:kind==="replace"?{...p,id:"",name:""}:{...p},old:model?.members.find(x=>x.row===p.row)})};
  const applyEdit=()=>{if(!edit)return;const p={...edit.value,id:edit.value.id.trim(),name:edit.value.name.trim()};if(!/^\d{6,10}$/.test(p.id)||!p.name||p.name.length>100||!model?.roles.some(r=>r.position===p.position)){setError("Lengkapi NIK 6–10 digit, nama dan posisi.");return}if(edit.kind==="replace"&&p.id===edit.old?.id){setError("Masukkan NIK staff pengganti yang berbeda.");return}if(draft.some(x=>x.row!==p.row&&x.id===p.id)||model?.members.some(x=>x.locked&&x.id===p.id)){setError("NIK sudah terdaftar.");return}setDraft(d=>[...d.filter(x=>x.row!==p.row),p].sort((a,b)=>a.row-b.row));setEdit(null);setReview(false);setError("")};
  const save=async()=>{if(active.current||!model||!review||!dirty||!validTotal)return;active.current=true;setBusy(true);onBusyChange?.(true);setError("");setNotice("");try{
-  const r=await fetch("/api/spv/staff-roster",{method:"POST",headers:{"content-type":"application/json"},cache:"no-store",body:JSON.stringify({revision:model.revision,staff:draft,effectiveDate,confirm:true})}),d=await r.json();
+  const r=await fetch("/api/spv/staff-roster",{method:"POST",headers:{"content-type":"application/json"},cache:"no-store",body:JSON.stringify({revision:model.revision,staff:draft,effectiveDate,confirm:true,integrationTest:model.preview})}),d=await r.json();
   if(!r.ok||!d.ok)throw Error(d.error||"Penyimpanan gagal.");
   if(d.preview){setNotice(d.message);setReview(false);return}
   if(!d.verified)throw Error("Penyimpanan belum terverifikasi. Muat ulang sebelum mencoba lagi.");
@@ -35,7 +35,7 @@ export default function StaffRosterSettings({onBusyChange,onChanged}:{onBusyChan
  if(loading&&!model)return <p role="status" className="m238-roster-status">Memuat staff dari Config…</p>;
  if(!model)return <div className="m238-roster"><p role="alert">{error}</p><button className="m238-roster-secondary" onClick={load}>Muat ulang</button></div>;
  return <section className="m238-roster" aria-label="Kelola Staff">
-  {model.preview&&<p role="status" className="m238-roster-preview">Preview · perubahan hanya simulasi, Config asli tidak ditulis.</p>}
+  {model.preview&&<p role="status" className="m238-roster-preview">Preview · tes simpan menguji koneksi Sheets; data asli dikembalikan secara atomik.</p>}
   <div className="m238-roster-overview"><div><span>Staff dikelola</span><strong>{draft.length}</strong></div><div><span>Bobot target</span><strong className={validTotal?"m238-roster-good":"m238-roster-warn"}>{pct(total)}</strong></div></div>
   <p className="m238-roster-help">Untuk mutasi, pilih staff lama lalu masukkan NIK dan nama penggantinya. Penjualan lama tidak dipindahkan ke NIK baru.</p>
   <label className="m238-roster-label">Berlaku untuk laporan mulai<input className={field} type="date" min={model.today} value={effectiveDate} onChange={e=>{setEffectiveDate(e.target.value);setReview(false)}} disabled={busy||review}/></label>

@@ -38,7 +38,7 @@ export function planRoster(rows:RosterCells,dated:unknown[][],draft:unknown,revi
   if(ids.has(id))throw Error("NIK tidak boleh terdaftar dua kali.");ids.add(id);usedRows.add(r.row);
   const original=before[r.row-ROSTER_FIRST],sameRole=roleKey(original[3])===roleKey(position.position);
   // Retain original numeric/text representation when its identity is unchanged.
-  after[r.row-ROSTER_FIRST]=[original[0]||"M238",clean(original[1])===id?original[1]:id,clean(original[2])===name?original[2]:name,sameRole?original[3]:position.position,sameRole?original[4]:position.share];
+  after[r.row-ROSTER_FIRST]=[original[0]||"M238",clean(original[1])===id?original[1]:typeof original[1]==="number"&&!id.startsWith("0")?Number(id):id,clean(original[2])===name?original[2]:name,sameRole?original[3]:position.position,sameRole?original[4]:position.share];
  }
  const next=rosterState(after,dated,effectiveDate);
  if(Math.abs(next.shareTotal-1)>1e-7)throw Error("Total bobot target staff harus 100%. Seimbangkan susunan posisi sebelum menyimpan.");
