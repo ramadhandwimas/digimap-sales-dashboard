@@ -5,7 +5,7 @@ const DailySalesTools=dynamic(()=>import("@/components/m238-data-actions").then(
 const Compile=dynamic(()=>import("@/components/m996-compile-report"));
 const Pricelist=dynamic(()=>import("@/components/accessory-pricelist-upload"));
 const Vas=dynamic(()=>import("@/components/vas-pricelist-upload"));
-const CopasInvoices=dynamic(()=>import("@/components/copas-invoice-check"));
+const ExchangeInvoiceInput=dynamic(()=>import("@/components/exchange-invoice-input"));
 const CopasRepair=dynamic(()=>import("@/components/data-copas-repair"));
 const SohTools=dynamic(()=>import("@/components/m238-data-actions").then(m=>m.SohDataActions));
 const StockRequest=dynamic(()=>import("@/components/stock-request-md"));
@@ -16,7 +16,7 @@ export type CashierView="cashier-spw"|"cashier-cutoff"|"cashier-exchange"|"cashi
 function onChanged(){}
 
 export default function DesktopCashierTool({view}:{view:CashierView}){
- if(view==="cashier-invoices")return <CopasInvoices onChanged={onChanged}/>;
+ if(view==="cashier-invoices")return <ExchangeInvoiceInput initialTab="check" onSaved={onChanged}/>;
  if(view==="cashier-copas-repair")return <CopasRepair/>;
  if(view==="cashier-stock-request")return <StockRequest/>;
  if(view==="cashier-soh-upload"||view==="cashier-soh-clear")return <SohTools tool={view==="cashier-soh-upload"?"soh-upload":"soh-clear"} onChanged={onChanged}/>;

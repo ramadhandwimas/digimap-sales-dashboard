@@ -24,7 +24,7 @@ for(const [name,Component] of [['Daily Sales modal',Desktop],['Data Upload page'
   globalThis.fetch=async(url,options)=>{calls.push({url,method:options.method,body:JSON.parse(options.body)});return{ok:true,json:async()=>({ok:true,verified:true,added:true,noExchange:'100051953',message:'Nomor berhasil disimpan.'})}};
   try{
    await act(async()=>{view=create(React.createElement(Component,{onChanged:()=>{}}))});
-   if(name==='Daily Sales modal'){await act(async()=>button(view,'Kelola Data').props.onClick());await act(async()=>button(view,'No Exchange Invoice').props.onClick())}
+   if(name==='Daily Sales modal'){await act(async()=>button(view,'Kelola Data').props.onClick());await act(async()=>button(view,'Exchange / Cancel').props.onClick())}
    const field=()=>view.root.findByProps({'aria-label':'Nomor invoice detail exchange'});
    assert.equal(view.root.findAllByType('input').length,1);
    await act(async()=>field().props.onChange({target:{value:'100051953'}}));

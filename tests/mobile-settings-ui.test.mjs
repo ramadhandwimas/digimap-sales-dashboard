@@ -222,12 +222,13 @@ test('desktop Settings no longer contains upload or label shortcuts; each reloca
  const dashboard=read('components/dashboard-v3.tsx');
  const nav=dashboard.slice(dashboard.indexOf('navGroups = ['),dashboard.indexOf('sidebarGroupIconColor =')).replace('items: [], // Kasir uses its compact, nested menu below.',read('components/cashier-sidebar-menu.tsx'));
  for(const label of ['Upload SPW','Perbarui Master Device','Perbarui Master Aksesoris','Perbarui Master VAS','Perbaiki Data Copas','Tom & Jerry','SOH','BNPL & Trade-In','Upload Data','Clear SPW (Admin)','Clear SOH (Admin)','Upload SOH','Stock Request MD','Mading'])assert.equal(nav.split('label: "'+label+'"').length-1,1,label);
- assert.doesNotMatch(nav,/label: "Data Upload"|label: "Promo Board"/);
+ assert.doesNotMatch(nav,/label: "Data Upload"|label: "Promo Board"|label: "No Exchange Invoice"|label: "Cek Invoice Exchange\/Cancel"/);
+ assert.equal(nav.split('label: "Exchange / Cancel"').length-1,1);
  assert.ok(nav.indexOf('label: "Kasir"') < nav.indexOf('label: "Mading"') && nav.indexOf('label: "Mading"') < nav.indexOf('label: "Stok Toko"'));
  assert.ok(nav.indexOf('label: "Perbarui Master VAS"') < nav.indexOf('label: "Perbaiki Data Copas"'));
  assert.doesNotMatch(dashboard.slice(dashboard.indexOf('function SettingsPage')),/href="\/tom-jerry"/);
  const route=read('components/inline-dashboard-views.tsx'),tool=read('components/desktop-cashier-tool.tsx');
- for(const [label,key] of [['Perbaiki Data Copas','cashier-copas-repair'],['Cek Invoice Exchange/Cancel','cashier-invoices'],['Upload SOH','cashier-soh-upload'],['Clear SOH (Admin)','cashier-soh-clear'],['Stock Request MD','cashier-stock-request'],['Clear SPW (Admin)','cashier-spw-clear']]){
+ for(const [label,key] of [['Perbaiki Data Copas','cashier-copas-repair'],['Exchange / Cancel','cashier-exchange'],['Upload SOH','cashier-soh-upload'],['Clear SOH (Admin)','cashier-soh-clear'],['Stock Request MD','cashier-stock-request'],['Clear SPW (Admin)','cashier-spw-clear']]){
   assert.ok(route.includes('"'+label+'":"'+key+'"'));assert.ok(tool.includes('"'+key+'"'));
  }
 });

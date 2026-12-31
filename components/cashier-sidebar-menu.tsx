@@ -14,9 +14,8 @@ const groups=[
  {key: "sales",label:"Data Penjualan",icon:ClipboardList,items:[
   {key: "cashier-spw", label: "Upload SPW", icon: Upload},
   {key: "cashier-cutoff", label: "Cut Off Data", icon: ClipboardCheck},
-  {key: "cashier-exchange", label: "No Exchange Invoice", icon: FileSpreadsheet},
+  {key: "cashier-exchange", label: "Exchange / Cancel", icon: FileSpreadsheet},
   {key: "cashier-compile", label: "Compile Data M996", icon: FileSpreadsheet},
-  {key: "cashier-invoices", label: "Cek Invoice Exchange/Cancel", icon: FileSpreadsheet},
   {key: "bnpl", label: "BNPL & Trade-In", icon: CreditCard},
   {key: "cashier-spw-clear", label: "Clear SPW (Admin)", icon: ClipboardCheck},
  ]},
