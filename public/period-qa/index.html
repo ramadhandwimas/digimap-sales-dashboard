@@ -1,0 +1,34 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>M238 • isolated period QA</title><style>body{font:16px system-ui;margin:24px;background:#f5f6f9;color:#151923}h1{font-size:24px}li{padding:5px}iframe{border:1px solid #ccc;background:white;max-width:100%;display:block}button{padding:9px 14px}#status{font-weight:bold}</style><h1>Period filter — isolated browser QA</h1><p>Actual picker component and dashboard CSS; dummy data, no dashboard authentication or sales writes.</p><p id="status">RUNNING</p><ol id="results"></ol><button id="manual" disabled>Show manual iPhone-sized preview</button><div id="frame"></div><script>
+const sizes=[[320,568],[375,667],[390,844],[420,912],[430,932],[844,390]],themes=['classic','midnight','aurora','playful','graphite','sunset','forest','mono','webhero','mecha','alliance','natalia','bumblebee'];
+const frame=document.createElement('iframe');document.querySelector('#frame').append(frame);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));let d,w,checks=0;
+function assert(x,msg){if(!x)throw Error(msg);checks++}
+const el=s=>d.querySelector(s),all=s=>[...d.querySelectorAll(s)];
+const btn=t=>all('button').find(e=>e.textContent.trim()===t);
+const click=async(e)=>{assert(e&&!e.disabled,'Clickable '+(e?.textContent||'missing button'));e.click();await sleep(55)};
+const label=async(t)=>click(all('.m238m-period-mode button').find(e=>e.textContent===t));
+function report(t){const li=document.createElement('li');li.textContent=t;document.querySelector('#results').append(li)}
+function sel(){return JSON.parse(el('#selection').textContent)}
+function rect(e){return e.getBoundingClientRect()}
+function layout(name){
+ const sheet=el('.m238m-period-dialog'),head=el('.m238m-sheet-head'),sc=el('.m238m-period-dialog > .m238m-sheet-scroll'),filter=el('.m238m-period-filter'),footer=el('.m238m-sheet-footer'),apply=el('.m238m-period-apply-button');
+ const r=rect(apply),s=rect(sheet),b=rect(sc),f=rect(footer);
+ assert(s.top>=-1&&s.bottom<=w.innerHeight+1,name+' sheet overflow '+JSON.stringify(s));
+ assert(rect(head).bottom<=b.top+1&&b.bottom<=f.top+1,name+' footer/head overlap');
+ assert(rect(filter).top-b.top<=2,name+' extra blank area');
+ assert(r.top>=f.top-1&&r.bottom<=s.bottom+1&&d.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===apply,name+' apply obstructed');
+ assert(sc.scrollWidth<=sc.clientWidth+1&&b.height>=45,name+' content clipped');
+}
+async function last(selector,name){const item=all(selector).at(-1);item.scrollIntoView({block:'nearest'});await sleep(100);const r=rect(item),s=rect(el('.m238m-period-dialog > .m238m-sheet-scroll'));assert(r.top>=s.top-1&&r.bottom<=s.bottom+1&&d.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===item,name+' last item obstructed');await click(item)}
+async function mount(width,height){frame.width=width;frame.height=height;frame.style.maxWidth='none';const loaded=new Promise(r=>frame.onload=r);frame.src='picker.html?size='+width+'x'+height+'&run='+Date.now();await loaded;w=frame.contentWindow;d=frame.contentDocument;for(let i=0;i<40&&!el('.m238m-period-dialog');i++)await sleep(100);await sleep(250);assert(!!el('.m238m-period-dialog'),'Component mounted')}
+async function selectYear(year){const e=el('.m238m-period-select select');e.value=year;e.dispatchEvent(new w.Event('change',{bubbles:true}));await sleep(55)}
+async function date(e,value){Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(e,value);e.dispatchEvent(new w.Event('input',{bubbles:true}));e.dispatchEvent(new w.Event('change',{bubbles:true}));await sleep(55)}
+async function open(){await click(btn('Pilih Periode'));await sleep(200)}
+async function apply(){await click(btn('Terapkan'));assert(!el('.m238m-period-dialog'),'Modal closes')}
+(async()=>{try{
+ for(const [width,height] of sizes){await mount(width,height);await label('Week');layout(width+' Week');assert(el('.m238m-period-select select').value==='2027','FY 2027');assert(all('.m238m-period-grid.weeks button').length===13,'13 weeks');await last('.m238m-period-grid.weeks button','Week 13');await apply();assert(sel().range?.from==='2027-03-21'&&sel().range?.to==='2027-03-27','Week13 exact date');await open();assert(el('.m238m-period-grid.weeks .selected').textContent.includes('Week 13 Q2'),'Week reopened');await click(btn('Week berjalan'));await apply();assert(sel().range?.from==='2026-12-27'&&sel().range?.to==='2027-01-02','Year crossover');await open();await label('Month');layout(width+' Month');await selectYear('2027');await last('.m238m-period-grid button','December');await apply();assert(sel().period==='2027-12','December selected');await open();await label('Daily');layout(width+' Daily');await date(el('input[type=date]'),'2026-12-27');await apply();assert(sel().range?.from==='2026-12-27'&&sel().range?.to==='2026-12-27','Daily date');await open();await label('Range');layout(width+' Range');const [from,to]=all('input[type=date]');await date(from,'2026-09-01');await date(to,'2026-08-31');assert(btn('Terapkan').disabled,'Invalid range disabled');await date(to,'2026-12-31');await apply();assert(sel().range?.from==='2026-09-01'&&sel().range?.to==='2026-12-31','Range dates');await open();await label('Month');await click(el('[aria-label="Tutup"]'));assert(sel().mode==='range','Cancel leaves applied scope');report('PASS '+width+'×'+height+' — four modes, Week 13 & December scroll, rollover, date validation, reopen, cancel')}
+ await mount(420,912);for(const theme of themes){w.setQATheme(theme);await sleep(80);for(const m of ['Daily','Week','Month','Range']){await label(m);layout(theme+' '+m)}report('PASS theme '+theme+' • all four layouts')}
+ document.querySelector('#status').textContent='PASS • '+checks+' assertions';document.querySelector('#manual').disabled=false;await mount(420,912);await label('Week');
+ }catch(e){document.querySelector('#status').textContent='FAIL • '+e.message;report(e.stack);document.querySelector('#manual').disabled=false}})();
+document.querySelector('#manual').onclick=async()=>{await mount(420,912);await label('Week');frame.scrollIntoView({block:'center'})};
+</script></html>
