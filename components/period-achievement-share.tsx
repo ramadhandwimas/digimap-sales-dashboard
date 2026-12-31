@@ -24,7 +24,7 @@ export default function PeriodShare({overview,range,label,summary,staffOnly=fals
    const same=summary?.from===range.from&&summary?.to===range.to&&summary.summary.totalSales===t.amount&&summary.summary.invoice===t.invoices, metrics=same?summary?.summary:null;
    const W=1440,H=(staffOnly?230:590)+(staff.length+1)*52+94,c=document.createElement("canvas");c.width=W;c.height=H;
    const g=c.getContext("2d");if(!g)throw Error("Canvas tidak tersedia");
-   const rect=(color:string,x:number,y:number,w:number,h:number,r=0)=>{g.fillStyle=color;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()};
+   const rect=(color:string,x:number,y:number,w:number,h:number,r=0)=>{g.fillStyle=color;g.beginPath();if(typeof g.roundRect==="function"){g.roundRect(x,y,w,h,r)}else{const radius=Math.max(0,Math.min(r,w/2,h/2));if(radius===0){g.rect(x,y,w,h)}else{g.moveTo(x+radius,y);g.arcTo(x+w,y,x+w,y+h,radius);g.arcTo(x+w,y+h,x,y+h,radius);g.arcTo(x,y+h,x,y,radius);g.arcTo(x,y,x+w,y,radius);g.closePath()}}g.fill()};
    const write=(s:string,x:number,y:number,size=24,color="#172337",bold=false,align:CanvasTextAlign="left",max?:number)=>{g.font=(bold?"700 ":"500 ")+size+"px Arial, sans-serif";g.fillStyle=color;g.textAlign=align;g.fillText(s,x,y,max)};
    rect("#eef2f8",0,0,W,H);rect("#1553c8",38,32,60,60,15);write("M",68,76,35,"#fff",true,"center");write("M238 / SALES UPDATE",116,50,19,"#154bb7",true);write("Digimap PIM 2",116,88,41,"#172337",true);
    write(label,38,137,27,"#526379",true);write(range.from===range.to?range.from:range.from+" s.d. "+range.to,38,170,22,"#526379");

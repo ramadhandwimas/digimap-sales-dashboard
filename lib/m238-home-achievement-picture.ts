@@ -3,8 +3,8 @@ import {achievementTable,achievementRemaining,achievementKeys,type AchievementKe
 const month=(period:string)=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(period+"-01T00:00:00Z"));
 const date=(v:string)=>new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(v));
 const clock=(v:string)=>new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Jakarta"}).format(new Date(v)).replace(":",".");
-export async function fetchHomeAchievement():Promise<AchievementReport>{
- const response=await fetch("/api/home-daily-achievement",{cache:"no-store"});
+export async function fetchHomeAchievement(asOfDate?:string):Promise<AchievementReport>{
+ const response=await fetch(`/api/home-daily-achievement${asOfDate?`?asOf=${encodeURIComponent(asOfDate)}`:""}`,{cache:"no-store"});
  const report=await response.json() as AchievementReport&{error?:string};
  if(!response.ok||report.error||!report.period||!report.checkedAt||!report.target||!report.actual||!report.point||!report.estimate||!report.daySales)throw Error(report.error||"Data terbaru belum berhasil dibaca.");
  return report;

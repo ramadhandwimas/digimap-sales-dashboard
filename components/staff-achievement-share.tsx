@@ -4,8 +4,8 @@ import {achievementText,REPORT_CATEGORIES,REPORT_LABELS,staffAchievementText,sta
 import TargetRecoveryPanel from "@/components/target-recovery-panel";
 import {staffReportPicture,type StaffReportContent} from "@/lib/staff-report-picture";
 const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta"}).format(new Date());
-export default function StaffAchievementShare({initialDate=today(),initialWeek,initialContent="achievement",demo=false}:{initialDate?:string;initialWeek?:string;initialContent?:StaffReportContent;demo?:boolean}){
- const[mode,setMode]=useState<StaffAchievementMode>(initialWeek?"weekly":"day"),[date,setDate]=useState(initialWeek||initialDate),[category,setCategory]=useState<ReportCategory|"all">("all"),[report,setData]=useState<AchievementReport|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[note,setNote]=useState("");
+export default function StaffAchievementShare({initialDate=today(),initialWeek,initialMode,initialContent="achievement",demo=false}:{initialDate?:string;initialWeek?:string;initialMode?:StaffAchievementMode;initialContent?:StaffReportContent;demo?:boolean}){
+ const[mode,setMode]=useState<StaffAchievementMode>(initialMode||(initialWeek?"weekly":"day")),[date,setDate]=useState(initialWeek||initialDate),[category,setCategory]=useState<ReportCategory|"all">("all"),[report,setData]=useState<AchievementReport|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[note,setNote]=useState("");
  const[content,setContent]=useState<StaffReportContent>(initialContent);
  const{from,to}=staffAchievementRange(mode,date,today());
  const data=report?.mode===mode&&report.from===from&&report.to===to?report:null;

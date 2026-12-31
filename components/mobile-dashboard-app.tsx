@@ -44,6 +44,7 @@ const MoreScreen=dynamic(()=>import("@/components/mobile-dashboard-more"),{ssr:f
 const MobileOperations=dynamic(()=>import("@/components/mobile-operations"),{ssr:false,loading:()=> <div className="m238m-card">Memuat menu operasional…</div>});
 const QoalaStaffShare=dynamic(()=>import("@/components/qoala-staff-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat report VAS…</div>});
 const StaffTargetComparisonShare=dynamic(()=>import("@/components/staff-target-comparison-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat comparison target staff…</div>});
+const HomeAchievementShare=dynamic(()=>import("@/components/home-achievement-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat Daily Achievement…</div>});
 const StaffAchievementShare=dynamic(()=>import("@/components/staff-achievement-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat report pencapaian staff…</div>});
 
 const MobileTeamIncentive=dynamic(()=>import("@/components/mobile-team-incentive-tabs"),{ssr:false,loading:()=> <p role="status" className="m238m-empty">Memuat estimasi Incentive…</p>});
@@ -542,15 +543,20 @@ export default function MobileDashboardApp(){
     <MobileThemeNavigation theme={themePreset} tab={tab} disabled={moreTaskBusy} onNavigate={key=>{setReturnCashier(false);setReturnSettings(false);setTab(key)}}/>
 
     <Sheet open={sheet==="staff-report"} onClose={()=>setSheet(null)} title="Share Pencapaian Staff">
-     {sheet==="staff-report"&&isLiveDaily?<StaffAchievementShare initialDate={activeDates.from}/>:sheet==="staff-report"&&overview?<PeriodShare key={overviewUrl+":staff"} overview={overview} range={activeDates} label={activeLabel} summary={summary} staffOnly/>:sheet==="staff-report"?<Skeleton/>:null}
+     {sheet==="staff-report"?<>
+      <StaffAchievementShare key={overviewUrl+":staff-legacy"} initialDate={periodMode==="daily"?activeDates.from:activeDates.to} initialWeek={periodMode==="week"?activeDates.from:undefined} initialMode={periodMode==="month"?"daily":periodMode==="week"?"weekly":"day"}/>
+      {!isLiveDaily&&overview?<details className="m238m-card"><summary>Foto ringkasan staff · Periode aktif</summary><PeriodShare key={overviewUrl+":staff"} overview={overview} range={activeDates} label={activeLabel} summary={summary} staffOnly/></details>:null}
+     </>:null}
     </Sheet>
     {sheet==="period"?<DashboardPeriodPicker mode={periodMode} period={period} range={activeRange} today={today()} recordedWeeks={weekPeriods} weekState={weekPeriodsState} loadWeeks={loadWeekPeriods} onClose={()=>setSheet(null)} onApply={applyScope}/>:null}
 
     <Sheet open={sheet==="share"} onClose={()=>setSheet(null)} title="Share Report">
-      {sheet==="share"&&overview?<PeriodShare key={overviewUrl} overview={overview} range={activeDates} label={activeLabel} summary={summary}/>:sheet==="share"?<Skeleton/>:null}
+      {sheet==="share"&&tab==="home"&&activeDates.to>="2026-01-01"?<HomeAchievementShare key={overviewUrl+":legacy-home"} asOfDate={activeDates.to}/>:null}
+       {sheet==="share"&&overview?<details className="m238m-card" open={tab!=="home"||activeDates.to<"2026-01-01"}><summary>Foto Sales Report · Periode aktif</summary><PeriodShare key={overviewUrl} overview={overview} range={activeDates} label={activeLabel} summary={summary}/></details>:sheet==="share"&&tab!=="home"?<Skeleton/>:null}
       {sheet==="share"&&tab==="team"&&teamView==="target"&&periodMode==="month"?<StaffTargetComparisonShare key={period} period={period}/>:null}
       <div className="m238m-action-list">
-        <button onClick={()=>setSheet("staff-report")}><MessageCircle/>Pencapaian Staff · Periode aktif</button>
+        <button onClick={()=>setSheet("staff-report")}><MessageCircle/>Pencapaian Staff · Harian / MTD / Mingguan</button>
+        {tab==="sales"&&!isLiveDaily?<button onClick={()=>{dailyToday();setSheet("share")}}><Share2/>Foto Daily · Pilih Hari Ini</button>:null}
         {tab==="sales"&&isLiveDaily?<>
         <button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("daily")}><MessageCircle/>Daily Sales Staff + ACC Fokus & VAS</button>
         <button disabled={dailyPhotoBusy} onClick={()=>void shareDailyKind("acc-detail")}><Share2/>Detail ACC Fokus (foto terpisah)</button>
