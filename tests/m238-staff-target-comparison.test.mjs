@@ -28,11 +28,11 @@ test("combined and each single category print staff and all comparison metrics",
   assert.ok(staffComparisonSize(r,mode).height>0);
  }
 });
-test("fresh monthly data follows selected month, direct and header share are wired",async()=>{
+test("fresh monthly data follows selected month, comparison only in share sheet",async()=>{
  const original=global.fetch;
  try{global.fetch=async(url,options)=>{assert.equal(url,"/api/report-target-progress?period=2026-12&mode=monthly");assert.equal(options.cache,"no-store");return Response.json(r)};assert.equal((await fetchStaffComparison("2026-12")).period,"2026-12")}
  finally{global.fetch=original}
- const mobile=read("components/mobile-dashboard-app.tsx");assert.match(mobile,/snap\?<StaffTargetComparisonShare period=\{period\}/);assert.match(mobile,/tab==="team"&&teamView==="target"\?<StaffTargetComparisonShare/);
+ const mobile=read("components/mobile-dashboard-app.tsx");assert.doesNotMatch(mobile,/snap\?<StaffTargetComparisonShare/);assert.match(mobile,/setSheet\("staff-comparison-share"\)/);assert.equal((mobile.match(/<StaffTargetComparisonShare /g)||[]).length,1);
  const ui=read("components/staff-target-comparison-share.tsx");assert.match(ui,/navigator.share\(\{files/);assert.match(ui,/m238:data-activity/);assert.match(ui,/download=\{photo.file.name\}/);
 });
 

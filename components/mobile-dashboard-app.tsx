@@ -43,7 +43,7 @@ const ReportScreen=dynamic(()=>import("@/components/mobile-dashboard-report"),{s
 const MoreScreen=dynamic(()=>import("@/components/mobile-dashboard-more"),{ssr:false,loading:()=> <div className="m238m-stack m238m-fade"><div className="m238m-skeleton list"/><div className="m238m-skeleton list"/></div>});
 const MobileOperations=dynamic(()=>import("@/components/mobile-operations"),{ssr:false,loading:()=> <div className="m238m-card">Memuat menu operasional…</div>});
 const QoalaStaffShare=dynamic(()=>import("@/components/qoala-staff-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat report VAS…</div>});
-const StaffTargetComparisonShare=dynamic(()=>import("@/components/staff-target-comparison-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat comparison target staff…</div>});
+const StaffTargetComparisonShare=dynamic(()=>import("@/components/staff-target-comparison-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat share target staff…</div>});
 const HomeAchievementShare=dynamic(()=>import("@/components/home-achievement-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat Daily Achievement…</div>});
 const StaffAchievementShare=dynamic(()=>import("@/components/staff-achievement-share"),{ssr:false,loading:()=> <div className="m238m-card">Memuat report pencapaian staff…</div>});
 
@@ -59,7 +59,7 @@ type CompareLob={lob:string;amount2025:number;amount2026:number|null;qty2025:num
 type CompareMonth={month:number;period2025:string;period2026:string;amount2025:number;amount2026:number|null;qty2025:number;qty2026:number|null;diff:number|null;growth:number|null;qtyDiff:number|null;qtyGrowth:number|null;device2025:number;device2026:number|null;deviceQty2025:number;deviceQty2026:number|null;deviceDiff:number|null;deviceGrowth:number|null;deviceQtyDiff:number|null;deviceQtyGrowth:number|null;lobs:CompareLob[];started:boolean};
 type DailyShareKind="daily"|"lob"|"vas"|"acc-detail"|"vas-detail";
 const DAILY_PHOTO_MS=60_000;
-type SheetName="period"|"share"|"staff-report"|"staff"|"day"|"home-sales"|"more"|null;
+type SheetName="period"|"share"|"staff-report"|"staff-target-share"|"staff-comparison-share"|"staff"|"day"|"home-sales"|"more"|null;
 type ProviderMetric={qty:number;value:number};
 type Staff={
  id:string;name:string;position?:string;status?:string;scheduledForSales?:boolean;amount:number;device:number;accessories:number;vas:number;qty:number;invoices:number;upt:number;atv:number;
@@ -550,10 +550,18 @@ export default function MobileDashboardApp(){
     </Sheet>
     {sheet==="period"?<DashboardPeriodPicker mode={periodMode} period={period} range={activeRange} today={today()} recordedWeeks={weekPeriods} weekState={weekPeriodsState} loadWeeks={loadWeekPeriods} onClose={()=>setSheet(null)} onApply={applyScope}/>:null}
 
+    {(sheet==="staff-target-share"||sheet==="staff-comparison-share")?<Sheet open onClose={()=>setSheet(null)} title={sheet==="staff-target-share"?"Share Target Staff":"Share Comparison Target Staff"}>
+      <button className="m238m-cancel" onClick={()=>setSheet("share")}>Kembali ke Share Report</button>
+      <StaffTargetComparisonShare key={period+":"+sheet} period={period} kind={sheet==="staff-target-share"?"target":"comparison"}/>
+    </Sheet>:null}
+
     <Sheet open={sheet==="share"} onClose={()=>setSheet(null)} title="Share Report">
+      {tab==="team"&&periodMode==="month"?<div className="m238m-action-list">
+        <button onClick={()=>setSheet("staff-target-share")}><Target/>Target Staff · Value, Device, ACC, VAS</button>
+        <button onClick={()=>setSheet("staff-comparison-share")}><Share2/>Comparison Target Staff</button>
+      </div>:null}
       {sheet==="share"&&tab==="home"&&activeDates.to>="2026-01-01"?<HomeAchievementShare key={overviewUrl+":legacy-home"} asOfDate={activeDates.to}/>:null}
        {sheet==="share"&&overview?<details className="m238m-card" open={tab!=="home"||activeDates.to<"2026-01-01"}><summary>Foto Sales Report · Periode aktif</summary><PeriodShare key={overviewUrl} overview={overview} range={activeDates} label={activeLabel} summary={summary}/></details>:sheet==="share"&&tab!=="home"?<Skeleton/>:null}
-      {sheet==="share"&&tab==="team"&&teamView==="target"&&periodMode==="month"?<StaffTargetComparisonShare key={period} period={period}/>:null}
       <div className="m238m-action-list">
         <button onClick={()=>setSheet("staff-report")}><MessageCircle/>Pencapaian Staff · Harian / MTD / Mingguan</button>
         {tab==="sales"&&!isLiveDaily?<button onClick={()=>{dailyToday();setSheet("share")}}><Share2/>Foto Daily · Pilih Hari Ini</button>:null}
@@ -1346,7 +1354,6 @@ function TeamScreen({scoped,view,setView,incentiveDates,monthlyOverview,rows,all
    {snap?<div className="m238m-target-overview" aria-label="Target bulanan toko">{targetLabels.slice(1).map(([key,label])=><button key={key} type="button" className={targetKind===key?"active":""} aria-pressed={targetKind===key} onClick={()=>setTargetKind(key)}><span>{label}</span><strong>{displayedMoney(snap.store[key])}</strong></button>)}</div>:null}
    <div className="m238m-chips m238m-target-kind">{targetLabels.map(([key,label])=><button type="button" key={key} className={targetKind===key?"active":""} aria-pressed={targetKind===key} onClick={()=>setTargetKind(key)}>{label}</button>)}</div>
    {snap&&showMonthActual?<button type="button" className="m238m-target-actual-toggle" aria-expanded={withActual} onClick={()=>setShowActual(v=>!v)}>{withActual?"Sembunyikan aktual":"Lihat aktual, Ach, dan Gap"}</button>:null}
-   {snap?<StaffTargetComparisonShare period={period}/>:null}
    {targetLoading&&!snap?<p role="status" className="m238m-empty">Memuat target bulanan…</p>:null}
    {snap?<div className="m238m-monthly-target-table-wrap"><table className={`m238m-monthly-target-table${withActual?"":" target-only"}`}><thead><tr><th>Staff</th><th>Target {targetName}</th>{withActual?<><th>Aktual</th><th>Ach</th><th>Gap</th></>:null}</tr></thead><tbody>{targetRows.map(s=><tr key={s.id}><td><strong>{shortStaffName(s.name)}</strong><small>{s.position}</small>{targetKind==="amount"?<small className="m238m-staff-target-split">Device {displayedMoney(s.targets.device)} · ACC {displayedMoney(s.targets.accessories)} · VAS {displayedMoney(s.targets.vas)}</small>:null}</td><td>{s.targetExempt?"Tanpa target":displayedMoney(s.target)}</td>{withActual?<><td>{displayedMoney(s.actual)}</td><td><b className={s.achievement!==null&&s.achievement>=100?"positive":"warning"}>{s.achievement===null?"—":pct(s.achievement)}</b></td><td>{displayedMoney(s.gap)}</td></>:null}</tr>)}</tbody><tfoot><tr><td>Total alokasi staff</td><td>{displayedMoney(totalTarget)}</td>{withActual?<><td>{displayedMoney(totalActual)}</td><td>{totalTarget&&totalActual!==null?pct(totalActual/totalTarget*100):"—"}</td><td>{totalTarget!==null&&totalActual!==null?displayedMoney(Math.max(0,totalTarget-totalActual)):"—"}</td></>:null}</tr></tfoot></table>{!targetRows.length?<p className="m238m-empty">Daftar staff M238 belum tercatat.</p>:null}</div>:null}
    <Card className="m238m-team-disclaimer"><strong>Sumber Target</strong><p>Target bulanan diambil dari Config dan dialokasikan sesuai %T staff. Staff tetap ditampilkan meski belum ada penjualan, libur, atau training. Tanda — berarti target belum diisi.</p></Card>
