@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
+import {staffOnDuty,dutyPending,type DutyRoster} from "@/lib/report-duty-roster";
 import {ChevronRight,Copy,FileDown,FileSpreadsheet,RefreshCw,Share2,X} from "lucide-react";
 import dynamic from "next/dynamic";
 import WeeklyTargetReport from "./m238-weekly-target-report";
@@ -17,9 +18,9 @@ type Staff=any;
 type Weekly=any;
 type DailySummary=any;
 type FeedbackRow={date:string;staffId:string|number;name:string;category?:string;professional?:string;raw?:string};
-type Feedback={rows:FeedbackRow[];summary?:string};
+type Feedback={rows:FeedbackRow[];summary?:string;dutyRoster?:DutyRoster};
 type CxRow={date:string;staffId:string|number;name:string;cx:number;member:number};
-type Cx={rows:CxRow[]};
+type Cx={rows:CxRow[];dutyRoster?:DutyRoster};
 type Daily=any;
 
 const localCache=new Map<string,{at:number,data:any}>();
@@ -216,16 +217,20 @@ function TouchLineChart({rows}:{rows:DailyTrendRow[]}){
 
 function FeedbackView({data,period,activeRange}:{data:Feedback;staff:Staff[];period:string;activeRange:{from:string;to:string}|null}){
  const initialDate=activeRange?(today()>=activeRange.from&&today()<=activeRange.to?today():activeRange.to):(period===periodNow()?today():([...data.rows].sort((a,b)=>b.date.localeCompare(a.date))[0]?.date||`${period}-01`));
- const[selectedDate,setSelectedDate]=useState(initialDate),[rows,setRows]=useState(data.rows.filter(r=>r.date===initialDate)),[compiled,setCompiled]=useState(""),[dailyStaff,setDailyStaff]=useState<Staff[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState("");
- const load=useCallback(async(date:string)=>{
-  setRows(data.rows.filter(r=>r.date===date));setCompiled("");setBusy(true);setError("");
-  try{
-   const dd=await cachedJson<Daily>(`/api/daily-fast?date=${date}`,30000);
-   setDailyStaff(dd.staff||[]);
-   void cachedJson<Feedback>(`/api/feedback?date=${date}`,60000).then(fd=>{setRows(fd.rows||[]);setCompiled(fd.summary||"")}).catch(()=>{});
-  }catch(e){setError(e instanceof Error?e.message:"Gagal memuat feedback")}finally{setBusy(false)}
- },[data.rows]);
- useEffect(()=>{void load(selectedDate)},[selectedDate,load]);
+ const[selectedDate,setSelectedDate]=useState(initialDate),[rows,setRows]=useState(data.rows.filter(r=>r.date===initialDate)),[compiled,setCompiled]=useState(""),[dailyStaff,setDailyStaff]=useState<Staff[]>([]),[duty,setDuty]=useState<DutyRoster|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState("");
+ useEffect(()=>{
+  let alive=true;const date=selectedDate;
+  setRows(data.rows.filter(r=>r.date===date));setCompiled("");setDailyStaff([]);setDuty(null);setBusy(true);setError("");
+  Promise.all([cachedJson<Daily>(`/api/daily-fast?date=${date}&refresh=1`,30000,true),cachedJson<Feedback>(`/api/feedback?date=${date}`,60000,true)]).then(([dd,fd])=>{
+   if(!alive)return;setDuty(fd.dutyRoster||null);setRows(fd.rows||[]);setCompiled(fd.summary||"");
+   const active=staffOnDuty((dd.staff||[]) as Staff[],fd.dutyRoster);setDailyStaff(active);
+   if(!fd.dutyRoster?.available)setError(fd.dutyRoster?.warning||"Schedule tanggal ini belum tersedia.");
+   else if(fd.dutyRoster.warning)setError(fd.dutyRoster.warning);
+   else if(fd.dutyRoster.staff.length&&!active.length)setError("Data target staff terjadwal belum tersedia.");
+  }).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Gagal memuat feedback")}).finally(()=>{if(alive)setBusy(false)});
+  return()=>{alive=false};
+ },[selectedDate,data.rows]);
+ const verified=duty?.date===selectedDate&&duty.available&&!error;
  const submitted=new Set(rows.map(r=>String(r.staffId)));
  const required=dailyStaff.filter(s=>{const target=Number(s.targets?.amount||s.target||0);return target>0&&Number(s.amount||0)<target});
  const missing=required.filter(s=>!submitted.has(String(s.id)));
@@ -233,8 +238,8 @@ function FeedbackView({data,period,activeRange}:{data:Feedback;staff:Staff[];per
  return <div className="m238m-stack">
   <Card className="m238m-feedback-date-card"><div><strong>Feedback Per Tanggal</strong><span>Pilih tanggal yang ingin direview</span></div><input type="date" value={selectedDate} max={today()} min={activeRange?.from} onChange={e=>setSelectedDate(e.target.value)}/></Card>
   {busy?<div className="m238m-refreshing"><RefreshCw size={14} className="spin"/> Memuat roster harian…</div>:null}
-  <Card className={missing.length?"m238m-warning-card":"m238m-success-card"}><div className="m238m-copy-head"><strong>Reminder Feedback</strong><b>{busy?"…":missing.length?missing.length+" belum isi":"Lengkap"}</b></div>{busy?<p>Memuat status staff…</p>:missing.length?<><p>Staff belum achieve yang masih wajib feedback:</p><ol style={{margin:"8px 0 0",paddingLeft:22}}>{missing.map(x=><li key={String(x.id)} style={{margin:"4px 0"}}>{x.name}</li>)}</ol></>:<p>Semua staff yang belum achieve pada tanggal ini sudah mengisi feedback.</p>}</Card>
-  <div className="m238m-grid"><Metric label="Wajib Feedback" value={num.format(required.length)} sub="Staff belum achieve"/><Metric label="Sudah Isi" value={num.format(required.filter(s=>submitted.has(String(s.id))).length)}/><Metric label="Belum Isi" value={num.format(missing.length)}/><Metric label="Achieve" value={num.format(achieved.length)} sub="Tidak wajib feedback"/></div>
+  <Card className={!verified||missing.length?"m238m-warning-card":"m238m-success-card"}><div className="m238m-copy-head"><strong>Reminder Feedback</strong><b>{busy?"…":!verified?"Belum terverifikasi":missing.length?missing.length+" belum isi":"Lengkap"}</b></div>{busy?<p>Memuat status staff…</p>:!verified?<p>{error||"Schedule belum dapat diverifikasi."}</p>:missing.length?<><p>Staff belum achieve yang masih wajib feedback:</p><ol style={{margin:"8px 0 0",paddingLeft:22}}>{missing.map(x=><li key={String(x.id)} style={{margin:"4px 0"}}>{x.name}</li>)}</ol></>:<p>Semua staff yang belum achieve pada tanggal ini sudah mengisi feedback.</p>}</Card>
+  <div className="m238m-grid"><Metric label="Wajib Feedback" value={verified?num.format(required.length):"—"} sub="Staff masuk belum achieve"/><Metric label="Sudah Isi" value={verified?num.format(required.filter(s=>submitted.has(String(s.id))).length):"—"}/><Metric label="Belum Isi" value={verified?num.format(missing.length):"—"}/><Metric label="Achieve" value={verified?num.format(achieved.length):"—"} sub="Tidak wajib feedback"/></div>
   {error?<Card className="m238m-error">{error}</Card>:null}
   {compiled?<Card className="m238m-compiled-feedback"><div className="m238m-copy-head"><strong>Compile Feedback Store</strong><span>{rows.length} feedback</span></div><p>{compiled}</p></Card>:null}
   <div className="m238m-section-head"><h2>Feedback Staff</h2><span>{salesDateLabel(selectedDate)}</span></div>
@@ -243,42 +248,44 @@ function FeedbackView({data,period,activeRange}:{data:Feedback;staff:Staff[];per
 }
 function CxView({data,staff,period,activeRange}:{data:Cx;staff:Staff[];period:string;activeRange:{from:string;to:string}|null}){
  const initialDate=activeRange?(today()>=activeRange.from&&today()<=activeRange.to?today():activeRange.to):(period===periodNow()?today():([...data.rows].sort((a,b)=>b.date.localeCompare(a.date))[0]?.date||`${period}-01`));
- const[selectedDate,setSelectedDate]=useState(initialDate),[activeStaff,setActiveStaff]=useState<Staff[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState("") ,[detail,setDetail]=useState<"cx"|"member"|null>(null);
+ const[selectedDate,setSelectedDate]=useState(initialDate),[duty,setDuty]=useState<DutyRoster|null>(null),[dailyRows,setDailyRows]=useState<CxRow[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState("") ,[detail,setDetail]=useState<"cx"|"member"|null>(null);
  const rows=data.rows,displayPeriod=selectedDate.slice(0,7);
- const load=useCallback(async(date:string)=>{
-  setBusy(true);setError("");
-  try{const daily=await cachedJson<Daily>(`/api/daily-fast?date=${date}`,30000);setActiveStaff(daily.staff||[])}
-  catch(e){setError(e instanceof Error?e.message:"Gagal memuat roster harian")}finally{setBusy(false)}
- },[]);
- useEffect(()=>{void load(selectedDate)},[selectedDate,load]);
- const dayRows=rows.filter(r=>r.date===selectedDate),submitted=new Set(dayRows.map(r=>String(r.staffId))),missing=activeStaff.filter(r=>!submitted.has(String(r.id)));
+ useEffect(()=>{
+  let alive=true;setBusy(true);setError("");setDuty(null);setDailyRows(rows.filter(r=>r.date===selectedDate));
+  cachedJson<Cx>(`/api/cx-member?date=${selectedDate}`,60000,true).then(day=>{
+   if(!alive)return;setDuty(day.dutyRoster||null);setDailyRows(day.rows||[]);
+   if(!day.dutyRoster?.available||day.dutyRoster.warning)setError(day.dutyRoster?.warning||"Schedule tanggal ini belum tersedia.");
+  }).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Gagal memuat roster harian")}).finally(()=>{if(alive)setBusy(false)});
+  return()=>{alive=false};
+ },[selectedDate,rows]);
+ const activeDuty=duty?.date===selectedDate?duty:null,verified=!!activeDuty?.available&&!error;
+ const activeStaff=activeDuty?.staff||[],dayRows=dailyRows.filter(r=>r.date===selectedDate),missing=dutyPending(activeDuty,dayRows);
  const cx=rows.reduce((a,r)=>a+Number(r.cx||0),0),member=rows.reduce((a,r)=>a+Number(r.member||0),0);
  const allStaff=useMemo(()=>{
    const map=new Map<string,{id:string;name:string}>();
-   for(const s of staff)map.set(String(s.id),{id:String(s.id),name:s.name});
    for(const s of activeStaff)map.set(String(s.id),{id:String(s.id),name:s.name});
    for(const r of rows)map.set(String(r.staffId),{id:String(r.staffId),name:r.name});
    return [...map.values()];
- },[staff,activeStaff,rows]);
+ },[activeStaff,rows]);
  const staffRecap=useMemo(()=>allStaff.map(person=>{const list=rows.filter(r=>String(r.staffId)===person.id),cxv=list.reduce((a,r)=>a+Number(r.cx||0),0),mem=list.reduce((a,r)=>a+Number(r.member||0),0),days=new Set(list.map(r=>r.date)).size;return{...person,cx:cxv,member:mem,daysCount:days,total:cxv+mem}}).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name)),[allStaff,rows]);
  const metricRows=staffRecap.slice().sort((a,b)=>detail==="member"?b.member-a.member:b.cx-a.cx||a.name.localeCompare(b.name));
  return <div className="m238m-stack">
   <Card className="m238m-feedback-date-card"><div><strong>CX & Member Per Tanggal</strong><span>Pilih tanggal untuk reminder dan detail harian</span></div><input type="date" value={selectedDate} max={today()} min={activeRange?.from} onChange={e=>setSelectedDate(e.target.value)}/></Card>
   {busy?<div className="m238m-refreshing"><RefreshCw size={14} className="spin"/> Memuat roster harian…</div>:null}
-  <Card className={missing.length?"m238m-warning-card":"m238m-success-card"}><div className="m238m-copy-head"><strong>Reminder Staff</strong><b>{busy?"…":missing.length?missing.length+" belum isi":"Lengkap"}</b></div>{busy?<p>Memuat status staff…</p>:missing.length?<><p>Staff yang belum mengisi CX / New Member:</p><ol style={{margin:"8px 0 0",paddingLeft:22}}>{missing.map(x=><li key={String(x.id)} style={{margin:"4px 0"}}>{x.name}</li>)}</ol></>:<p>Semua staff yang masuk pada tanggal ini sudah mengisi CX / New Member.</p>}</Card>
+  <Card className={!verified||missing.length?"m238m-warning-card":"m238m-success-card"}><div className="m238m-copy-head"><strong>Reminder Staff</strong><b>{busy?"…":!verified?"Belum terverifikasi":missing.length?missing.length+" belum isi":"Lengkap"}</b></div>{busy?<p>Memuat status staff…</p>:!verified?<p>{error||"Schedule belum dapat diverifikasi."}</p>:missing.length?<><p>Staff terjadwal masuk yang belum mengisi CX / New Member:</p><ol style={{margin:"8px 0 0",paddingLeft:22}}>{missing.map(x=><li key={String(x.id)} style={{margin:"4px 0"}}>{x.name}</li>)}</ol></>:<p>Semua staff yang masuk pada tanggal ini sudah mengisi CX / New Member.</p>}</Card>
   {error?<Card className="m238m-error">{error}</Card>:null}
   <div className="m238m-grid">
    <button className="m238m-metric-button" onClick={()=>setDetail("cx")}><Card className="m238m-metric m238m-drill-card"><span>CX Periode</span><strong>{num.format(cx)}</strong><small>Tap detail staff</small><ChevronRight size={15}/></Card></button>
    <button className="m238m-metric-button" onClick={()=>setDetail("member")}><Card className="m238m-metric m238m-drill-card"><span>New Member Periode</span><strong>{num.format(member)}</strong><small>Tap detail staff</small><ChevronRight size={15}/></Card></button>
    <Metric label="Input Tanggal Ini" value={num.format(dayRows.length)} sub={salesDateLabel(selectedDate)}/>
-   <Metric label="Belum Isi" value={num.format(missing.length)}/>
+   <Metric label="Belum Isi" value={verified?num.format(missing.length):"—"}/>
   </div>
   <div className="m238m-section-head"><h2>Rekap Per Staff</h2><span>{staffRecap.length} staff</span></div>
   <div className="m238m-list">{staffRecap.map((r,i)=><Card key={r.id} className="m238m-copy-card"><div className="m238m-copy-head"><strong>#{i+1} {shortStaffName(r.name)}</strong><b>{r.total}</b></div><p>{r.daysCount} hari input • CX {r.cx} • New Member {r.member}</p></Card>)}</div>
   <div className="m238m-section-head"><h2>Detail Tanggal</h2><span>{salesDateLabel(selectedDate)}</span></div>
   <div className="m238m-list">{dayRows.length?dayRows.map((r,i)=><Card key={r.staffId+"-"+i} className="m238m-copy-card"><div className="m238m-copy-head"><strong>{shortStaffName(r.name)}</strong><span>{r.date}</span></div><p>CX {num.format(r.cx)} • New Member {num.format(r.member)}</p></Card>):<Card className="m238m-empty">Belum ada input CX / Member pada tanggal ini.</Card>}</div>
   <Sheet open={!!detail} onClose={()=>setDetail(null)} title={detail==="member"?`New Member • ${activeRange?"Week aktif":monthLabel(displayPeriod)}`:`CX • ${activeRange?"Week aktif":monthLabel(displayPeriod)}`}>
-   <div className="m238m-stack"><Card className="m238m-detail-sales"><span>{detail==="member"?"New Member Periode":"CX Periode"}</span><strong>{num.format(detail==="member"?member:cx)}</strong><small>Detail seluruh staff, termasuk nilai 0</small></Card><div className="m238m-list">{metricRows.map((r,i)=><Card key={r.id} className="m238m-staff-breakdown-row"><span>#{i+1}</span><strong>{shortStaffName(r.name)}</strong><b>{num.format(detail==="member"?r.member:r.cx)}</b></Card>)}</div></div>
+   <div className="m238m-stack"><Card className="m238m-detail-sales"><span>{detail==="member"?"New Member Periode":"CX Periode"}</span><strong>{num.format(detail==="member"?member:cx)}</strong><small>Staff terjadwal dan riwayat input periode</small></Card><div className="m238m-list">{metricRows.map((r,i)=><Card key={r.id} className="m238m-staff-breakdown-row"><span>#{i+1}</span><strong>{shortStaffName(r.name)}</strong><b>{num.format(detail==="member"?r.member:r.cx)}</b></Card>)}</div></div>
   </Sheet>
  </div>
 }

@@ -1,4 +1,5 @@
 "use client";
+import {staffOnDuty,dutyPending,type DutyRoster} from "@/lib/report-duty-roster";
 import {DelayedHandLoader} from "@/components/m238-hand-loader";
 import {overviewPeriodYears} from "@/lib/m238-overview-period";
 import SpvMenuLink from "@/components/spv-menu-link";
@@ -1866,28 +1867,39 @@ function Feedback({ period }: { period: string }) {
     [records, setRecords] = useState<FeedbackRecord[]>([]),
     [summary, setSummary] = useState(""),
     [daily, setDaily] = useState<DailyPayload | null>(null),
+    [duty, setDuty] = useState<DutyRoster | null>(null),
+    [scheduleWarning, setScheduleWarning] = useState(""),
     [selected, setSelected] = useState(""),
     [category, setCategory] = useState("external"),
     [text, setText] = useState(""),
     [saving, setSaving] = useState(false),
     [message, setMessage] = useState("");
+  const requestId = useRef(0);
   const load = useCallback(async () => {
+    const seq=++requestId.current;setDuty(null);setDaily(null);setScheduleWarning("");setRecords([]);setSummary("");
+    try {
     const [d, f] = await Promise.all([
-      fetch(`/api/daily?date=${date}&t=${Date.now()}`, {
+      fetch(`/api/daily-fast?date=${date}&refresh=1`, {
         cache: "no-store",
       }).then((r) => r.json()),
       fetch(`/api/feedback?period=${date.slice(0, 7)}&date=${date}`, {
         cache: "no-store",
       }).then((r) => r.json()),
     ]);
+    if(seq!==requestId.current)return;
+    if(d.error||f.error)throw Error(d.error||f.error);
     setDaily(d);
     setRecords(f.rows ?? []);
     setSummary(f.summary ?? "");
+    setDuty(f.dutyRoster||null);
+    if(!f.dutyRoster?.available||f.dutyRoster?.warning)setScheduleWarning(f.dutyRoster?.warning||"Schedule belum tersedia.");
+    }catch(e){if(seq===requestId.current)setScheduleWarning(e instanceof Error?e.message:"Gagal membaca Schedule.");}
   }, [date]);
   useEffect(() => {
     void load();
   }, [load]);
-  const staffRows = daily?.staff ?? [],
+  const activeDuty=duty?.date===date?duty:null;
+  const staffRows = staffOnDuty(daily?.staff ?? [],activeDuty),
     submitted = new Set(
       records
         .filter((record) => record.date === date)
@@ -1958,7 +1970,7 @@ function Feedback({ period }: { period: string }) {
       <div>
         <h1 className="text-3xl font-black">Feedback</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Pilih Isi Feedback langsung di samping nama staff yang belum mencapai
+          Pilih Isi Feedback di samping staff terjadwal masuk yang belum mencapai
           target.
         </p>
       </div>
@@ -1987,7 +1999,9 @@ function Feedback({ period }: { period: string }) {
         <SectionTitle
           title="Status Feedback Staff"
           sub={
-            need.length
+            !activeDuty?.available||scheduleWarning
+              ? scheduleWarning||"Memuat Schedule staff…"
+              : need.length
               ? `${need.length} staff perlu mengisi feedback`
               : "Tidak ada feedback yang tertunda"
           }
@@ -2186,40 +2200,42 @@ function CxMember({
 }) {
   const [date, setDate] = useState(today()),
     [rows, setRows] = useState<CxMemberRecord[]>([]),
+    [duty,setDuty]=useState<DutyRoster|null>(null),
+    [notice,setNotice]=useState(""),
     [staffId, setStaffId] = useState(""),
     [cx, setCx] = useState(0),
     [member, setMember] = useState(0),
     [saving, setSaving] = useState(false);
+  const requestId=useRef(0);
   const load = useCallback(async () => {
-    const r = await fetch(
-        `/api/cx-member?period=${date.slice(0, 7)}&date=${date}`,
-      ),
-      j = await r.json();
-    setRows(j.rows ?? []);
+    const seq=++requestId.current;setDuty(null);setRows([]);setStaffId("");
+    try {
+      const r=await fetch(`/api/cx-member?period=${date.slice(0,7)}&date=${date}`,{cache:"no-store"}),j=await r.json();
+      if(seq!==requestId.current)return;
+      if(!r.ok)throw Error(j.error||"Gagal membaca CX.");
+      setRows(j.rows??[]);setDuty(j.dutyRoster||null);
+      if(!j.dutyRoster?.available||j.dutyRoster?.warning)setNotice(j.dutyRoster?.warning||"Schedule belum tersedia.");
+    }catch(e){if(seq===requestId.current)setNotice(e instanceof Error?e.message:"Gagal membaca Schedule.")}
   }, [date]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useEffect(() => {setNotice("");void load();}, [load]);
+  const activeDuty=duty?.date===date?duty:null,pending=dutyPending(activeDuty,rows);
   const save = async () => {
-    const p = data?.staff.find((x) => x.id === staffId);
-    if (!p) return;
-    setSaving(true);
-    await fetch("/api/cx-member", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ date, staffId: p.id, name: p.name, cx, member }),
-    });
-    setCx(0);
-    setMember(0);
-    await load();
-    setSaving(false);
+    const p=pending.find(x=>x.id===staffId);
+    if(!p)return;
+    setSaving(true);setNotice("");
+    try{
+      const r=await fetch("/api/cx-member",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({date,staffId:p.id,name:p.name,cx,member})}),j=await r.json();
+      if(!r.ok)throw Error(j.error||"Gagal menyimpan.");
+      setCx(0);setMember(0);setStaffId("");await load();setNotice("CX / New Member berhasil disimpan.");
+    }catch(e){setNotice(e instanceof Error?e.message:"Gagal menyimpan CX.")}
+    finally{setSaving(false)}
   };
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-3xl font-black">NPS/CX & Member</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Input harian dan histori per staff.
+          Input harian sesuai Schedule staff yang masuk dan histori per staff.
         </p>
       </div>
       <section className="grid gap-4 sm:grid-cols-2">
@@ -2241,12 +2257,12 @@ function CxMember({
             <input
               type="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(e) => {setDuty(null);setStaffId("");setDate(e.target.value)}}
               className="h-11 w-full rounded-xl border px-3 dark:bg-slate-900"
             />
             <Filter label="Nama Staff" value={staffId} onChange={setStaffId}>
               <option value="">Pilih staff</option>
-              {data?.staff.map((x) => (
+              {pending.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.name}
                 </option>
@@ -2271,12 +2287,13 @@ function CxMember({
               />
             </div>
             <button
-              disabled={!staffId || saving}
+              disabled={!activeDuty?.available||!staffId||saving}
               onClick={() => void save()}
               className="w-full rounded-xl bg-blue-600 px-4 py-3 font-bold text-white disabled:opacity-50"
             >
               Simpan
             </button>
+            {notice?<p role="status">{notice}</p>:activeDuty?.available?<p>{pending.length} staff terjadwal belum mengisi.</p>:<p>Memuat Schedule staff…</p>}
           </div>
         </div>
         <section className="rounded-2xl border bg-white shadow-sm dark:bg-slate-950">
