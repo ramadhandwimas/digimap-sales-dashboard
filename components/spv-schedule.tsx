@@ -20,7 +20,7 @@ export default function SpvSchedule(){
  const [week,setWeek]=useState(()=>monday(today())),[data,setData]=useState<Schedule|null>(null),[record,setRecord]=useState<ScheduleRecord|null>(null),[previous,setPrevious]=useState<Schedule|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[file,setFile]=useState<File|null>(null),[pictureError,setPictureError]=useState(""),[imageUrl,setImageUrl]=useState("");
  const saved=useRef(""),[reload,setReload]=useState(0),pending=useRef<{signature:string;revision:string}|null>(null);
  const signature=JSON.stringify(data),dirty=!!data&&signature!==saved.current,ready=!!record&&record.status==="READY"&&!dirty;
- useEffect(()=>{const controller=new AbortController();setLoading(true);setError("");setNotice("");fetch(`/api/spv/schedule?week=${week}`,{cache:"no-store",signal:controller.signal}).then(async r=>{const result=await r.json();if(!r.ok)throw Error(result.error||"Schedule gagal dibaca.");if(controller.signal.aborted)return;const next=result.record?.data||result.initial;setData(next);setRecord(result.record);setPrevious(result.previous);saved.current=JSON.stringify(next);pending.current=null}).catch(e=>{if(e.name!=="AbortError")setError(e.message)}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});return()=>controller.abort()},[week,reload]);
+ useEffect(()=>{const controller=new AbortController();setLoading(true);setError("");setNotice("");fetch(`/api/spv/schedule?week=${week}`,{cache:"no-store",signal:controller.signal}).then(async r=>{const result=await r.json();if(!r.ok)throw Error(result.error||"Schedule gagal dibaca.");if(controller.signal.aborted)return;const next=result.record?.data||result.initial;setData(next);setRecord(result.record);setPrevious(result.copySource||result.previous);if(result.rosterAdjusted)setNotice("Roster mengikuti tanggal mutasi. Periksa perubahan shift lalu Tandai Jadwal Siap untuk sinkron ke Schedule weekly.");saved.current=JSON.stringify(next);pending.current=null}).catch(e=>{if(e.name!=="AbortError")setError(e.message)}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});return()=>controller.abort()},[week,reload]);
  useEffect(()=>{if(!dirty)return;const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=""};window.addEventListener("beforeunload",guard);return()=>window.removeEventListener("beforeunload",guard)},[dirty]);
  useEffect(()=>{let active=true;let url="";setFile(null);setImageUrl("");setPictureError("");if(ready&&data)schedulePicture(data).then(f=>{if(!active)return;url=URL.createObjectURL(f);setFile(f);setImageUrl(url)}).catch(e=>{if(active)setPictureError(e.message)});return()=>{active=false;if(url)URL.revokeObjectURL(url)}},[signature,ready]); // Rebuild the saved ready version before a share tap.
  const edit=(next:Schedule)=>{setData(next);setNotice("");setError("");pending.current=null};
@@ -35,6 +35,7 @@ export default function SpvSchedule(){
  const missing=data?.people.reduce((n,p)=>n+p.shifts.filter(s=>!s).length,0)||0;
  return <section className="spv-panel schedule-workspace"><h2>Schedule Mingguan</h2><p>Buat jadwal Senin–Minggu dari HP, lalu bagikan gambar lengkapnya.</p><p className="schedule-info">Simpan Draft belum mengubah jadwal weekly. Setelah semua shift lengkap dan ditandai siap, tabel weekly otomatis diperbarui. Pada preview, sinkronisasi masuk ke tab SPV Schedule Weekly Preview; production akan memakai tab Schedule weekly.</p>
  <label>Minggu jadwal <input aria-label="Pilih minggu jadwal" type="date" value={week} disabled={dirty||busy||loading} onChange={e=>{if(e.target.value){setData(null);setRecord(null);setWeek(monday(e.target.value))}}}/></label>
+ <button type="button" disabled={busy||loading||dirty} onClick={()=>setReload(n=>n+1)}>Muat Ulang Roster</button>
  {dirty&&<p role="status">Ada perubahan belum disimpan. Simpan draft sebelum mengganti minggu.</p>}
  {error&&<p className="spv-error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  {loading?<p role="status">Memuat schedule…</p>:!data?<button type="button" onClick={()=>setReload(n=>n+1)}>Muat Ulang</button>:<>
@@ -54,3 +55,4 @@ export default function SpvSchedule(){
  </>}
  </section>;
 }
+

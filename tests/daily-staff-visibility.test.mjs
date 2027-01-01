@@ -6,6 +6,7 @@ import ts from 'typescript';
 const source=fs.readFileSync(new URL('../app/api/daily-fast/route.ts',import.meta.url),'utf8');
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const planModule={exports:{}};new Function('module','exports',ts.transpileModule(fs.readFileSync(new URL('../lib/daily-target-plan.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(planModule,planModule.exports);
+const rosterModule={exports:{}};new Function('module','exports',ts.transpileModule(fs.readFileSync(new URL('../lib/m238-roster-history.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(rosterModule,rosterModule.exports);
 const date='2026-11-05';
 const schedule=[['NOVEMBER','','',1,2,3,4,5,6,7],['NIK','NAME','POSITION'],
  ['100001','Active','Sales Assistant','D047','D047','D047','D047','D047'],
@@ -13,23 +14,29 @@ const schedule=[['NOVEMBER','','',1,2,3,4,5,6,7],['NIK','NAME','POSITION'],
  ['100003','Training seller','Sales Assistant','TRAINING','TRAINING','TRAINING','TRAINING','TRAINING'],
  ['100004','Bagas','Sales Assistant','OFF','OFF','OFF','OFF','OFF']];
 function sale(id,name,amount){return {date,id,name,store:'M238',amount,qty:1,invoices:1,iphone:1,validation:'MATCH'}}
-async function run({fresh=false,refresh=false,weekly=schedule,mt=false,exchange=false,invalidCache=false}={}){
+async function run({fresh=false,refresh=false,weekly=schedule,mt=false,exchange=false,invalidCache=false,mutation=false}={}){
  const fast=[sale('100001','Active',100),sale('100002','Sekar',200),sale('100003','Training seller',300),sale('100005','Outside roster',400)];
  const config=Array.from({length:31},()=>[]);config[0][22]='kamis';config[0][23]=1000;
  config[27]=[,,,,,,,'M238','100001','Active','Sales Assistant',1];
  if(mt){fast.push(sale('100006','Training MT',150));config[28]=[,,,,,,,'M238','100006','Training MT','MT',0]}
+ const before=rosterModule.exports.normalizeRoster([['M238','100001','Active','Sales Assistant',1],['M238','100004','Bagas','Sales Assistant',0]]);
+ const after=rosterModule.exports.normalizeRoster([['M238','999999','Incoming','Sales Assistant',1],['M238','100004','Bagas','Sales Assistant',0]]);
+ const dated=mutation?[[null,null,null,null,date,'replace','fixture',JSON.stringify({before,after})]]:[];
+ if(mutation)config[27]=[,,,,,,,'M238','999999','Incoming','Sales Assistant',1];
  const fixed=fast.map(r=>({...r,position:'Sales Assistant',...(mt&&r.id==='100006'?{liveStatus:'Tanpa target'}:{}),status:'EXTRA',share:0,targets:{amount:0,accessories:0,vas:0}}));
+ if(mutation)fixed.push({...sale("999999","Incoming",0),qty:0,invoices:0,status:"D047",position:"Sales Assistant",share:1,targets:{amount:1000,accessories:0,vas:0}});
  const calls={cached:0,committed:0,rebuilt:0};
  if(invalidCache)for(const row of fast)row.validation='MISMATCH';
  const next={NextRequest:class{constructor(url){this.nextUrl=url}},NextResponse:{json:(body,init={})=>({body,status:init.status||200,json:async()=>body})}};
  const loaded={exports:{}},mocks={
   '@/lib/daily-target-plan':planModule.exports,
+  '@/lib/m238-roster-history':rosterModule.exports,
   '@/lib/target-recovery':{},
   '@/lib/m238-daily-recovery-source':{loadDailyRecoveryRows:async()=>[]},
   'next/server':next,
   '@/lib/exchange-detail-store':{readExchangeState:async()=>({details:exchange?[[null,null,null,"CONFIRMED",null,date]]:[],legacy:[]})},
-  '@/lib/google-sheets':{getSheetRanges:async(_id,ranges)=>ranges[0].includes('Schedule weekly')?[weekly]:ranges[0].includes('Config!')?[config]:(calls.cached++,[fast.map(row=>refresh?{...row,amount:1}:row),weekly]),
-   getSheetRangesFresh:async()=>{calls.committed++;return [fast,weekly]}},
+  '@/lib/google-sheets':{getSheetRanges:async(_id,ranges)=>ranges[0].includes('Schedule weekly')?[weekly]:ranges[0].includes('Config!')?[config,dated]:(calls.cached++,[fast.map(row=>refresh?{...row,amount:1}:row),weekly]),
+   getSheetRangesFresh:async(_id,ranges)=>{if(ranges[0].includes('Config!'))return [config,dated];calls.committed++;return [fast,weekly]}},
   '@/lib/m238-fast-sales':{cacheFromValues:r=>r,isoDate:v=>v??date},
   '@/app/api/daily-fixed/route':{GET:async()=>{calls.rebuilt++;return next.NextResponse.json({date,staff:fixed,total:{amount:mt?1150:1000}})}}
  };
@@ -73,4 +80,16 @@ test('Refresh still rebuilds for exchange and an invalid SPW snapshot',async()=>
   assert.equal(data.dataSource,'daily-fixed');
   assert.equal(data.calls.rebuilt,1);
  }
+});
+
+
+for(const fresh of [false,true])test('replacement roster updates daily report without moving sales ('+(fresh?'live':'cache')+')',async()=>{
+ const data=await run({fresh,mutation:true}),byId=new Map(data.staff.map(p=>[p.id,p]));
+ assert.equal(byId.get('999999').name,'Incoming');
+ assert.equal(byId.get('999999').status,'D047');
+ assert.equal(byId.get('999999').amount,0);
+ assert.equal(byId.get('999999').targets.amount,1000);
+ assert.equal(byId.get('100001').amount,100);
+ assert.equal(byId.get('100001').targets.amount,0);
+ assert.equal(data.staff.reduce((sum,p)=>sum+p.amount,0),data.total.amount);
 });

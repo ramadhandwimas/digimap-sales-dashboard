@@ -43,3 +43,66 @@ export function applyRosterMutations<T extends {id:string;name:string;position:s
  }
  return next;
 }
+
+
+// Schedule identities, unlike sales, can follow a roster slot after a recorded
+// replacement. Resolve the event on the selected day, never from the current name.
+export type RosterShift={id:string;name:string;position:string;status:string};
+const rosterPeople=(rows:RosterCells)=>rows.filter(r=>text(r[0]).toUpperCase()==="M238"&&text(r[1])&&text(r[2])&&!/ONLINE/i.test(text(r[3]))&&!/(DIGIMAP|MAPEMALL)/i.test(text(r[2]).replace(/[^A-Z0-9]/gi,"")));
+const rosterIds=(rows:RosterCells)=>new Set(rosterPeople(rows).map(r=>text(r[1])));
+export function reconcileRosterDay<T extends RosterShift>(people:T[],records:RosterRecord[],date:string,create:(id:string,name:string,position:string,status:string)=>T,includeNewFrom?:string):T[]{
+ if(!records.length)return people;
+ let next=people.map(p=>({...p}));
+ const effective=records.filter(r=>r.effectiveDate<=date);
+ for(const event of effective){
+  const before=rosterIds(event.before),after=rosterIds(event.after);
+  // Only a genuine replacement in the same Config row carries that slot's
+  // existing shift. An unrelated new hire receives no inferred attendance.
+  for(let i=0;i<event.before.length;i++){
+   const oldId=text(event.before[i][1]),row=event.after[i],newId=text(row?.[1]);
+   if(!before.has(oldId)||after.has(oldId)||!after.has(newId)||before.has(newId))continue;
+   const old=next.find(p=>p.id===oldId);
+   const incoming=next.findIndex(p=>p.id===newId);
+   if(old&&incoming<0)next.push(create(newId,text(row[2]),text(row[3]),old.status));
+   else if(old&&incoming>=0&&!next[incoming].status&&old.status)next[incoming]={...next[incoming],status:old.status};
+  }
+  next=next.filter(p=>!before.has(p.id)||after.has(p.id));
+  if(includeNewFrom&&event.effectiveDate>=includeNewFrom){
+   for(const row of rosterPeople(event.after)){
+    const id=text(row[1]);
+    if(!before.has(id)&&!next.some(p=>p.id===id))next.push(create(id,text(row[2]),text(row[3]),""));
+   }
+  }
+ }
+ // The journal also protects days before a future mutation when a weekly
+ // sheet has already been refreshed. Unmanaged/manual DWs remain untouched.
+ const applicable=records.find(r=>r.effectiveDate>date)?.before??effective[effective.length-1]?.after;
+ if(!applicable)return next;
+ const known=new Set(records.flatMap(r=>[...rosterIds(r.before),...rosterIds(r.after)]));
+ const active=new Map(rosterPeople(applicable).map(r=>[text(r[1]),r]));
+ next=next.filter(p=>!known.has(p.id)||active.has(p.id)).map(p=>{
+  const row=active.get(p.id);
+  return row?{...p,name:text(row[2]),position:text(row[3])}:p;
+ });
+ // Prevent duplicate active IDs if an imported sheet has an old and new row.
+ const seen=new Set<string>();
+ return next.filter(p=>!p.id||(!seen.has(p.id)&&(seen.add(p.id),true)));
+}
+type WeekPerson={uid:string;id:string;name:string;position:string;shifts:string[]};
+type RosterWeek={start:string;people:WeekPerson[]};
+export function reconcileRosterWeek<T extends RosterWeek>(week:T,records:RosterRecord[],includeNewFrom=week.start):T{
+ if(!records.length)return week;
+ const byKey=new Map<string,WeekPerson>();
+ const create=(id:string,name:string,position:string,status:string)=>({uid:id,id,name,position,status});
+ for(let i=0;i<7;i++){
+  const d=new Date(week.start+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+i);
+  const day=d.toISOString().slice(0,10),rows=reconcileRosterDay(week.people.map(p=>({uid:p.uid,id:p.id,name:p.name,position:p.position,status:p.shifts[i]??""})),records,day,create,includeNewFrom);
+  for(const row of rows){
+   const key=row.id||row.uid;
+   const p=byKey.get(key)??{uid:row.uid,id:row.id,name:row.name,position:row.position,shifts:Array(7).fill("NONE")};
+   p.name=row.name;p.position=row.position;p.shifts[i]=row.status;
+   byKey.set(key,p);
+  }
+ }
+ return {...week,people:[...byKey.values()]};
+}

@@ -30,7 +30,7 @@ export default function StaffRosterSettings({onBusyChange,onChanged}:{onBusyChan
   if(!r.ok||!d.ok)throw Error(d.error||"Penyimpanan gagal.");
   if(d.preview){setNotice(d.message);setReview(false);return}
   if(!d.verified)throw Error("Penyimpanan belum terverifikasi. Muat ulang sebelum mencoba lagi.");
-  setReview(false);await load();setNotice(d.message);try{await onChanged?.()}catch{}
+  setReview(false);await load();setNotice(d.message);window.dispatchEvent(new Event("m238:data-activity"));try{await onChanged?.()}catch{}
  }catch(e){setError(e instanceof Error?e.message:"Penyimpanan belum terverifikasi.");setReview(false)}finally{active.current=false;setBusy(false);onBusyChange?.(false)}};
  if(loading&&!model)return <p role="status" className="m238-roster-status">Memuat staff dari Config…</p>;
  if(!model)return <div className="m238-roster"><p role="alert">{error}</p><button className="m238-roster-secondary" onClick={load}>Muat ulang</button></div>;
@@ -59,3 +59,4 @@ export default function StaffRosterSettings({onBusyChange,onChanged}:{onBusyChan
  </section>
 }
 export function DesktopStaffRosterSettings(){const[open,setOpen]=useState(false),[busy,setBusy]=useState(false);return open?<div className="space-y-3"><button className="m238-roster-secondary" disabled={busy} onClick={()=>setOpen(false)}><ArrowLeft size={16}/>Kembali ke Settings</button><StaffRosterSettings onBusyChange={setBusy}/></div>:<StaffRosterEntry desktop onOpen={()=>setOpen(true)}/>}
+

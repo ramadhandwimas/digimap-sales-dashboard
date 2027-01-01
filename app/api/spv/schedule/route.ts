@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {ensureSheet,getSheetRangesFresh,sheetReadRequest,sheetRequestOnce} from "@/lib/google-sheets";
-import {ROSTER_HISTORY_RANGE,rosterHistory,rosterBeforePeriod,applyRosterMutations} from "@/lib/m238-roster-history";
+import {ROSTER_HISTORY_RANGE,rosterHistory,rosterBeforePeriod,applyRosterMutations,reconcileRosterWeek} from "@/lib/m238-roster-history";
 import {isStoreSpv} from "@/lib/spv-access";
 import {addDays,dateValid,findScheduleWeeklyBlock,firstScheduleWeeklyBlock,initialSchedule,orderRoster,latestRecords,monday,scheduleWeeklyBlock,validateSchedule,ScheduleRecord} from "@/lib/spv-schedule";
 const MASTER="1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk",SOURCE="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
@@ -30,9 +30,15 @@ export async function GET(req:NextRequest){try{
  const normalized=records.map(r=>({...r,data:{...r.data,people:orderRoster(r.data.people,weekly)}}));
  const initialFor=(date:string)=>{
   const adapted=normalized.map(r=>r.data.start<date?{...r,data:{...r.data,people:applyRosterMutations(r.data.people,changes,r.data.start,date,(id,name,position)=>({uid:id,id,name,position,shifts:Array(7).fill("")}))}}:r);
-  return initialSchedule(weekly,date,peopleFor(date),adapted)
+  return reconcileRosterWeek(initialSchedule(weekly,date,peopleFor(date),adapted),changes)
  };
- return NextResponse.json({record:normalized.find(r=>r.data.start===start)||null,initial:initialFor(start),previous:normalized.find(r=>r.data.start===previousStart)?.data||initialFor(previousStart),syncTarget:WEEKLY_TAB,isolated:process.env.VERCEL_ENV!=="production"},{headers});
+ const saved=normalized.find(r=>r.data.start===start);
+ const adjusted=saved?reconcileRosterWeek(saved.data,changes,saved.updatedAt.slice(0,10)<start?saved.updatedAt.slice(0,10):start):null;
+ const rosterAdjusted=!!saved&&JSON.stringify(adjusted)!==JSON.stringify(saved.data);
+ const record=saved&&adjusted?{...saved,data:adjusted,status:adjusted.people.some(p=>p.shifts.some(v=>!v))?"DRAFT":saved.status}:null;
+ const previous=reconcileRosterWeek(normalized.find(r=>r.data.start===previousStart)?.data||initialFor(previousStart),changes);
+ const copySource=reconcileRosterWeek({...previous,start},changes,previousStart);
+ return NextResponse.json({record,initial:initialFor(start),previous,copySource,rosterAdjusted,syncTarget:WEEKLY_TAB,isolated:process.env.VERCEL_ENV!=="production"},{headers});
  }catch{return NextResponse.json({error:"Schedule belum dapat dibaca. Coba muat ulang; isian yang belum disimpan tetap di layar."},{status:503,headers})}}
 export async function POST(req:NextRequest){let release:(()=>Promise<void>)|undefined;try{
  const auth=await authorize(req);if("error"in auth)return NextResponse.json({error:auth.error},{status:auth.status,headers});
@@ -51,6 +57,12 @@ export async function POST(req:NextRequest){let release:(()=>Promise<void>)|unde
  const records=await read(auth.email,auth.key),existing=records.find(r=>r.data.start===data.start);
  if(existing?.revision===body.revision)return NextResponse.json({record:existing,syncTarget:existing!.status==="READY"?WEEKLY_TAB:null},{headers});
  if((existing?.revision||"")!==body.baseRevision)return NextResponse.json({error:"Schedule berubah di perangkat lain. Salin isianmu sebelum memuat versi terbaru.",conflict:true},{status:409,headers});
+ const [,dated=[]]=await getSheetRangesFresh(SOURCE,["Config!H28:L60",ROSTER_HISTORY_RANGE],auth.email,auth.key);
+ const changes=rosterHistory(dated),since=existing?.updatedAt.slice(0,10)||data.start;
+ const adjusted=reconcileRosterWeek(data,changes,since<data.start?since:data.start);
+ const fingerprint=(value:typeof data)=>JSON.stringify(value.people.map(p=>({id:p.id,uid:p.uid,name:p.name,position:p.position,shifts:p.shifts})).sort((a,b)=>a.uid.localeCompare(b.uid)));
+ if(fingerprint(adjusted)!==fingerprint(data))return NextResponse.json({error:"Roster staff berubah. Muat ulang Schedule sebelum menyimpan agar riwayat dan shift tidak tertimpa.",conflict:true},{status:409,headers});
+
  const metadata=await sheetReadRequest(MASTER,"?fields=sheets.properties",auth.email,auth.key);if(!metadata.ok)throw Error("Metadata gagal");
  const {sheets}=await metadata.json();const sheet=sheets.find((s:{properties:{title:string;sheetId:number;gridProperties?:{rowCount?:number}}})=>s.properties.title===TAB);if(!sheet)throw Error("Draft sheet missing");
  const record:ScheduleRecord={revision:body.revision,updatedAt:new Date().toISOString(),updatedBy:auth.session.name,status:body.status,data};
@@ -82,3 +94,4 @@ export async function POST(req:NextRequest){let release:(()=>Promise<void>)|unde
  if(!response.ok){if(response.status<500)release=cleanup;throw Error("Save failed")}
  release=undefined;return NextResponse.json({record,syncTarget:body.status==="READY"?WEEKLY_TAB:null},{headers});
  }catch{return NextResponse.json({error:"Penyimpanan belum terkonfirmasi. Isian tetap di layar; coba tombol simpan yang sama lagi."},{status:503,headers})}finally{if(release)await release().catch(()=>{})}}
+
