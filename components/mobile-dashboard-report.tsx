@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {staffOnDuty,dutyPending,type DutyRoster} from "@/lib/report-duty-roster";
-import {cxReminderPicture} from "@/lib/reminder-whatsapp";
+import {cxReminderPicture,feedbackReminderPicture} from "@/lib/reminder-whatsapp";
 import ReminderPhotoShare from "@/components/reminder-photo-share";
 import {ChevronRight,Copy,FileDown,FileSpreadsheet,RefreshCw,Share2,X} from "lucide-react";
 import dynamic from "next/dynamic";
@@ -236,11 +236,12 @@ function FeedbackView({data,period,activeRange}:{data:Feedback;staff:Staff[];per
  const submitted=new Set(rows.map(r=>String(r.staffId)));
  const required=dailyStaff.filter(s=>{const target=Number(s.targets?.amount||s.target||0);return target>0&&Number(s.amount||0)<target});
  const missing=required.filter(s=>!submitted.has(String(s.id)));
+ const reminderPhoto=feedbackReminderPicture(selectedDate,missing,verified&&!busy);
  const achieved=dailyStaff.filter(s=>{const target=Number(s.targets?.amount||s.target||0);return target>0&&Number(s.amount||0)>=target});
  return <div className="m238m-stack">
   <Card className="m238m-feedback-date-card"><div><strong>Feedback Per Tanggal</strong><span>Pilih tanggal yang ingin direview</span></div><input type="date" value={selectedDate} max={today()} min={activeRange?.from} onChange={e=>setSelectedDate(e.target.value)}/></Card>
   {busy?<div className="m238m-refreshing"><RefreshCw size={14} className="spin"/> Memuat roster harian…</div>:null}
-  <Card className={!verified||missing.length?"m238m-warning-card":"m238m-success-card"}><div className="m238m-copy-head"><strong>Reminder Feedback</strong><b>{busy?"…":!verified?"Belum terverifikasi":missing.length?missing.length+" belum isi":"Lengkap"}</b></div>{busy?<p>Memuat status staff…</p>:!verified?<p>{error||"Schedule belum dapat diverifikasi."}</p>:missing.length?<><p>Staff belum achieve yang masih wajib feedback:</p><ol style={{margin:"8px 0 0",paddingLeft:22}}>{missing.map(x=><li key={String(x.id)} style={{margin:"4px 0"}}>{x.name}</li>)}</ol></>:<p>Semua staff yang belum achieve pada tanggal ini sudah mengisi feedback.</p>}</Card>
+  <Card className={!verified||missing.length?"m238m-warning-card":"m238m-success-card"}><div className="m238m-copy-head"><strong>Reminder Feedback</strong><b>{busy?"…":!verified?"Belum terverifikasi":missing.length?missing.length+" belum isi":"Lengkap"}</b></div>{busy?<p>Memuat status staff…</p>:!verified?<p>{error||"Schedule belum dapat diverifikasi."}</p>:missing.length?<><p>Staff belum achieve yang masih wajib feedback:</p><ol style={{margin:"8px 0 0",paddingLeft:22}}>{missing.map(x=><li key={String(x.id)} style={{margin:"4px 0"}}>{x.name}</li>)}</ol>{reminderPhoto?<ReminderPhotoShare data={reminderPhoto}/>:null}</>:<p>Semua staff yang belum achieve pada tanggal ini sudah mengisi feedback.</p>}</Card>
   <div className="m238m-grid"><Metric label="Wajib Feedback" value={verified?num.format(required.length):"—"} sub="Staff masuk belum achieve"/><Metric label="Sudah Isi" value={verified?num.format(required.filter(s=>submitted.has(String(s.id))).length):"—"}/><Metric label="Belum Isi" value={verified?num.format(missing.length):"—"}/><Metric label="Achieve" value={verified?num.format(achieved.length):"—"} sub="Tidak wajib feedback"/></div>
   {error?<Card className="m238m-error">{error}</Card>:null}
   {compiled?<Card className="m238m-compiled-feedback"><div className="m238m-copy-head"><strong>Compile Feedback Store</strong><span>{rows.length} feedback</span></div><p>{compiled}</p></Card>:null}

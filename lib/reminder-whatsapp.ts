@@ -14,6 +14,13 @@ export function cxReminderPicture(date:string,missing:readonly {name:string}[],v
  return {title:"REMINDER CX & NEW MEMBER",date:displayDate(date),count:names.length+" staff belum isi",filename:"M238-Reminder-CX-"+date+".png",
   sections:[{title:"Staff terjadwal masuk yang belum isi",rows:names.map(name=>({name}))}]};
 }
+export function feedbackReminderPicture(date:string,missing:readonly {name:string}[],verified:boolean):ReminderPhotoData|null{
+ if(!verified||!missing.length)return null;
+ const names=missing.map(row=>clean(row.name)).filter(Boolean);
+ if(!names.length)return null;
+ return {title:"REMINDER FEEDBACK",date:displayDate(date),count:names.length+" staff belum isi",filename:"M238-Reminder-Feedback-"+date+".png",
+  sections:[{title:"Staff masuk belum achieve dan wajib feedback",rows:names.map(name=>({name}))}]};
+}
 export function lobReminderPicture(summary:MissingLobSummary|null,verified:boolean):ReminderPhotoData|null{
  if(!verified||!summary)return null;
  const champions=summary.rows.filter(row=>row.on.length);
