@@ -274,7 +274,7 @@ function Bar({
   );
 }
 
-export default function DashboardV3() {
+export default function DashboardV3({legacyDesktop=false}:{legacyDesktop?:boolean}) {
   const [tab, setTab] = useState("dashboard"),
     [period, setPeriod] = useState(
       currentPeriod(),
@@ -527,8 +527,13 @@ fileRef = useRef<HTMLInputElement>(null),
         icon: LayoutDashboard,
         items: [
           { key: "dashboard", label: "Overview", icon: LayoutDashboard },
+          ...(legacyDesktop ? [
+            { key: "daily", label: "Daily Sales", icon: TrendingUp },
+            { key: "daily-summary", label: "Daily Summary", icon: ClipboardList },
+          ] : []),
           { key: "staff", label: "Staff Performance", icon: Users },
           { key: "incentive", label: "Est. Incentive", icon: WalletCards },
+          ...(legacyDesktop ? [{ key: "soh", label: "SOH", icon: PackageSearch }] : []),
         ],
       },
       {
@@ -549,14 +554,23 @@ fileRef = useRef<HTMLInputElement>(null),
         key: "kasir",
         label: "Kasir",
         icon: CreditCard,
-        items: [], // Kasir uses its compact, nested menu below.
+        // Keep newly added operations reachable without relocating the classic pages.
+        items: legacyDesktop ? [
+          { key: "transaction-queue", label: "Antrean Transaksi", icon: CreditCard, href: "/transaction-queue?from=kasir&view=queue" },
+          { key: "cashier-spw", label: "Upload SPW", icon: Upload },
+          { key: "cashier-cutoff", label: "Cut Off Data", icon: ClipboardCheck },
+          { key: "cashier-exchange", label: "Exchange / Cancel", icon: FileSpreadsheet },
+          { key: "cashier-compile", label: "Compile Data M996", icon: FileSpreadsheet },
+          { key: "cashier-labels", label: "Tom & Jerry", icon: Tag, href: "/tom-jerry" },
+          { key: "cashier-spw-clear", label: "Clear SPW (Admin)", icon: ClipboardCheck },
+        ] : [], // Classic mobile keeps its existing compact menu.
       },
       {
         key: "stock-tools",
         label: "Stok Toko",
         icon: PackageSearch,
         items: [
-          { key: "soh", label: "SOH", icon: PackageSearch },
+          ...(!legacyDesktop ? [{ key: "soh", label: "SOH", icon: PackageSearch }] : []),
           { key: "cashier-soh-upload", label: "Upload SOH", icon: Upload },
           { key: "cashier-stock-request", label: "Stock Request MD", icon: FileSpreadsheet },
           { key: "cashier-soh-clear", label: "Clear SOH (Admin)", icon: ClipboardCheck },
@@ -567,6 +581,12 @@ fileRef = useRef<HTMLInputElement>(null),
         label: "Administrasi",
         icon: ClipboardCheck,
         items: [
+          ...(legacyDesktop ? [
+            { key: "mading", label: "Mading", icon: FileSpreadsheet },
+            { key: "bnpl", label: "BNPL & Trade-In", icon: CreditCard },
+            { key: "promo-board", label: "Promo Board", icon: Tag, href: "/promo-board" },
+            { key: "price-ticket", label: "Price Ticket", icon: FileSpreadsheet, href: "/price-ticket" },
+          ] : []),
           {
             key: "checklist-spv",
             label: "Checklist Store - SPV",
@@ -581,6 +601,7 @@ fileRef = useRef<HTMLInputElement>(null),
             href: "https://forms.cloud.microsoft/pages/responsepage.aspx?id=iAw5Rakbn0eYpYaKADRxVqklIyFb72JDrV7GtVMqEcNUQVpVV1hBVTdHTDVDWVlMRkE0V0lRVDQySS4u&route=shorturl",
             external: true,
           },
+          ...(legacyDesktop ? [{ key: "price-upload", label: "Upload Data", icon: Upload, href: "/price-upload" }] : []),
         ],
       },
       {
@@ -615,6 +636,10 @@ fileRef = useRef<HTMLInputElement>(null),
         ],
       },
     ] as const,
+    // Preserve the pre-Kasir desktop order; append newer operation groups.
+    visibleNavGroups = legacyDesktop
+      ? [navGroups[0], navGroups[1], navGroups[4], navGroups[5], navGroups[2], navGroups[3], navGroups[6]]
+      : navGroups,
     sidebarGroupIconColor = {
       dashboard: "text-sky-400",
       "target-focus": "text-violet-400",
@@ -710,7 +735,7 @@ fileRef = useRef<HTMLInputElement>(null),
             </div>
           </div>
           <nav className="space-y-2 px-3 pb-4">
-            {navGroups.map((group) => {
+            {visibleNavGroups.map((group) => {
               const GroupIcon = group.icon,
                 opened = openGroups[group.key];
               return (
@@ -766,7 +791,7 @@ fileRef = useRef<HTMLInputElement>(null),
                   </button>
                   {opened ? (
                     <div className="mt-2 ml-4 space-y-1 border-l border-white/10 pl-3 lg:ml-0 lg:mt-1 lg:border-l-0 lg:pl-0">
-                      {group.key === "kasir" ? <CashierSidebarMenu activeKey={tab} iconColor={sidebarItemIconColor} onSelect={item=>{
+                      {group.key === "kasir" && !legacyDesktop ? <CashierSidebarMenu activeKey={tab} iconColor={sidebarItemIconColor} onSelect={item=>{
                         if(item.href) window.location.href=item.href;
                         else if(!item.key.startsWith("cashier-")) setTab(item.key);
                       }}/> : group.items.map((item) => {
@@ -775,7 +800,7 @@ fileRef = useRef<HTMLInputElement>(null),
                           <button
                             key={item.key}
                             onClick={() => {
-                              if ("href" in item) {
+                              if ("href" in item && typeof item.href === "string") {
                                 if ("external" in item && item.external)
                                   window.open(
                                     item.href,
@@ -2504,3 +2529,4 @@ function SettingsPage({
     </div>
   );
 }
+

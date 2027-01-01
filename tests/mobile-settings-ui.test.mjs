@@ -214,18 +214,15 @@ test('Kasir/Settings/Stok have one menu location for operational tools; routes a
   await act(async()=>view.root.findByProps({'aria-label':'Kembali ke Kasir'}).props.onClick());
  }finally{await act(async()=>view.unmount())}
 });
-test('desktop Settings no longer contains upload or label shortcuts; each relocated menu is mapped to a real tool',()=>{
+test('classic-mobile Settings and Kasir keep their current shortcuts; desktop legacy routes use current tools',()=>{
  const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
  const settings=read('components/m238-settings-enhancer.tsx');
- assert.match(settings,/const tabs:Tab\[\]=\["general","appearance","operations","system"\]/);
- assert.doesNotMatch(settings,/AccessoryPricelistUpload|DataCopasRepair|VasPricelistUpload/);
- const dashboard=read('components/dashboard-v3.tsx');
- const nav=dashboard.slice(dashboard.indexOf('navGroups = ['),dashboard.indexOf('sidebarGroupIconColor =')).replace('items: [], // Kasir uses its compact, nested menu below.',read('components/cashier-sidebar-menu.tsx'));
- for(const label of ['Upload SPW','Perbarui Master Device','Perbarui Master Aksesoris','Perbarui Master VAS','Perbaiki Data Copas','Tom & Jerry','SOH','BNPL & Trade-In','Upload Data','Clear SPW (Admin)','Clear SOH (Admin)','Upload SOH','Stock Request MD','Mading'])assert.equal(nav.split('label: "'+label+'"').length-1,1,label);
- assert.doesNotMatch(nav,/label: "Data Upload"|label: "Promo Board"|label: "No Exchange Invoice"|label: "Cek Invoice Exchange\/Cancel"/);
- assert.equal(nav.split('label: "Exchange / Cancel"').length-1,1);
- assert.ok(nav.indexOf('label: "Kasir"') < nav.indexOf('label: "Mading"') && nav.indexOf('label: "Mading"') < nav.indexOf('label: "Stok Toko"'));
- assert.ok(nav.indexOf('label: "Perbarui Master VAS"') < nav.indexOf('label: "Perbaiki Data Copas"'));
+ assert.match(settings,/legacyDesktop\?\["general","appearance","pricelist","vas-pricelist","device-pricelist","copas","operations","system"\]:\["general","appearance","operations","system"\]/);
+ const dashboard=read('components/dashboard-v3.tsx'),cashier=read('components/cashier-sidebar-menu.tsx');
+ assert.match(dashboard,/group.key === "kasir" && !legacyDesktop \? <CashierSidebarMenu/);
+ for(const label of ['Upload SPW','Perbarui Master Device','Perbarui Master Aksesoris','Perbarui Master VAS','Perbaiki Data Copas','Tom & Jerry','BNPL & Trade-In','Upload Data','Clear SPW (Admin)','Mading','Exchange / Cancel'])assert.equal(cashier.split('label: "'+label+'"').length-1,1,label);
+ assert.doesNotMatch(cashier,/label: "No Exchange Invoice"|label: "Cek Invoice Exchange\/Cancel"/);
+ assert.ok(cashier.indexOf('label: "Perbarui Master VAS"') < cashier.indexOf('label: "Perbaiki Data Copas"'));
  assert.doesNotMatch(dashboard.slice(dashboard.indexOf('function SettingsPage')),/href="\/tom-jerry"/);
  const route=read('components/inline-dashboard-views.tsx'),tool=read('components/desktop-cashier-tool.tsx');
  for(const [label,key] of [['Perbaiki Data Copas','cashier-copas-repair'],['Exchange / Cancel','cashier-exchange'],['Upload SOH','cashier-soh-upload'],['Clear SOH (Admin)','cashier-soh-clear'],['Stock Request MD','cashier-stock-request'],['Clear SPW (Admin)','cashier-spw-clear']]){
@@ -261,3 +258,4 @@ test("Kasir removes duplicate Daily Sales, opens Antrean tab, and preserves retu
   await act(async()=>view.root.findByProps({"aria-label":"Kembali ke More"}).props.onClick());assert.ok(button(view,"Kasir"));assert.equal(button(view,"Price Ticket"),undefined);
  }finally{window.location=saved;if(view)await act(async()=>view.unmount())}
 });
+

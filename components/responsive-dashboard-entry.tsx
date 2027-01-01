@@ -42,8 +42,9 @@ export default function ResponsiveDashboardEntry(){
   },[]);
 
   if(mobile===null)return <Boot/>;
-  if(!mobile)return <><DesktopDashboard/></>;
+  if(!mobile)return <><DesktopDashboard key="desktop" legacyDesktop/></>;
 
   if(mobileView==="new")return <><MobileDashboard/></>;
-  return <><DesktopDashboard/></>;
+  return <><DesktopDashboard key="classic-mobile"/></>;
 }
+

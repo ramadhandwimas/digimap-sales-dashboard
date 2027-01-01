@@ -20,10 +20,10 @@ import NativeViewHeadingDedup from "@/components/native-view-heading-dedup";
 import YtdLobGrowthEnhancer from "@/components/ytd-lob-growth-enhancer";
 import M238MotionSystem from "@/components/m238-motion-system";
 
-export default function DesktopDashboardShell() {
+export default function DesktopDashboardShell({legacyDesktop=false}:{legacyDesktop?:boolean}) {
   return (
     <DashboardFetchGuard>
-      <DashboardV3 />
+      <DashboardV3 legacyDesktop={legacyDesktop} />
       <DashboardEnhancements />
       <InlineDashboardViews />
       <StaffPerformanceRange />
@@ -31,7 +31,7 @@ export default function DesktopDashboardShell() {
       <M238AppleUI />
       <M238VasInlineFormat />
       <DailySalesAlerts />
-      <M238SettingsEnhancer />
+      <M238SettingsEnhancer legacyDesktop={legacyDesktop} />
       <M238ThemePersistence />
       <M238StokanMenu />
       <ManualTargetFocus />
@@ -44,3 +44,4 @@ export default function DesktopDashboardShell() {
     </DashboardFetchGuard>
   );
 }
+
