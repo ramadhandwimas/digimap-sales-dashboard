@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import ts from 'typescript';
 const mod={exports:{}};
 new Function('module','exports',ts.transpileModule(fs.readFileSync(new URL('../lib/m238-roster-history.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(mod,mod.exports);
-const {normalizeRoster,reconcileRosterDay,reconcileRosterWeek,rosterHistory}=mod.exports;
+const {normalizeRoster,reconcileRosterDay,reconcileRosterWeek,rosterHistory,weeklyDayIndex}=mod.exports;
 const old=['M238','100001','Old','Sales Assistant',1],incoming=['M238','100002','New','Sales Assistant',1],additional=['M238','100003','Additional','Cashier',1];
 const before=normalizeRoster([old]),after=normalizeRoster([incoming]);
 const event={effectiveDate:'2027-01-01',operation:'replace',actor:'fixture',before,after};
@@ -38,3 +38,24 @@ test('same-date chained replacement respects saved journal order',()=>{
  assert.deepEqual(reconcileRosterDay([oldShift],rosterHistory(journal),'2027-01-01',create),[create('100003','Additional','Cashier','D047')]);
 });
 test('no roster journal means unchanged schedule',()=>assert.equal(reconcileRosterWeek(week,[]),week));
+
+test('December 28–January 3 header resolves Jan 1 and both sides of year-end',()=>{
+ const days=[28,29,30,31,1,2,3];
+ assert.equal(weeklyDayIndex('2027-01-01',12,days),4);
+ assert.equal(weeklyDayIndex('2026-12-31',12,days),3);
+ assert.equal(weeklyDayIndex('2026-12-01',12,days),-1);
+ assert.equal(weeklyDayIndex('2027-01-01',12,days,2025),-1);
+ assert.equal(weeklyDayIndex('2027-02-01',1,[25,26,27,28,29,30,31]),-1);
+});
+
+test('published year-end schedule retains replacement staff and holiday codes',()=>{
+ const schedule={exports:{}};
+ new Function('module','exports',ts.transpileModule(fs.readFileSync(new URL('../lib/spv-schedule.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(schedule,schedule.exports);
+ const {importSchedule,summaryShifts}=schedule.exports;
+ const rows=[['Desember','','',28,29,30,31,1,2,3],['NIK','Name','Rank'],
+  ['100002','New','Sales Assistant','OFF','D2274','D2275','D2276','D2274','D047','D103'],['CUTI']];
+ const imported=importSchedule(rows,'2026-12-28',[{uid:'100001',id:'100001',name:'Old',position:'Sales Assistant'}]);
+ const result=reconcileRosterWeek(imported,[event]);
+ assert.deepEqual(result.people.find(p=>p.id==='100002').shifts,['NONE','NONE','NONE','NONE','D2274','D047','D103']);
+ assert.ok(summaryShifts(result).some(([code])=>code==='D2274'));
+});

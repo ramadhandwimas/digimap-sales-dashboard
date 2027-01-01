@@ -14,36 +14,43 @@ const schedule=[['NOVEMBER','','',1,2,3,4,5,6,7],['NIK','NAME','POSITION'],
  ['100003','Training seller','Sales Assistant','TRAINING','TRAINING','TRAINING','TRAINING','TRAINING'],
  ['100004','Bagas','Sales Assistant','OFF','OFF','OFF','OFF','OFF']];
 function sale(id,name,amount){return {date,id,name,store:'M238',amount,qty:1,invoices:1,iphone:1,validation:'MATCH'}}
-async function run({fresh=false,refresh=false,weekly=schedule,mt=false,exchange=false,invalidCache=false,mutation=false}={}){
+async function run({fresh=false,refresh=false,weekly=schedule,mt=false,exchange=false,invalidCache=false,mutation=false,crossYear=false,soldOnly=false,share=false}={}){
+ const selectedDate=crossYear?'2027-01-01':date;
+ if(crossYear)weekly=[['Desember','','',28,29,30,31,1,2,3],['NIK','Name','Rank'],
+  ['999999','Incoming','Sales Assistant','OFF','D2274','D2274','D2276','D2274','D103','D047'],
+  ['100001','Active','Sales Assistant','D2274','D2274','D2276','D2276','D2274','D047','D103'],
+  ['100004','Bagas','Sales Assistant','D2276','OFF','D2274','D2274','D2276','D103','D047'],
+  ['100003','Training seller','Sales Assistant','TRAINING','TRAINING','TRAINING','TRAINING','TRAINING','TRAINING','TRAINING']];
  const fast=[sale('100001','Active',100),sale('100002','Sekar',200),sale('100003','Training seller',300),sale('100005','Outside roster',400)];
- const config=Array.from({length:31},()=>[]);config[0][22]='kamis';config[0][23]=1000;
+ const config=Array.from({length:31},()=>[]);config[0][22]=crossYear?'jumat':'kamis';config[0][23]=1000;
  config[27]=[,,,,,,,'M238','100001','Active','Sales Assistant',1];
  if(mt){fast.push(sale('100006','Training MT',150));config[28]=[,,,,,,,'M238','100006','Training MT','MT',0]}
  const before=rosterModule.exports.normalizeRoster([['M238','100001','Active','Sales Assistant',1],['M238','100004','Bagas','Sales Assistant',0]]);
  const after=rosterModule.exports.normalizeRoster([['M238','999999','Incoming','Sales Assistant',1],['M238','100004','Bagas','Sales Assistant',0]]);
- const dated=mutation?[[null,null,null,null,date,'replace','fixture',JSON.stringify({before,after})]]:[];
+ const dated=mutation?[[null,null,null,null,selectedDate,'replace','fixture',JSON.stringify({before,after})]]:[];
  if(mutation)config[27]=[,,,,,,,'M238','999999','Incoming','Sales Assistant',1];
  const fixed=fast.map(r=>({...r,position:'Sales Assistant',...(mt&&r.id==='100006'?{liveStatus:'Tanpa target'}:{}),status:'EXTRA',share:0,targets:{amount:0,accessories:0,vas:0}}));
- if(mutation)fixed.push({...sale("999999","Incoming",0),qty:0,invoices:0,status:"D047",position:"Sales Assistant",share:1,targets:{amount:1000,accessories:0,vas:0}});
+ if(mutation&&!soldOnly)fixed.push({...sale("999999","Incoming",0),qty:0,invoices:0,status:"D047",position:"Sales Assistant",share:1,targets:{amount:1000,accessories:0,vas:0}});
+ if(crossYear){for(const r of fast)r.date=selectedDate;for(const r of fixed)r.date=selectedDate;}
  const calls={cached:0,committed:0,rebuilt:0};
  if(invalidCache)for(const row of fast)row.validation='MISMATCH';
  const next={NextRequest:class{constructor(url){this.nextUrl=url}},NextResponse:{json:(body,init={})=>({body,status:init.status||200,json:async()=>body})}};
  const loaded={exports:{}},mocks={
   '@/lib/daily-target-plan':planModule.exports,
   '@/lib/m238-roster-history':rosterModule.exports,
-  '@/lib/target-recovery':{},
+  '@/lib/target-recovery':{buildTargetRecovery:()=>null},
   '@/lib/m238-daily-recovery-source':{loadDailyRecoveryRows:async()=>[]},
   'next/server':next,
-  '@/lib/exchange-detail-store':{readExchangeState:async()=>({details:exchange?[[null,null,null,"CONFIRMED",null,date]]:[],legacy:[]})},
+  '@/lib/exchange-detail-store':{readExchangeState:async()=>({details:exchange?[[null,null,null,"CONFIRMED",null,selectedDate]]:[],legacy:[]})},
   '@/lib/google-sheets':{getSheetRanges:async(_id,ranges)=>ranges[0].includes('Schedule weekly')?[weekly]:ranges[0].includes('Config!')?[config,dated]:(calls.cached++,[fast.map(row=>refresh?{...row,amount:1}:row),weekly]),
-   getSheetRangesFresh:async(_id,ranges)=>{if(ranges[0].includes('Config!'))return [config,dated];calls.committed++;return [fast,weekly]}},
+   getSheetRangesFresh:async(_id,ranges)=>{if(ranges[0].includes('Config!'))return [config,dated];if(ranges[0].includes('Schedule weekly'))return [weekly];calls.committed++;return [fast,weekly]}},
   '@/lib/m238-fast-sales':{cacheFromValues:r=>r,isoDate:v=>v??date},
-  '@/app/api/daily-fixed/route':{GET:async()=>{calls.rebuilt++;return next.NextResponse.json({date,staff:fixed,total:{amount:mt?1150:1000}})}}
+  '@/app/api/daily-fixed/route':{GET:async()=>{calls.rebuilt++;return next.NextResponse.json({date:selectedDate,staff:fixed,total:{amount:mt?1150:1000}})}}
  };
  new Function('require','module','exports',code)(id=>{if(!(id in mocks))throw Error(id);return mocks[id]},loaded,loaded.exports);
  const oldEmail=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,oldKey=process.env.GOOGLE_PRIVATE_KEY;
  process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL='fixture';process.env.GOOGLE_PRIVATE_KEY='fixture';
- const url=new URL(`https://example.test/api/daily-fast?date=${date}${fresh?'&fresh=1':''}${refresh?'&refresh=1':''}`);url.clone=()=>new URL(url);
+ const url=new URL(`https://example.test/api/daily-fast?date=${selectedDate}${fresh?'&fresh=1':''}${refresh?'&refresh=1':''}${share?'&share=1':''}`);url.clone=()=>new URL(url);
  try{const {body}=await loaded.exports.GET({nextUrl:url});return {...body,calls}}
  finally{if(oldEmail===undefined)delete process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;else process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL=oldEmail;if(oldKey===undefined)delete process.env.GOOGLE_PRIVATE_KEY;else process.env.GOOGLE_PRIVATE_KEY=oldKey}
 }
@@ -92,4 +99,20 @@ for(const fresh of [false,true])test('replacement roster updates daily report wi
  assert.equal(byId.get('100001').amount,100);
  assert.equal(byId.get('100001').targets.amount,0);
  assert.equal(data.staff.reduce((sum,p)=>sum+p.amount,0),data.total.amount);
+});
+
+test('Jan 1 live share restores unsold scheduled staff and allocates the whole target after mutation',async()=>{
+ const data=await run({crossYear:true,share:true,exchange:true,mutation:true,soldOnly:true}),byId=new Map(data.staff.map(p=>[p.id,p]));
+ assert.equal(data.dataSource,'daily-fixed');
+ assert.equal(byId.get('999999').status,'D2274');
+ assert.equal(byId.get('999999').amount,0);
+ assert.ok(byId.get('999999').targets.amount>0);
+ assert.equal(byId.get('100004').status,'D2276');
+ assert.equal(byId.get('100004').amount,0);
+ assert.ok(byId.get('100004').targets.amount>0);
+ assert.equal(byId.get('100001').amount,100);
+ assert.equal(byId.get('100001').targets.amount,0);
+ assert.equal(byId.get('100001').status,'EXTRA');
+ assert.equal(data.staff.reduce((sum,p)=>sum+p.targets.amount,0),1000);
+ assert.equal(data.staff.reduce((sum,p)=>sum+p.amount,0),1000);
 });

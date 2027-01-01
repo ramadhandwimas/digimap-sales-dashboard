@@ -3,6 +3,7 @@ export const SHIFTS = [
   ["D093", "13.00–21.00"], ["D103", "14.00–22.00"], ["FULL", "Full"],
   ["OFF", "OFF"], ["CUTI", "Cuti"], ["RO", "RO"], ["SAKIT", "Sakit"],
   ["MEETING", "Meeting"], ["TRAINING", "Training"], ["TRAINING_IPHONE", "Training iPhone for You"],
+  ["D2274", "09.00–16.30"], ["D2275", "12.00–19.30"], ["D2276", "14.30–22.00"], ["JEDA", "Jeda"],
   ["NONE", "Tidak dijadwalkan"],
 ] as const;
 export const DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
@@ -36,7 +37,7 @@ export function personCounts(p:SchedulePerson){return ["D047","D103","D083"].map
 export function shiftCounts(s:Schedule,code:string){return DAYS.map((_,i)=>s.people.filter(p=>p.shifts[i]===code).length)}
 export function shiftText(code:string){return code==="NONE"?"—":code==="TRAINING_IPHONE"?"TR IPHONE":code||"Belum diisi"}
 export function roleColor(role:string){return /SPV|SUPERVISOR|^ST$|^MT$/i.test(role)?"#a4c2f4":/cashier|kasir/i.test(role)?"#ea9999":"#ffd966"}
-export function shiftColor(code:string){return ({D047:"#93c47d",D072:"#f1c232",D083:"#f1c232",D093:"#ea9999",D103:"#00ccff",FULL:"#ea9999",OFF:"#ff0000",CUTI:"#a4c2f4",TRAINING:"#00ffff",TRAINING_IPHONE:"#ff00ff",NONE:"#000000"} as Record<string,string>)[code]||"#eee"}
+export function shiftColor(code:string){return ({D047:"#93c47d",D072:"#f1c232",D083:"#f1c232",D093:"#ea9999",D103:"#00ccff",D2274:"#93c47d",D2275:"#f1c232",D2276:"#00ccff",JEDA:"#eee",FULL:"#ea9999",OFF:"#ff0000",CUTI:"#a4c2f4",TRAINING:"#00ffff",TRAINING_IPHONE:"#ff00ff",NONE:"#000000"} as Record<string,string>)[code]||"#eee"}
 const months=["JANUARI","FEBRUARI","MARET","APRIL","MEI","JUNI","JULI","AGUSTUS","SEPTEMBER","OKTOBER","NOVEMBER","DESEMBER"];
 /** Imports exact date columns, keeping empty cells unresolved instead of assuming attendance. */
 export function importSchedule(rows:unknown[][],start:string,roster:Omit<SchedulePerson,"shifts">[]):Schedule{
@@ -72,13 +73,17 @@ export function latestRecords(rows:unknown[][]):ScheduleRecord[]{
 /** Store/channel accounts are not people and never belong in staffing. */
 export function isScheduleStaff(name:string){return !/(DIGIMAP|MAPEMALL)/.test(name.toUpperCase().replace(/[^A-Z0-9]/g,""))}
 export const SUMMARY_SHIFTS=SHIFTS.slice(0,8);
+export function summaryShifts(s:Schedule){
+ const holiday=SHIFTS.filter(([code])=>/^D227[456]$/.test(code)&&s.people.some(p=>p.shifts.includes(code)));
+ return [...SUMMARY_SHIFTS.slice(0,5),...holiday,...SUMMARY_SHIFTS.slice(5)];
+}
 export function scheduleWeeklyBlock(s:Schedule):unknown[][]{
  const width=16,blank=()=>Array(width).fill("");
  const notes=blank();s.dayNotes.forEach((note,index)=>{notes[index+3]=note});
  const header=blank(),first=new Date(s.start+"T12:00:00Z");header[0]=months[first.getUTCMonth()][0]+months[first.getUTCMonth()].slice(1).toLowerCase();dates(s.start).forEach((date,index)=>{header[index+3]=Number(date.slice(8))});
  const columns=["NIK","Name","Rank","Mon","Tue","Wed","Thu","Fri","Sat","Sun","D047","D103","D083","X&C","MT & TR",""];
  const people=s.people.map(p=>{const row=blank(),counts=personCounts(p);row[0]=p.id;row[1]=p.name;row[2]=p.position;p.shifts.forEach((shift,index)=>{row[index+3]=shift==="NONE"?"":shift});counts.forEach((count,index)=>{row[index+10]=count});return row});
- const totals=SUMMARY_SHIFTS.map(([code,label],index)=>{const row=blank();row[0]=/^D\d{3}$/.test(code)?`${code} (${label.replace("–"," - ")})`:code;shiftCounts(s,code).forEach((count,day)=>{row[day+3]=count});if(index===0){row[11]="";row[12]="Training Iphone for You"}else if(index===1){row[11]="";row[12]="TRAINING"}return row});
+ const totals=summaryShifts(s).map(([code,label],index)=>{const row=blank();row[0]=/^D\d{3,4}$/.test(code)?`${code} (${label.replace("–"," - ")})`:code;shiftCounts(s,code).forEach((count,day)=>{row[day+3]=count});if(index===0){row[11]="";row[12]="Training Iphone for You"}else if(index===1){row[11]="";row[12]="TRAINING"}return row});
  return[notes,header,columns,...people,...totals];
 }
 export function findScheduleWeeklyBlock(rows:unknown[][],start:string){
@@ -118,3 +123,4 @@ export function initialSchedule(rows:unknown[][],start:string,roster:Omit<Schedu
  if(prior)imported.people=people.map(p=>imported.people.find(i=>i.uid===p.uid)||{...p,shifts:Array(7).fill("")});
  imported.people=orderRoster(imported.people,rows);return imported;
 }
+

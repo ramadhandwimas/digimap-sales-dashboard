@@ -106,3 +106,19 @@ export function reconcileRosterWeek<T extends RosterWeek>(week:T,records:RosterR
  }
  return {...week,people:[...byKey.values()]};
 }
+
+// Weekly headers name the START month (e.g. December 28–January 3).
+// Use actual UTC calendar arithmetic so the two readers agree across year-end.
+export function weeklyDayIndex(date:string,month:number,days:number[],explicitYear?:number){
+ if(!month||days.length!==7||!days.includes(Number(date.slice(8))))return -1;
+ const year=Number(date.slice(0,4));
+ for(const startYear of explicitYear?[explicitYear]:[year-1,year,year+1]){
+  const start=new Date(Date.UTC(startYear,month-1,days[0],12));
+  if(start.getUTCMonth()!==month-1)continue;
+  const columns=days.map((_,i)=>{const d=new Date(start);d.setUTCDate(d.getUTCDate()+i);return d});
+  if(!columns.every((d,i)=>d.getUTCDate()===days[i]))continue;
+  const found=columns.findIndex(d=>d.toISOString().slice(0,10)===date);
+  if(found>=0)return found;
+ }
+ return -1;
+}

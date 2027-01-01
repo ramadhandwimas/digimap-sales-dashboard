@@ -1,4 +1,4 @@
-import {Schedule,dates,rangeLabel,personCounts,shiftCounts,roleColor,shiftColor,SUMMARY_SHIFTS,validateSchedule} from "./spv-schedule";
+import {Schedule,dates,rangeLabel,personCounts,shiftCounts,roleColor,shiftColor,summaryShifts,validateSchedule} from "./spv-schedule";
 /** Spreadsheet layout follows the store's reference, without moving the month, day notes or legend. */
 export async function schedulePicture(value:Schedule):Promise<File>{
  const s=validateSchedule(value,true),columns=[150,360,160,...Array(7).fill(144),104,104,104,104,104],x=[0];for(const w of columns)x.push(x[x.length-1]+w);
@@ -9,7 +9,7 @@ export async function schedulePicture(value:Schedule):Promise<File>{
  const noteCells:{index:number;span:number;value:string}[]=[];for(let i=0;i<7;i++){const span=s.dayNotes[i]&&i<6&&!s.dayNotes[i+1]?2:1;noteCells.push({index:i,span,value:s.dayNotes[i]});i+=span-1}
  const noteH=Math.max(36,...noteCells.map(n=>wrap(n.value,144*n.span-10,20).length*22+10)),monthY=noteH,daysY=monthY+36,headerH=daysY+38;
  const heights=s.people.map(p=>Math.max(38,...[p.id,p.name,p.position].map((v,i)=>wrap(v,columns[i]-10,20).length*22+10)));
- const notes=wrap(s.note,width-40,20),height=headerH+heights.reduce((a,b)=>a+b,0)+SUMMARY_SHIFTS.length*38+90+notes.length*24;
+ const notes=wrap(s.note,width-40,20),height=headerH+heights.reduce((a,b)=>a+b,0)+summaryShifts(s).length*38+90+notes.length*24;
  canvas.height=height;c.fillStyle="#fff";c.fillRect(0,0,width,height);
  const box=(left:number,y:number,w:number,h:number,bg:string)=>{c.fillStyle=bg;c.fillRect(left,y,w,h);c.strokeStyle="#111";c.lineWidth=1;c.strokeRect(left,y,w,h)};
  const cell=(i:number,y:number,h:number,value:string,bg="#fff",color="#000",bold=false,align:CanvasTextAlign="center",span=1)=>{const w=x[i+span]-x[i];box(x[i],y,w,h,bg);const lines=wrap(value,w-10,20);lines.forEach((line,j)=>text(line,align==="left"?x[i]+5:x[i]+w/2,y+h/2+(j-(lines.length-1)/2)*22+7,20,bold,color,align))};
@@ -24,10 +24,11 @@ export async function schedulePicture(value:Schedule):Promise<File>{
  p.shifts.forEach((code,j)=>cell(j+3,y,h,code==="NONE"?"":code==="TRAINING_IPHONE"?"TRAINING":code,["TRAINING_IPHONE","NONE"].includes(code)?shiftColor(code):bg,["OFF","CUTI","SAKIT","MEETING","TRAINING"].includes(code)?"#c00000":"#000",["OFF","CUTI","SAKIT","MEETING","TRAINING"].includes(code)));
  personCounts(p).forEach((n,j)=>cell(j+10,y,h,String(n),j<3?bg:"#fff",j>=3?"#c00000":"#000"));y+=h});
  const bottom=y;
- SUMMARY_SHIFTS.forEach(([code,label],i)=>{const sy=bottom+i*38,bg=shiftColor(code);cell(0,sy,38,/^D\d{3}$/.test(code)?`${code} (${label.replace("–"," - ")})`:code,bg,code==="OFF"?"#fff":"#000",true,"left",3);shiftCounts(s,code).forEach((v,j)=>cell(j+3,sy,38,String(v),bg,"#000",true))});
+ summaryShifts(s).forEach(([code,label],i)=>{const sy=bottom+i*38,bg=shiftColor(code);cell(0,sy,38,/^D\d{3,4}$/.test(code)?`${code} (${label.replace("–"," - ")})`:code,bg,code==="OFF"?"#fff":"#000",true,"left",3);shiftCounts(s,code).forEach((v,j)=>cell(j+3,sy,38,String(v),bg,"#000",true))});
  // Training legend remains to the right of the totals, exactly as in the store sheet.
  [["TRAINING_IPHONE","Training Iphone for You"],["TRAINING","TRAINING"]].forEach(([code,label],i)=>{cell(11,bottom+i*38,38,"",shiftColor(code));cell(12,bottom+i*38,38,label,"#fff","#000",false,"left",3)});
- const footer=bottom+SUMMARY_SHIFTS.length*38;text(`SCHEDULE WEEK ${s.week}`,12,footer+35,25,true);text(rangeLabel(s.start),12,footer+65,20);notes.forEach((line,i)=>text(line,12,footer+91+i*24,20));
+ const footer=bottom+summaryShifts(s).length*38;text(`SCHEDULE WEEK ${s.week}`,12,footer+35,25,true);text(rangeLabel(s.start),12,footer+65,20);notes.forEach((line,i)=>text(line,12,footer+91+i*24,20));
  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("Gambar belum dapat dibuat.")),"image/png"));
  return new File([blob],`M238-SCHEDULE-WEEK-${s.week}-${s.start}.png`,{type:"image/png"});
 }
+

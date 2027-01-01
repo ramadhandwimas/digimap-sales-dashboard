@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {Schedule,SchedulePerson,ScheduleRecord,SHIFTS,DAYS,monday,dates,addDays,weekNumber,rangeLabel,personCounts,shiftCounts,shiftColor,roleColor,shiftText,SUMMARY_SHIFTS,validateSchedule} from "@/lib/spv-schedule";
+import {Schedule,SchedulePerson,ScheduleRecord,SHIFTS,DAYS,monday,dates,addDays,weekNumber,rangeLabel,personCounts,shiftCounts,shiftColor,roleColor,shiftText,summaryShifts,validateSchedule} from "@/lib/spv-schedule";
 import {schedulePicture} from "@/lib/spv-schedule-picture";
 import "@/app/spv/schedule.css";
 const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -13,7 +13,7 @@ function ScheduleTable({data}:{data:Schedule}){
  <tr><th colSpan={2} className="schedule-month">{month}</th><td/>{dates(data.start).map(d=><th key={d}>{Number(d.slice(8))}</th>)}<td colSpan={5}/></tr>
  <tr>{["NIK","Name","Rank","Mon","Tue","Wed","Thu","Fri","Sat","Sun","D047","D103","D083","X&C","MT & TR"].map((n,i)=><th key={n} style={{background:i===8||i===9?"#ff0000":undefined,color:i===8||i===9?"#fff":i>=13?"#c0504d":undefined}}>{n}</th>)}</tr></thead>
  <tbody>{data.people.map(p=>{const bg=roleColor(p.position);return <tr key={p.uid} style={{background:bg}}><th>{p.id}</th><th className="schedule-name">{p.name}</th><th className="schedule-name">{p.position}</th>{p.shifts.map((code,i)=><td key={i} style={{background:["TRAINING_IPHONE","NONE"].includes(code)?shiftColor(code):undefined,color:["OFF","CUTI","SAKIT","MEETING","TRAINING"].includes(code)?"#c00000":undefined}}>{code==="NONE"?"":shiftText(code)}</td>)}{personCounts(p).map((n,i)=><td key={i} style={{background:i>=3?"white":undefined,color:i>=3?"#c00000":undefined}}>{n}</td>)}</tr>})}
- {SUMMARY_SHIFTS.map(([code,label],i)=><tr key={code} style={{background:shiftColor(code)}}><th className="schedule-name" colSpan={3}>{/^D\d{3}$/.test(code)?`${code} (${label.replace("–"," - ")})`:code}</th>{shiftCounts(data,code).map((n,j)=><td key={j}>{n}</td>)}{i<2?<><td style={{background:"white"}}/><td style={{background:shiftColor(i===0?"TRAINING_IPHONE":"TRAINING")}}/><td colSpan={3} className="schedule-name" style={{background:"white"}}>{i===0?"Training Iphone for You":"TRAINING"}</td></>:<td colSpan={5} style={{background:"white"}}/>}</tr>)}
+ {summaryShifts(data).map(([code,label],i)=><tr key={code} style={{background:shiftColor(code)}}><th className="schedule-name" colSpan={3}>{/^D\d{3,4}$/.test(code)?`${code} (${label.replace("–"," - ")})`:code}</th>{shiftCounts(data,code).map((n,j)=><td key={j}>{n}</td>)}{i<2?<><td style={{background:"white"}}/><td style={{background:shiftColor(i===0?"TRAINING_IPHONE":"TRAINING")}}/><td colSpan={3} className="schedule-name" style={{background:"white"}}>{i===0?"Training Iphone for You":"TRAINING"}</td></>:<td colSpan={5} style={{background:"white"}}/>}</tr>)}
  </tbody></table>
 }
 export default function SpvSchedule(){

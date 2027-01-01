@@ -3,7 +3,7 @@ import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
 import {ensureSheet,getSheetRangesFresh,sheetReadRequest,sheetRequestOnce} from "@/lib/google-sheets";
 import {ROSTER_HISTORY_RANGE,rosterHistory,rosterBeforePeriod,applyRosterMutations,reconcileRosterWeek} from "@/lib/m238-roster-history";
 import {isStoreSpv} from "@/lib/spv-access";
-import {addDays,dateValid,findScheduleWeeklyBlock,firstScheduleWeeklyBlock,initialSchedule,orderRoster,latestRecords,monday,scheduleWeeklyBlock,validateSchedule,ScheduleRecord} from "@/lib/spv-schedule";
+import {addDays,dateValid,findScheduleWeeklyBlock,firstScheduleWeeklyBlock,initialSchedule,importSchedule,orderRoster,latestRecords,monday,scheduleWeeklyBlock,validateSchedule,ScheduleRecord} from "@/lib/spv-schedule";
 const MASTER="1v479QFSArfDb-vt_YRGcw0o4RhYxCzFlNOCH6VMvCSk",SOURCE="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
 const TAB=process.env.VERCEL_ENV==="production"?"SPV Schedule Drafts":"SPV Schedule Preview";
 const WEEKLY_TAB=process.env.VERCEL_ENV==="production"?"Schedule weekly":"SPV Schedule Weekly Preview";
@@ -30,7 +30,11 @@ export async function GET(req:NextRequest){try{
  const normalized=records.map(r=>({...r,data:{...r.data,people:orderRoster(r.data.people,weekly)}}));
  const initialFor=(date:string)=>{
   const adapted=normalized.map(r=>r.data.start<date?{...r,data:{...r.data,people:applyRosterMutations(r.data.people,changes,r.data.start,date,(id,name,position)=>({uid:id,id,name,position,shifts:Array(7).fill("")}))}}:r);
-  return reconcileRosterWeek(initialSchedule(weekly,date,peopleFor(date),adapted),changes)
+  // A published weekly block can contain newer identities/shifts than an
+  // older ledger draft. Read it directly instead of pruning to the older roster.
+  const published=findScheduleWeeklyBlock(weekly,date);
+  const initial=published?importSchedule(weekly,date,peopleFor(date)):initialSchedule(weekly,date,peopleFor(date),adapted);
+  return reconcileRosterWeek(initial,changes)
  };
  const saved=normalized.find(r=>r.data.start===start);
  const adjusted=saved?reconcileRosterWeek(saved.data,changes,saved.updatedAt.slice(0,10)<start?saved.updatedAt.slice(0,10):start):null;
