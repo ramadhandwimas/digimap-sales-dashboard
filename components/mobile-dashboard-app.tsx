@@ -184,11 +184,17 @@ export default function MobileDashboardApp(){
   const[weekPeriods,setWeekPeriods]=useState<WeekPeriod[]>([]),[weekPeriodsState,setWeekPeriodsState]=useState<"idle"|"loading"|"ready"|"error">("idle");
   const[overviewResult,setOverviewResult]=useState<{url:string;data:Overview}|null>(null),[fullOverviewResult,setFullOverviewResult]=useState<{period:string;data:Overview}|null>(null),[trafficResult,setTrafficResult]=useState<{url:string;data:Traffic}|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summaryResult,setSummaryResult]=useState<{key:string;data:DailySummary}|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
   const[homeMode,setHomeMode]=useState<HomeMode>("monthly"),[salesMode,setSalesMode]=useState<SalesMode>("daily"),[reportMode,setReportMode]=useState<ReportMode>("weekly"),[teamFilter,setTeamFilter]=useState("all"),[adminStart,setAdminStart]=useState<"soh"|"bnpl">("soh"),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(""),[dark,setDark]=useState(false),[themePreset,setThemePreset]=useState<ThemePreset>("classic"),[motionPreset,setMotionPreset]=useState<MotionPreset>("smooth"),[motionStyle,setMotionStyle]=useState<MotionStyle>("clean"),[fontPreset,setFontPreset]=useState<FontPreset>("system");
-  // Daily Sales is a view-local override, not a change to the selected dashboard period.
+  const[reportScope,setReportScope]=useState<{period:string;mode:DashboardPeriodMode;range:{from:string;to:string}|null;label:string}|null>(null);
+  // Local view defaults must not overwrite the dashboard's saved filter.
   const scopeDate=today(),automaticDaily=tab==="sales"&&salesMode==="daily";
-  const period=automaticDaily?scopeDate.slice(0,7):storedPeriod,periodMode:DashboardPeriodMode=automaticDaily?"daily":storedPeriodMode,selectedWeek=automaticDaily?"":storedWeek;
-  const activeRange=useMemo(()=>automaticDaily?{from:scopeDate,to:scopeDate}:storedRange,[automaticDaily,scopeDate,storedRange]);
+  const reportWeeklyView=tab==="report"&&reportMode==="weekly";
+  const defaultReportWeek=useMemo(()=>appleFiscalWeek(calendarWeekStart),[calendarWeekStart]);
+  const localReportScope=useMemo(()=>reportWeeklyView?(reportScope??(storedPeriodMode==="week"&&storedRange?{period:storedPeriod,mode:"week" as const,range:storedRange,label:storedWeek}:{period:defaultReportWeek.from.slice(0,7),mode:"week" as const,range:{from:defaultReportWeek.from,to:defaultReportWeek.to},label:normalizeWeekLabel(defaultReportWeek.label)})):null,[reportWeeklyView,reportScope,storedPeriodMode,storedRange,storedPeriod,storedWeek,defaultReportWeek]);
+  const period=automaticDaily?scopeDate.slice(0,7):localReportScope?.period??storedPeriod,periodMode:DashboardPeriodMode=automaticDaily?"daily":localReportScope?.mode??storedPeriodMode,selectedWeek=automaticDaily?"":localReportScope?.label??storedWeek;
+  const activeRange=useMemo(()=>automaticDaily?{from:scopeDate,to:scopeDate}:localReportScope?localReportScope.range:storedRange,[automaticDaily,scopeDate,localReportScope,storedRange]);
   const reportWeekStart=periodMode==="week"&&activeRange?activeRange.from:calendarWeekStart;
+  // An explicit non-week report filter is session-local; re-entry defaults to Weekly.
+  useEffect(()=>{if(!reportWeeklyView)setReportScope(null)},[reportWeeklyView]);
   const isLiveDaily=periodMode==="daily"&&activeRange?.from===scopeDate;
   const intraday=useIntradayTraffic(isLiveDaily?daily:null,tab==="sales"&&salesMode==="daily"&&isLiveDaily,daily?.fastUpdatedAt);
   const[dailyError,setDailyError]=useState(""),[summaryError,setSummaryError]=useState("");
@@ -420,6 +426,13 @@ export default function MobileDashboardApp(){
 
   const openPeriodSheet=()=>setSheet("period");
   const applyScope=(mode:DashboardPeriodMode,month:string,range:{from:string;to:string}|null,label="")=>{
+    if(tab==="report"&&reportMode==="weekly"){
+      if(mode!==periodMode||month!==period||(range?.from||"")!==(activeRange?.from||"")||(range?.to||"")!==(activeRange?.to||"")){
+        summaryRequest.current++;weeklyRequest.current++;
+        setReportScope({period:month,mode,range,label});setSummary(null);setWeeklySummary(null);
+      }
+      setSheet(null);return;
+    }
     if(mode===storedPeriodMode&&month===storedPeriod&&(range?.from||"")===(storedRange?.from||"")&&(range?.to||"")===(storedRange?.to||"")){setSheet(null);if(tab==="sales"&&(automaticDaily||mode==="daily"&&range?.from===today()))setSalesMode(mode==="daily"&&range?.from===today()?"daily":"summary");return}
     summaryRequest.current++;weeklyRequest.current++;feedbackReq.current++;cxReq.current++;
     setPeriodMode(mode);setPeriod(month);setActiveRange(range);setSelectedWeek(label);
