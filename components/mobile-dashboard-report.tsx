@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {staffOnDuty,dutyPending,type DutyRoster} from "@/lib/report-duty-roster";
+import {cxReminderMessage,reminderWhatsAppUrl} from "@/lib/reminder-whatsapp";
 import {ChevronRight,Copy,FileDown,FileSpreadsheet,RefreshCw,Share2,X} from "lucide-react";
 import dynamic from "next/dynamic";
 import WeeklyTargetReport from "./m238-weekly-target-report";
@@ -260,6 +261,7 @@ function CxView({data,staff,period,activeRange}:{data:Cx;staff:Staff[];period:st
  },[selectedDate,rows]);
  const activeDuty=duty?.date===selectedDate?duty:null,verified=!!activeDuty?.available&&!error;
  const activeStaff=activeDuty?.staff||[],dayRows=dailyRows.filter(r=>r.date===selectedDate),missing=dutyPending(activeDuty,dayRows);
+ const reminderMessage=cxReminderMessage(selectedDate,missing,verified&&!busy);
  const cx=rows.reduce((a,r)=>a+Number(r.cx||0),0),member=rows.reduce((a,r)=>a+Number(r.member||0),0);
  const allStaff=useMemo(()=>{
    const map=new Map<string,{id:string;name:string}>();
@@ -272,7 +274,7 @@ function CxView({data,staff,period,activeRange}:{data:Cx;staff:Staff[];period:st
  return <div className="m238m-stack">
   <Card className="m238m-feedback-date-card"><div><strong>CX & Member Per Tanggal</strong><span>Pilih tanggal untuk reminder dan detail harian</span></div><input type="date" value={selectedDate} max={today()} min={activeRange?.from} onChange={e=>setSelectedDate(e.target.value)}/></Card>
   {busy?<div className="m238m-refreshing"><RefreshCw size={14} className="spin"/> Memuat roster harian…</div>:null}
-  <Card className={!verified||missing.length?"m238m-warning-card":"m238m-success-card"}><div className="m238m-copy-head"><strong>Reminder Staff</strong><b>{busy?"…":!verified?"Belum terverifikasi":missing.length?missing.length+" belum isi":"Lengkap"}</b></div>{busy?<p>Memuat status staff…</p>:!verified?<p>{error||"Schedule belum dapat diverifikasi."}</p>:missing.length?<><p>Staff terjadwal masuk yang belum mengisi CX / New Member:</p><ol style={{margin:"8px 0 0",paddingLeft:22}}>{missing.map(x=><li key={String(x.id)} style={{margin:"4px 0"}}>{x.name}</li>)}</ol></>:<p>Semua staff yang masuk pada tanggal ini sudah mengisi CX / New Member.</p>}</Card>
+  <Card className={!verified||missing.length?"m238m-warning-card":"m238m-success-card"}><div className="m238m-copy-head"><strong>Reminder Staff</strong><b>{busy?"…":!verified?"Belum terverifikasi":missing.length?missing.length+" belum isi":"Lengkap"}</b></div>{busy?<p>Memuat status staff…</p>:!verified?<p>{error||"Schedule belum dapat diverifikasi."}</p>:missing.length?<><p>Staff terjadwal masuk yang belum mengisi CX / New Member:</p><ol style={{margin:"8px 0 0",paddingLeft:22}}>{missing.map(x=><li key={String(x.id)} style={{margin:"4px 0"}}>{x.name}</li>)}</ol>{reminderMessage?<a href={reminderWhatsAppUrl(reminderMessage)} target="_blank" rel="noopener noreferrer" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,marginTop:12,minHeight:44,padding:"8px 12px",borderRadius:12,background:"#16794b",color:"#fff",fontWeight:750,textDecoration:"none"}}><Share2 size={17} aria-hidden="true"/> Share ke WhatsApp</a>:null}</>:<p>Semua staff yang masuk pada tanggal ini sudah mengisi CX / New Member.</p>}</Card>
   {error?<Card className="m238m-error">{error}</Card>:null}
   <div className="m238m-grid">
    <button className="m238m-metric-button" onClick={()=>setDetail("cx")}><Card className="m238m-metric m238m-drill-card"><span>CX Periode</span><strong>{num.format(cx)}</strong><small>Tap detail staff</small><ChevronRight size={15}/></Card></button>

@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useId,useRef,useState} from "react";
-import {BellRing,X} from "lucide-react";
+import {BellRing,Share2,X} from "lucide-react";
+import {lobReminderMessage,reminderWhatsAppUrl} from "@/lib/reminder-whatsapp";
 import {getMonitor} from "@/lib/lob-monitor-client";
 import {missingLobReports,reminderWindow,type RosterDays} from "@/lib/lob-report-reminders";
 
@@ -61,6 +62,7 @@ export default function HomeClosingReminder({onOpen,demo=false}:{onOpen?:()=>voi
   ]};
   const visible=demo?example:result;
   const count=visible?.rows.reduce((n,r)=>n+r.on.length+r.cover.length+r.unknown.length,0)??0;
+  const reminderMessage=lobReminderMessage(result,!demo&&!error);
   return <div className="m238m-home-reminder">
     <button type="button" className="reminder-trigger" ref={triggerRef} aria-label="Reminder LOB Champion" aria-haspopup="dialog" aria-expanded={isOpen} aria-controls={id} onClick={open}><BellRing size={19} aria-hidden="true"/>{count||error?<span className="reminder-badge">{error?"!":count}</span>:null}</button>
     <dialog id={id} ref={dialog} className="m238m-lob-notice" aria-labelledby={id+"-title"} onClose={()=>{setIsOpen(false);triggerRef.current?.focus({preventScroll:true})}} onClick={e=>{if(e.target===e.currentTarget)close()}} onTouchStart={e=>e.stopPropagation()} onTouchMove={e=>e.stopPropagation()} onTouchEnd={e=>e.stopPropagation()}>
@@ -75,6 +77,7 @@ export default function HomeClosingReminder({onOpen,demo=false}:{onOpen?:()=>voi
         {r.unknown.length?<div><b>Belum report (jadwal belum terverifikasi):</b> {r.unknown.join(", ")}</div>:null}
       </li>)}</ul></>:<p>{error?"Data Trainer belum bisa diverifikasi. Ini bukan berarti laporannya belum masuk.":visible?"Tidak ada laporan yang tertunda.":"Status belum tersedia."}</p>}
       </div>
+      {reminderMessage?<a className="reminder-action reminder-share" href={reminderWhatsAppUrl(reminderMessage)} target="_blank" rel="noopener noreferrer"><Share2 size={17} aria-hidden="true"/> Share ke WhatsApp</a>:null}
       {!demo&&onOpen?<button type="button" className="reminder-action" onClick={()=>{close();onOpen()}}>Buka status per hari</button>:null}
       </div>
     </dialog>
@@ -99,6 +102,7 @@ export default function HomeClosingReminder({onOpen,demo=false}:{onOpen?:()=>voi
       .row-heading small{font-size:10px;white-space:nowrap;flex:none;color:#64748b;font-weight:700}
       p{margin:0 0 8px}
       .reminder-body .reminder-action{width:100%;background:#2563eb;color:white;font-weight:750;border:0;border-radius:12px;padding:10px;min-height:44px;font-size:13px;flex:none;margin-top:10px;cursor:pointer}
+      .reminder-body .reminder-share{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;background:#16794b;}
       :global(body:has(.m238m-lob-notice[open])){overflow:hidden}
     `}</style>
   </div>;
