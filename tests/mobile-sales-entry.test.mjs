@@ -4,33 +4,58 @@ import fs from 'node:fs';
 import ts from 'typescript';
 const source=fs.readFileSync(new URL('../components/mobile-dashboard-app.tsx',import.meta.url),'utf8');
 const start=source.indexOf('  const applyScope='),end=source.indexOf('  const shareText=',start);
-assert.ok(start>=0&&end>start);
+const from=source.indexOf('  const scopeDate='),to=source.indexOf('  const reportWeekStart=',from);
+assert.ok(start>=0&&end>start&&from>=0&&to>from);
 const navigate=source.match(/<MobileThemeNavigation[^\n]+onNavigate=\{(key=>.*)\}\/>/)?.[1];
 assert.ok(navigate);
-const script=ts.transpileModule(source.slice(start,end),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText+'\nreturn {navigate:'+navigate+',openDailySales,changeSalesMode};';
-function fixture(initial,day='2027-01-01'){
- const state={tab:'home',period:'2026-12',periodMode:'month',activeRange:null,salesMode:'summary',...initial};
- const {period,periodMode,activeRange}=state;
+const js=s=>ts.transpileModule(s,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+const scope=js(source.slice(from,to))+'\nreturn {period,periodMode,activeRange,selectedWeek};';
+const script=js(source.slice(start,end))+'\nreturn {navigate:'+navigate+',openDailySales,changeSalesMode,applyScope};';
+function fixture(initial={},day='2027-01-02'){
+ const state={tab:'home',storedPeriod:'2027-01',storedPeriodMode:'month',storedRange:null,storedWeek:'',salesMode:'summary',homeMode:'ytd',teamView:'target',reportMode:'cx',...initial};
  const refs=['summaryRequest','weeklyRequest','feedbackReq','cxReq'];
- const setters=['PeriodMode','Period','ActiveRange','SelectedWeek','Summary','Daily','WeeklySummary','Feedback','Cx','HomeMode','TeamView','ReportMode','SalesMode','Sheet','Tab','ReturnCashier','ReturnSettings'];
- const environment={today:()=>day,period,periodMode,activeRange,isLiveDaily:periodMode==='daily'&&activeRange?.from===day,...Object.fromEntries(refs.map(key=>[key,{current:0}])),...Object.fromEntries(setters.map(key=>['set'+key,value=>{state[key[0].toLowerCase()+key.slice(1)]=value}]))};
- return {state,...new Function(...Object.keys(environment),script)(...Object.values(environment))};
+ const setters={PeriodMode:'storedPeriodMode',Period:'storedPeriod',ActiveRange:'storedRange',SelectedWeek:'storedWeek',Summary:'summary',Daily:'daily',WeeklySummary:'weeklySummary',Feedback:'feedback',Cx:'cx',HomeMode:'homeMode',TeamView:'teamView',ReportMode:'reportMode',SalesMode:'salesMode',Sheet:'sheet',Tab:'tab',ReturnCashier:'returnCashier',ReturnSettings:'returnSettings'};
+ const env=()=>({...state,today:()=>day,useMemo:fn=>fn(),...Object.fromEntries(refs.map(key=>[key,{current:0}])),...Object.fromEntries(Object.entries(setters).map(([key,field])=>['set'+key,value=>{state[field]=value}]))});
+ const run=(code)=>{const e=env();if(code===script)e.automaticDaily=state.tab==='sales'&&state.salesMode==='daily';return new Function(...Object.keys(e),code)(...Object.values(e))};
+ return {state,scope:()=>run(scope),navigate:key=>run(script).navigate(key),changeSalesMode:mode=>run(script).changeSalesMode(mode),applyScope:(...args)=>run(script).applyScope(...args)};
 }
-test('bottom Sales nav from monthly Home opens today and daily mode',()=>{
- const f=fixture();f.navigate('sales');assert.deepEqual([f.state.tab,f.state.salesMode,f.state.periodMode,f.state.period,f.state.activeRange],['sales','daily','daily','2027-01',{from:'2027-01-01',to:'2027-01-01'}]);
+const daily={period:'2027-01',periodMode:'daily',activeRange:{from:'2027-01-02',to:'2027-01-02'},selectedWeek:''};
+const month={period:'2027-01',periodMode:'month',activeRange:null,selectedWeek:''};
+test('bottom Sales opens today, without replacing monthly store target scope',()=>{
+ const f=fixture();f.navigate('sales');assert.deepEqual(f.scope(),daily);assert.equal(f.state.storedPeriodMode,'month');assert.equal(f.state.homeMode,'ytd');assert.equal(f.state.teamView,'target');assert.equal(f.state.reportMode,'cx');
 });
-test('reopening Sales after another tab resets previously viewed Summary',()=>{
- const f=fixture({tab:'report',period:'2027-01',periodMode:'daily',activeRange:{from:'2027-01-01',to:'2027-01-01'},salesMode:'summary',daily:{date:'2027-01-01'}});f.navigate('sales');assert.equal(f.state.salesMode,'daily');assert.deepEqual(f.state.daily,{date:'2027-01-01'});
+test('return to each other menu restores the original monthly filter and view',()=>{
+ const f=fixture();for(const tab of ['home','team','report','more','admin']){f.navigate('sales');assert.deepEqual(f.scope(),daily);f.navigate(tab);assert.deepEqual(f.scope(),month);}
+ assert.equal(f.state.homeMode,'ytd');assert.equal(f.state.teamView,'target');assert.equal(f.state.reportMode,'cx');
 });
-test('daily default follows Jakarta today at next month, not old filter date',()=>{
- const f=fixture({tab:'team',periodMode:'daily',period:'2027-01',activeRange:{from:'2027-01-01',to:'2027-01-01'}},'2027-02-01');f.navigate('sales');assert.equal(f.state.salesMode,'daily');assert.equal(f.state.period,'2027-02');assert.equal(f.state.activeRange.from,'2027-02-01');
+test('Summary and Focus Product use the original monthly filter, Daily remains today',()=>{
+ const f=fixture();f.navigate('sales');for(const mode of ['summary','lob','champion']){f.changeSalesMode(mode);assert.equal(f.state.salesMode,mode);assert.deepEqual(f.scope(),month);}
+ f.changeSalesMode('daily');assert.deepEqual(f.scope(),daily);
 });
-test('manual summary, focus and champion remain selectable after opening Sales',()=>{
- const f=fixture();f.openDailySales();for(const mode of ['summary','lob','champion']){f.changeSalesMode(mode);assert.equal(f.state.salesMode,mode);}
+test('weekly, historical month and custom range survive automatic Sales navigation',()=>{
+ for(const filter of [
+  {storedPeriod:'2026-12',storedPeriodMode:'week',storedWeek:'W1 Q1',storedRange:{from:'2026-12-28',to:'2027-01-03'}},
+  {storedPeriod:'2026-12',storedPeriodMode:'month',storedWeek:'',storedRange:null},
+  {storedPeriod:'2026-12',storedPeriodMode:'range',storedWeek:'',storedRange:{from:'2026-12-20',to:'2026-12-25'}}
+ ]){const f=fixture(filter);const original=f.scope();f.navigate('sales');assert.deepEqual(f.scope(),daily);f.changeSalesMode('summary');assert.deepEqual(f.scope(),original);f.navigate('sales');f.navigate('team');assert.deepEqual(f.scope(),original);}
 });
-test('other nav tabs do not force a change to the period or sales subview',()=>{
- const f=fixture({tab:'sales',salesMode:'lob'});for(const tab of ['home','team','report','more']){f.navigate(tab);assert.equal(f.state.tab,tab);assert.equal(f.state.salesMode,'lob');assert.equal(f.state.periodMode,'month');}
+test('explicit date picker selection still controls saved period and can exit automatic Daily',()=>{
+ const f=fixture();f.navigate('sales');f.applyScope('month','2027-01',null);assert.equal(f.state.salesMode,'summary');assert.deepEqual(f.scope(),month);
+ f.navigate('sales');const dates={from:'2026-12-21',to:'2026-12-27'};f.applyScope('week','2026-12',dates,'W13');assert.equal(f.state.salesMode,'summary');assert.equal(f.scope().periodMode,'week');f.navigate('team');assert.deepEqual(f.scope().activeRange,dates);f.navigate('sales');f.changeSalesMode('lob');f.applyScope('week','2026-12',dates,'W13');assert.equal(f.state.salesMode,'lob');
 });
-test('Home and More shortcuts use daily while explicit activity and champion shortcuts retain their own mode',()=>{
+test('daily follows Jakarta date at next month without replacing selected old month',()=>{
+ const f=fixture({storedPeriod:'2027-01'},'2027-02-01');f.navigate('sales');assert.equal(f.scope().period,'2027-02');assert.equal(f.scope().activeRange.from,'2027-02-01');f.navigate('home');assert.deepEqual(f.scope(),month);
+});
+test('Team target shares remain available under any filter; monthly target fetch still gated to monthly view',()=>{
+ assert.match(source,/\{tab==="team"\?<div className="m238m-action-list">\s*<button onClick=\{\(\)=>setSheet\("staff-target-share"\)\}>/);
+ assert.match(source,/setSheet\("staff-comparison-share"\)/);assert.doesNotMatch(source,/tab==="team"&&periodMode==="month"\?<div className="m238m-action-list"/);
+ assert.match(source,/scoped=\{periodMode!=="month"\}/);assert.match(source,/if\(view!=="target"\|\|scoped\)return/);
+ assert.match(source,/StaffTargetComparisonShare key=\{period\+":"\+sheet\} period=\{period\}/);
+});
+test('Summary results cannot be shown under a mismatched date range',()=>{
+ assert.match(source,/summaryResult\?\.key===summaryScope\?summaryResult\.data:null/);
+ assert.match(source,/summaryScope=periodMode\+":"\+activeDates\.from\+":"\+activeDates\.to/);
+});
+test('special activity and closing shortcuts keep their own view; Home and More Sales open Daily',()=>{
  assert.match(source,/onGoSales=\{openDailySales\}/);assert.match(source,/if\(action==="daily-sales"\)\{openDailySales\(\);return\}/);assert.match(source,/if\(action==="activity"\)\{setTab\("sales"\);setSalesMode\("summary"\);return\}/);assert.match(source,/setSalesMode\("champion"\);setTab\("sales"\)/);
 });

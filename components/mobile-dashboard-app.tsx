@@ -172,9 +172,8 @@ export default function MobileDashboardApp(){
   const [returnCashier,setReturnCashier]=useState(false),[returnSettings,setReturnSettings]=useState(false);
   useEffect(()=>{const url=new URL(window.location.href),section=url.searchParams.get("section");if(section==="settings"){setReturnCashier(false);setReturnSettings(true);setTab("more");setSheet(null);url.searchParams.delete("section");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}else if(section==="kasir"){setReturnCashier(true);setTab("more");url.searchParams.delete("section");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}},[]);
   const[moreTaskBusy,setMoreTaskBusy]=useState(false),[teamView,setTeamView]=useState<TeamView>("achievement");
-  const[tab,setTab]=useState<Tab>("home"),[period,setPeriod]=useState(periodNow()),[periodMode,setPeriodMode]=useState<DashboardPeriodMode>("month"),[selectedWeek,setSelectedWeek]=useState(""),[activeRange,setActiveRange]=useState<{from:string;to:string}|null>(null),[sheet,setSheet]=useState<SheetName>(null),[moreKind,setMoreKind]=useState(""),[moreData,setMoreData]=useState<any>(null),[moreBusy,setMoreBusy]=useState(false);
+  const[tab,setTab]=useState<Tab>("home"),[storedPeriod,setPeriod]=useState(periodNow()),[storedPeriodMode,setPeriodMode]=useState<DashboardPeriodMode>("month"),[storedWeek,setSelectedWeek]=useState(""),[storedRange,setActiveRange]=useState<{from:string;to:string}|null>(null),[sheet,setSheet]=useState<SheetName>(null),[moreKind,setMoreKind]=useState(""),[moreData,setMoreData]=useState<any>(null),[moreBusy,setMoreBusy]=useState(false);
   const[calendarWeekStart,setCalendarWeekStart]=useState(()=>appleFiscalWeek(today()).from);
-  const reportWeekStart=periodMode==="week"&&activeRange?activeRange.from:calendarWeekStart;
   useEffect(()=>{
     const update=()=>setCalendarWeekStart(appleFiscalWeek(today()).from);
     const timer=window.setInterval(update,60000);
@@ -183,9 +182,14 @@ export default function MobileDashboardApp(){
     return()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",update);window.removeEventListener("focus",update)};
   },[]);
   const[weekPeriods,setWeekPeriods]=useState<WeekPeriod[]>([]),[weekPeriodsState,setWeekPeriodsState]=useState<"idle"|"loading"|"ready"|"error">("idle");
-  const[overviewResult,setOverviewResult]=useState<{url:string;data:Overview}|null>(null),[fullOverviewResult,setFullOverviewResult]=useState<{period:string;data:Overview}|null>(null),[trafficResult,setTrafficResult]=useState<{url:string;data:Traffic}|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summary,setSummary]=useState<DailySummary|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
+  const[overviewResult,setOverviewResult]=useState<{url:string;data:Overview}|null>(null),[fullOverviewResult,setFullOverviewResult]=useState<{period:string;data:Overview}|null>(null),[trafficResult,setTrafficResult]=useState<{url:string;data:Traffic}|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summaryResult,setSummaryResult]=useState<{key:string;data:DailySummary}|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
   const[homeMode,setHomeMode]=useState<HomeMode>("monthly"),[salesMode,setSalesMode]=useState<SalesMode>("daily"),[reportMode,setReportMode]=useState<ReportMode>("weekly"),[teamFilter,setTeamFilter]=useState("all"),[adminStart,setAdminStart]=useState<"soh"|"bnpl">("soh"),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(""),[dark,setDark]=useState(false),[themePreset,setThemePreset]=useState<ThemePreset>("classic"),[motionPreset,setMotionPreset]=useState<MotionPreset>("smooth"),[motionStyle,setMotionStyle]=useState<MotionStyle>("clean"),[fontPreset,setFontPreset]=useState<FontPreset>("system");
-  const isLiveDaily=periodMode==="daily"&&activeRange?.from===today();
+  // Daily Sales is a view-local override, not a change to the selected dashboard period.
+  const scopeDate=today(),automaticDaily=tab==="sales"&&salesMode==="daily";
+  const period=automaticDaily?scopeDate.slice(0,7):storedPeriod,periodMode:DashboardPeriodMode=automaticDaily?"daily":storedPeriodMode,selectedWeek=automaticDaily?"":storedWeek;
+  const activeRange=useMemo(()=>automaticDaily?{from:scopeDate,to:scopeDate}:storedRange,[automaticDaily,scopeDate,storedRange]);
+  const reportWeekStart=periodMode==="week"&&activeRange?activeRange.from:calendarWeekStart;
+  const isLiveDaily=periodMode==="daily"&&activeRange?.from===scopeDate;
   const intraday=useIntradayTraffic(isLiveDaily?daily:null,tab==="sales"&&salesMode==="daily"&&isLiveDaily,daily?.fastUpdatedAt);
   const[dailyError,setDailyError]=useState(""),[summaryError,setSummaryError]=useState("");
   const [homeOpsRefresh,setHomeOpsRefresh]=useState(0);const homeQueue=useHomeQueueSummary(tab==="home",homeOpsRefresh);
@@ -195,6 +199,9 @@ export default function MobileDashboardApp(){
     return periodMode!=="month"&&activeRange?{from:activeRange.from,to:activeRange.to}:{from:monthlyFrom,to:monthlyTo};
   },[period,periodMode,activeRange]);
   const activeLabel=periodLabel(periodMode,period,activeDates,selectedWeek);
+  const summaryScope=periodMode+":"+activeDates.from+":"+activeDates.to;
+  const summary=summaryResult?.key===summaryScope?summaryResult.data:null;
+  const setSummary=useCallback((data:DailySummary|null)=>setSummaryResult(data?{key:summaryScope,data}:null),[summaryScope]);
   const overviewUrl=useMemo(()=>periodMode!=="month"&&activeRange?`/api/overview?lite=1&period=${activeDates.from.slice(0,7)}&from=${activeDates.from}&to=${activeDates.to}&label=${encodeURIComponent(activeLabel)}`:`/api/overview?lite=1&period=${period}`,[period,periodMode,activeRange,activeDates,activeLabel]);
   const trafficUrl=useMemo(()=>`/api/traffic?from=${activeDates.from}&to=${activeDates.to}`,[activeDates]);
 
@@ -293,7 +300,7 @@ export default function MobileDashboardApp(){
     const warn=()=>{if(isCurrent()){dirtyViews.current.summary=true;setSummaryError("Sumber data sedang sibuk. Ringkasan Sales belum bisa diperbarui.")}};
     try{return await swrJson<DailySummary>(force?`${url}&refresh=1`:url,180000,(data,meta)=>{if(isCurrent()){setSummary(data);if(data.staleWarning)dirtyViews.current.summary=true;setSummaryError(data.staleWarning||(meta.stale?"Menampilkan data terakhir sementara sinkronisasi berjalan.":includeFocus?data.focusWarning:"")||"")}}, {force:force||revalidate,scope:"summary",timeoutMs:30000,retries:0,onRefreshError:warn})}
     catch(e){warn();throw e}
-  },[periodMode,activeRange,activeDates]);
+  },[periodMode,activeRange,activeDates,setSummary]);
   const weeklyRequest=useRef(0),weeklySummaryAnchor=useRef("");
   const loadWeekly=useCallback(async(force=false)=>{
     const seq=++weeklyRequest.current,isCurrent=()=>seq===weeklyRequest.current;
@@ -413,14 +420,14 @@ export default function MobileDashboardApp(){
 
   const openPeriodSheet=()=>setSheet("period");
   const applyScope=(mode:DashboardPeriodMode,month:string,range:{from:string;to:string}|null,label="")=>{
-    if(mode===periodMode&&month===period&&(range?.from||"")===(activeRange?.from||"")&&(range?.to||"")===(activeRange?.to||"")){setSheet(null);if(mode==="daily"&&range?.from===today())setSalesMode("daily");return}
+    if(mode===storedPeriodMode&&month===storedPeriod&&(range?.from||"")===(storedRange?.from||"")&&(range?.to||"")===(storedRange?.to||"")){setSheet(null);if(tab==="sales"&&(automaticDaily||mode==="daily"&&range?.from===today()))setSalesMode(mode==="daily"&&range?.from===today()?"daily":"summary");return}
     summaryRequest.current++;weeklyRequest.current++;feedbackReq.current++;cxReq.current++;
     setPeriodMode(mode);setPeriod(month);setActiveRange(range);setSelectedWeek(label);
     setSummary(null);setDaily(null);setWeeklySummary(null);setFeedback(null);setCx(null);setHomeMode("monthly");setTeamView("achievement");setReportMode("weekly");setSalesMode(mode==="daily"&&range?.from===today()?"daily":"summary");setSheet(null);
   };
-  const dailyToday=()=>{const date=today();applyScope("daily",date.slice(0,7),{from:date,to:date})};
+  const dailyToday=()=>{setSalesMode("daily");setSheet(null)};
   const openDailySales=()=>{dailyToday();setTab("sales")};
-  const changeSalesMode=(mode:SalesMode)=>{if(mode==="daily"&&!isLiveDaily){dailyToday();return}setSalesMode(mode)};
+  const changeSalesMode=(mode:SalesMode)=>{if(mode==="daily"){dailyToday();return}setSalesMode(mode)};
   const shareText=`M238 PIM 2 • ${activeLabel}\nSales ${money.format(overview?.summary.amount||0)}\nAchievement ${pct(achievement)}\nUPT ${(overview?.summary.upt||0).toFixed(1)}`;
   const shareWhatsAppSummary=()=>{if(!overview)return;window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`,"_blank");setSheet(null)};
 
@@ -558,9 +565,9 @@ export default function MobileDashboardApp(){
     </Sheet>:null}
 
     <Sheet open={sheet==="share"} onClose={()=>setSheet(null)} title="Share Report">
-      {tab==="team"&&periodMode==="month"?<div className="m238m-action-list">
-        <button onClick={()=>setSheet("staff-target-share")}><Target/>Target Staff · Value, Device, ACC, VAS</button>
-        <button onClick={()=>setSheet("staff-comparison-share")}><Share2/>Comparison Target Staff</button>
+      {tab==="team"?<div className="m238m-action-list">
+        <button onClick={()=>setSheet("staff-target-share")}><Target/>Target Bulanan Staff · Value, Device, ACC, VAS</button>
+        <button onClick={()=>setSheet("staff-comparison-share")}><Share2/>Comparison Target Bulanan Staff</button>
       </div>:null}
       {sheet==="share"&&tab==="home"&&activeDates.to>="2026-01-01"?<HomeAchievementShare key={overviewUrl+":legacy-home"} asOfDate={activeDates.to}/>:null}
        {sheet==="share"&&overview?<details className="m238m-card" open={tab!=="home"||activeDates.to<"2026-01-01"}><summary>Foto Sales Report · Periode aktif</summary><PeriodShare key={overviewUrl} overview={overview} range={activeDates} label={activeLabel} summary={summary}/></details>:sheet==="share"&&tab!=="home"?<Skeleton/>:null}

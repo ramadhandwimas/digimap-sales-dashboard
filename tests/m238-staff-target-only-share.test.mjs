@@ -39,7 +39,7 @@ test("Team target and comparison controls live only in Share Report; existing ac
  const app=read("components/mobile-dashboard-app.tsx"),ui=read("components/staff-target-comparison-share.tsx");
  assert.equal((app.match(/<StaffTargetComparisonShare /g)||[]).length,1);
  assert.doesNotMatch(app,/snap\?<StaffTargetComparisonShare/);
- assert.match(app,/tab==="team"&&periodMode==="month"\?<div className="m238m-action-list"/);
+ assert.match(app,/tab==="team"\?<div className="m238m-action-list"/);assert.doesNotMatch(app,/tab==="team"&&periodMode==="month"\?<div className="m238m-action-list"/);
  assert.match(app,/setSheet\("staff-target-share"\)/);assert.match(app,/setSheet\("staff-comparison-share"\)/);assert.match(app,/setSheet\("staff-report"\)/);
  assert.match(ui,/targetOnly\?\`M238-Target-Staff-/);assert.match(ui,/!targetOnly\?<div.*Kategori target staff/);assert.match(ui,/navigator.share\(\{files/);assert.match(ui,/download=\{photo.file.name\}/);
 });
