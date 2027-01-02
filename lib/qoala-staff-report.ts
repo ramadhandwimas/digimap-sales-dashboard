@@ -2,6 +2,14 @@ import {isValidSale,saleKind,vasKey,type SalesRow} from "@/lib/m238-sales-saniti
 export const VAS_REPORT_LABELS={qoala:"Qoala",telkomsel:"Telkomsel",xl:"XL",indosat:"Indosat"} as const;
 export type VasReportProvider=keyof typeof VAS_REPORT_LABELS;
 
+// Match the dashboard's supported calendar years and handle year-boundary weeks.
+export function qoalaReportRanges(from:string,to:string):string[]|null{
+ const valid=(value:string)=>/^20\d{2}-\d{2}-\d{2}$/.test(value)&&value>="2025-01-01"&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
+ if(!valid(from)||!valid(to)||from>to||(Date.parse(to)-Date.parse(from))/86400000+1>367)return null;
+ return [...(from<"2026-01-01"?["'Data Copas Archive 2025'!A2:S32755"]:[]),...(to>="2026-01-01"?["'Data Copas'!A2:S50000"]:[])];
+}
+
+
 export type QoalaStaffRow={id:string;name:string;position:string;deviceQty:number;qoalaQty:number;qoalaValue:number;ar:number|null};
 export type QoalaStaffReport={from:string;to:string;staff:QoalaStaffRow[];total:{deviceQty:number;qoalaQty:number;qoalaValue:number;ar:number|null}};
 // Keep the existing report fields compatible while selecting one VAS provider.
