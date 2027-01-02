@@ -12,7 +12,7 @@ export function monthlyDailyTargets(config:unknown[][],period:string){
  const monthly={amount:n(row?.[17]),device:n(row?.[18]),accessories:n(row?.[19]),vas:n(row?.[20])};
  const count=new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7)),0)).getUTCDate(),dates=Array.from({length:count},(_,i)=>`${period}-${String(i+1).padStart(2,"0")}`);
  const raw=dates.map(date=>{const r=config.find(r=>String(r[22]||"").trim().toLowerCase()===dayName(date));return{amount:Math.max(0,n(r?.[23])),accessories:Math.max(0,n(r?.[24])),vas:Math.max(0,n(r?.[25]))}});
- if(monthly.amount<=0)return{configured:false,monthly,days:dates.map((date,i)=>({date,...raw[i],device:Math.max(0,raw[i].amount-raw[i].accessories-raw[i].vas)}))};
+ if(monthly.amount<=0)return{configured:false,monthly,days:dates.map(date=>({date,amount:0,device:0,accessories:0,vas:0}))};
  if(monthly.accessories+monthly.vas>monthly.amount)throw Error(`Target ACC + VAS ${period} melebihi target Value bulanan.`);
  const amounts=allocateRupiah(monthly.amount,raw.map(r=>r.amount)),acc=allocateRupiah(monthly.accessories,raw.map(r=>r.accessories||r.amount)),vas=allocateRupiah(monthly.vas,raw.map(r=>r.vas||r.amount));
  const days=dates.map((date,i)=>({date,amount:amounts[i],accessories:acc[i],vas:vas[i],device:amounts[i]-acc[i]-vas[i]}));

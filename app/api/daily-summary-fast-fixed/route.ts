@@ -86,6 +86,7 @@ async function computeSummary(req:NextRequest){
   data.breakdown={device:all.device,accessories:all.accessories,vas:all.vas,lob:{iphone:all.lob.iphone,macbook:all.lob.mac,ipad:all.lob.ipad,appleWatch:all.lob.watch,airpods:all.lob.airpods}};
   if(data.lobFocus?.lob){if(data.lobFocus.lob.iphone)data.lobFocus.lob.iphone.achievement=all.lob.iphone;if(data.lobFocus.lob.macbook)data.lobFocus.lob.macbook.achievement=all.lob.mac;if(data.lobFocus.lob.ipad)data.lobFocus.lob.ipad.achievement=all.lob.ipad;if(data.lobFocus.lob.appleWatch)data.lobFocus.lob.appleWatch.achievement=all.lob.watch;}
   data.source="Data Copas • voucher excluded • AirPods fixed • cached";data.generatedAt=new Date().toISOString();
+  Object.assign(data,mergeSummarySfTraffic(data,new Map()));
   if(generation===summaryGeneration())responseCache.set(cacheKey,{at:Date.now(),data,generation});
   if(responseCache.size>20){const oldest=[...responseCache.entries()].sort((a,b)=>a[1].at-b[1].at)[0]?.[0];if(oldest)responseCache.delete(oldest)}
   return NextResponse.json(data,{headers:outHeaders("MISS",started)});

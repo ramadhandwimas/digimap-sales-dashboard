@@ -1,5 +1,5 @@
 import {parseSfDailyTotal,validIntradayDate,type SfDailyTotal} from "./m238-sf-intraday-source";
-type TrafficRow={date:string;traffic:number;cvr:number;invoice?:number;transaction?:number};
+type TrafficRow={date:string;traffic:number;cvr:number;invoice?:number;transaction?:number;trafficAvailable?:boolean};
 type SummaryTrafficData={dailyRows?:TrafficRow[];summary:{traffic:number;cvr:number;invoice?:number;transaction?:number}};
 const count=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 const invoices=(row:TrafficRow)=>count(row.invoice)?row.invoice:count(row.transaction)?row.transaction:null;
@@ -19,7 +19,7 @@ export function dailyTotalsForRange(values:unknown[][],from:string,to:string,now
 export function mergeSummarySfTraffic<T extends SummaryTrafficData>(data:T,totals:Map<string,SfDailyTotal>){
  if(!Array.isArray(data.dailyRows)||!data.summary)return data;
  const dailyRows=data.dailyRows.map(row=>{
-  const sf=totals.get(row.date),legacy=count(row.traffic)&&row.traffic>0,trafficAvailable=!!sf||legacy;
+  const sf=totals.get(row.date),legacy=count(row.traffic)&&(row.trafficAvailable??row.traffic>0),trafficAvailable=!!sf||legacy;
   const traffic=sf?sf.traffic:legacy?row.traffic:0,invoice=invoices(row),cvrAvailable=trafficAvailable&&traffic>0&&invoice!==null;
   return {...row,traffic,cvr:cvrAvailable?invoice!/traffic*100:0,trafficAvailable,cvrAvailable,trafficSource:sf?"sf-daily":legacy?"master":"missing",cvrProvisional:!!sf&&cvrAvailable,sfPeriod:sf?.sourcePeriod??null,sfCapturedAt:sf?.capturedAt??null};
  });

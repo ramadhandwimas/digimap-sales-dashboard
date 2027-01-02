@@ -23,6 +23,8 @@ async function run({fresh=false,refresh=false,weekly=schedule,mt=false,mtWeight=
   ['100003','Training seller','Sales Assistant','TRAINING','TRAINING','TRAINING','TRAINING','TRAINING','TRAINING','TRAINING']];
  const fast=[sale('100001','Active',100),sale('100002','Sekar',200),sale('100003','Training seller',300),sale('100005','Outside roster',400)];
  const config=Array.from({length:31},()=>[]);config[0][22]=crossYear?'jumat':'kamis';config[0][23]=1000;
+ // Official synthetic monthly target, not an invented amount from weekday weights.
+ config[0][16]=crossYear?'Januari 2027':'November 2026';config[0][17]=crossYear?5000:4000;
  config[27]=[,,,,,,,'M238','100001','Active','Sales Assistant',1];
  if(mt){fast.push(sale('100006','Training MT',150));config[28]=[,,,,,,,'M238','100006','Training MT','MT',mtWeight]}
  if(dw)fast.push(sale("100007","Daily Worker",75));

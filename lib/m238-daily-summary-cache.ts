@@ -1,3 +1,5 @@
+import {masterTrafficMap} from "./m238-traffic-coverage";
+import {applySummaryTargets,summaryTargetPlanner,sumSummaryTargets,SUMMARY_TARGET_CONFIG_RANGE} from "./m238-summary-targets";
 import {readExchangeState} from "./exchange-detail-store";
 import {adjustExchangeSales} from "./exchange-detail";
 import {
@@ -16,8 +18,6 @@ const STORE = "M238";
 const CACHE_SHEET = "DAILY SUMMARY CACHE";
 const CACHE_INDEX_SHEET = "DAILY SUMMARY CACHE INDEX";
 const SOURCE_INDEX_SHEET = "DAILY SUMMARY SOURCE INDEX";
-const CACHE_LIMIT = 1500;
-const INDEX_LIMIT = 300;
 const SERVER_CACHE_TTL = 5 * 60 * 1000;
 
 export type DailySummaryCacheRow = {
@@ -367,7 +367,7 @@ export async function readCachedSummaryPeriods(
   try {
     [indexValues] = await getSheetRanges(
       MASTER_ID,
-      [`'${CACHE_INDEX_SHEET}'!A2:E${INDEX_LIMIT}`],
+      [`'${CACHE_INDEX_SHEET}'!A2:E`],
       credentials.email,
       credentials.key,
     );
@@ -375,7 +375,7 @@ export async function readCachedSummaryPeriods(
     await ensureCacheSheets(credentials);
     [indexValues] = await getSheetRanges(
       MASTER_ID,
-      [`'${CACHE_INDEX_SHEET}'!A2:E${INDEX_LIMIT}`],
+      [`'${CACHE_INDEX_SHEET}'!A2:E`],
       credentials.email,
       credentials.key,
     );
@@ -444,19 +444,21 @@ export async function prepareDailySummaryReplacement(
     if(map.has(rowKey(row)))throw new Error("Data Daily Summary Cache duplikat. Data lama dipertahankan.");
     if (!(replaceActiveSpw && row.store === STORE && row.source === "SPW")) map.set(rowKey(row), row);
   }
+  const targetFor=await readSummaryTargetPlanner(credentials,true);
   for (const row of incoming) {
     const existing = map.get(rowKey(row));
     if (row.source === "SPW" && existing?.source === "CUT_OFF") continue;
-    map.set(rowKey(row), row);
+    // If Config is temporarily unavailable, retain the last known target for this date.
+    const target=row.store===STORE?targetFor(row.date)??(row.target||existing?.target||0):row.target;
+    map.set(rowKey(row), target===row.target?row:{...row,target});
   }
-  const rows = [...map.values()].sort(
+  const sorted = [...map.values()].sort(
     (a, b) => a.store.localeCompare(b.store) || a.date.localeCompare(b.date),
   );
+  // The next normal atomic cache write also repairs existing M238 target cells.
+  // Preserve every other column, other stores and all prior sales rows.
+  const rows=sorted.map(row=>row.store===STORE?applySummaryTargets([row],targetFor)[0]:row);
   const indexes = buildCacheIndex(rows);
-  // Keep within the cache reader's existing supported range. Do not silently
-  // truncate historical rows if the cache ever reaches that limit.
-  if(rows.length >= CACHE_LIMIT || indexes.length >= INDEX_LIMIT)
-    throw new Error("Kapasitas Daily Summary Cache perlu diperluas sebelum menyimpan.");
   const replacements: SpwReplacement[] = [
     {title:CACHE_SHEET,startRow:1,width:28,values:rows.map(cacheRowValues)},
     {title:CACHE_INDEX_SHEET,startRow:1,width:5,values:indexes.map(entry=>[entry.store,entry.period,entry.startRow,entry.endRow,entry.updatedAt])},
@@ -565,18 +567,9 @@ function vasType(row: FastSalesRow) {
   return "";
 }
 
-function weekday(date: string) {
-  return new Intl.DateTimeFormat("id-ID", {
-    weekday: "long",
-    timeZone: "Asia/Jakarta",
-  })
-    .format(new Date(`${date}T00:00:00Z`))
-    .toLowerCase();
-}
-
 function aggregateRows(
   sales: FastSalesRow[],
-  targets: Map<string, number>,
+  targetFor: (date:string)=>number|null,
   traffic: Map<string, number>,
   source: DailySummaryCacheRow["source"],
 ) {
@@ -649,7 +642,7 @@ function aggregateRows(
       device,
       accessories,
       vas,
-      target: targets.get(weekday(date)) ?? 0,
+      target: targetFor(date) ?? 0,
       mac,
       ipad,
       iphone,
@@ -666,33 +659,21 @@ function aggregateRows(
   return result.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+async function readSummaryTargetPlanner(credentials:Credentials,fresh=false){
+  try{
+    const [config]=fresh?await getSheetRangesFresh(SOURCE_ID,[SUMMARY_TARGET_CONFIG_RANGE],credentials.email,credentials.key):await getSheetRanges(SOURCE_ID,[SUMMARY_TARGET_CONFIG_RANGE],credentials.email,credentials.key,false,true);
+    if(!config?.length||!config.some(row=>text(row[0]).toUpperCase()==="MONTH"))return (_date:string):number|null=>null;
+    return summaryTargetPlanner(config);
+  }catch{return (_date:string):number|null=>null;}
+}
 async function readJoins(credentials: Credentials) {
   const started = Date.now();
-  const [[targetRows], [trafficRows]] = await Promise.all([
-    getSheetRanges(
-      SOURCE_ID,
-      ["Config!W1:X120"],
-      credentials.email,
-      credentials.key,
-    ),
-    getSheetRanges(
-      MASTER_ID,
-      ["'Traffic'!A2:B1000"],
-      credentials.email,
-      credentials.key,
-    ),
+  const [targetFor,[trafficRows]] = await Promise.all([
+    readSummaryTargetPlanner(credentials),
+    getSheetRanges(MASTER_ID,["'Traffic'!A2:B"],credentials.email,credentials.key).catch(()=>[[]]),
   ]);
-  const targets = new Map<string, number>();
-  for (const row of targetRows ?? []) {
-    const day = text(row[0]).toLowerCase();
-    if (day) targets.set(day, number(row[1]));
-  }
-  const traffic = new Map<string, number>();
-  for (const row of trafficRows ?? []) {
-    const date = isoDate(row[0]);
-    if (date) traffic.set(date, number(row[1]));
-  }
-  return { targets, traffic, duration: Date.now() - started };
+  const traffic=masterTrafficMap(trafficRows??[]);
+  return { targetFor, traffic, duration: Date.now() - started };
 }
 
 export async function buildSummaryFromFastSales(
@@ -703,7 +684,7 @@ export async function buildSummaryFromFastSales(
 ) {
   const joins = await readJoins(credentials);
   const adjusted=applyExchanges?adjustExchangeSales(sales,await readExchangeState(credentials)):sales;
-  return aggregateRows(adjusted, joins.targets, joins.traffic, source);
+  return aggregateRows(adjusted, joins.targetFor, joins.traffic, source);
 }
 
 export async function buildSummaryFromRawValues(
@@ -724,7 +705,7 @@ async function writeSourceIndexes(
 ) {
   await batchClearRanges(
     MASTER_ID,
-    [`'${SOURCE_INDEX_SHEET}'!A2:F${INDEX_LIMIT}`],
+    [`'${SOURCE_INDEX_SHEET}'!A2:F`],
     credentials.email,
     credentials.key,
   );
@@ -757,7 +738,7 @@ async function ensureSourceIndexes(
   await ensureCacheSheets(credentials);
   const [storedValues] = await getSheetRanges(
     MASTER_ID,
-    [`'${SOURCE_INDEX_SHEET}'!A2:F${INDEX_LIMIT}`],
+    [`'${SOURCE_INDEX_SHEET}'!A2:F`],
     credentials.email,
     credentials.key,
   );
@@ -776,84 +757,18 @@ async function ensureSourceIndexes(
   if (!missingPeriods.length) return map;
 
   const rebuilt: SourceIndex[] = [];
-  const periodsByYear = new Map<number, string[]>();
-  for (const period of missingPeriods) {
-    const year = Number(period.slice(0, 4));
-    const list = periodsByYear.get(year) ?? [];
-    list.push(period);
-    periodsByYear.set(year, list);
-  }
-  for (const [year, yearPeriods] of periodsByYear) {
-    const sheet = year === 2025 ? "Data Copas Archive 2025" : "Data Copas";
-    const end = year === 2025 ? 32755 : 50000;
-    const storeColumn = year === 2025 ? "M" : "P";
-    const step = 500;
-    const sampleRows: number[] = [];
-    for (let row = 2; row <= end; row += step) sampleRows.push(row);
-    if (sampleRows.at(-1) !== end) sampleRows.push(end);
-    const sampleBlocks = await getSheetRanges(
-      SOURCE_ID,
-      sampleRows.map((row) => `'${sheet}'!A${row}:A${row}`),
-      credentials.email,
-      credentials.key,
-    );
-    const samples = sampleRows
-      .map((row, index) => ({
-        row,
-        date: isoDate(sampleBlocks[index]?.[0]?.[0]),
-      }))
-      .filter((sample) => sample.date);
-    const candidateRanges = yearPeriods.map((period) => {
-      const from = `${period}-01`;
-      const to = `${period}-31`;
-      const before = samples.filter((sample) => sample.date < from).at(-1);
-      const after = samples.find((sample) => sample.date > to);
-      return {
-        period,
-        start: before?.row ?? 2,
-        end: after?.row ?? Math.min(end, (samples.at(-1)?.row ?? 2) + step),
-      };
-    });
-    const candidateBlocks = await getSheetRanges(
-      SOURCE_ID,
-      candidateRanges.flatMap((candidate) => [
-        `'${sheet}'!A${candidate.start}:A${candidate.end}`,
-        `'${sheet}'!${storeColumn}${candidate.start}:${storeColumn}${candidate.end}`,
-      ]),
-      credentials.email,
-      credentials.key,
-    );
-    candidateRanges.forEach((candidate, candidateIndex) => {
-      const dates = candidateBlocks[candidateIndex * 2] ?? [];
-      const stores = candidateBlocks[candidateIndex * 2 + 1] ?? [];
-      let startRow = 0;
-      let endRow = 0;
-      for (let index = 0; index < dates.length; index++) {
-        const date = isoDate(dates[index]?.[0]);
-        const store = upper(stores[index]?.[0]) || STORE;
-        if (periodOf(date) !== candidate.period || store !== STORE) continue;
-        const sheetRow = candidate.start + index;
-        if (!startRow) startRow = sheetRow;
-        endRow = sheetRow;
-      }
-      if (startRow)
-        rebuilt.push({
-          store: STORE,
-          period: candidate.period,
-          sheet,
-          startRow,
-          endRow,
-          updatedAt: new Date().toISOString(),
-        });
-    });
-    if (!samples.length) {
-      console.warn("M238_PERF", {
-        op: "summary-source-index",
-        sheet,
-        year,
-        warning: "no dated samples",
-      });
+  const periodsBySheet=new Map<string,string[]>();
+  for(const period of missingPeriods){const sheet=period.startsWith("2025-")?"Data Copas Archive 2025":"Data Copas";const list=periodsBySheet.get(sheet)??[];list.push(period);periodsBySheet.set(sheet,list);}
+  for(const [sheet,yearPeriods] of periodsBySheet){
+    const storeColumn=sheet==="Data Copas Archive 2025"?"M":"P";
+    const [dates,stores]=await (refreshYears?getSheetRangesFresh:getSheetRanges)(SOURCE_ID,[`'${sheet}'!A2:A`,`'${sheet}'!${storeColumn}2:${storeColumn}`],credentials.email,credentials.key);
+    const wanted=new Set(yearPeriods),bounds=new Map<string,{startRow:number;endRow:number}>();
+    for(let index=0;index<(dates??[]).length;index++){
+      const period=periodOf(isoDate(dates[index]?.[0])),store=upper(stores?.[index]?.[0])||STORE;
+      if(!wanted.has(period)||store!==STORE)continue;
+      const row=index+2,prior=bounds.get(period);if(prior)prior.endRow=row;else bounds.set(period,{startRow:row,endRow:row});
     }
+    for(const [period,range] of bounds)rebuilt.push({store:STORE,period,sheet,...range,updatedAt:new Date().toISOString()});
   }
   const rebuiltKeys = new Set(
     missingPeriods.map((period) => cacheKey(STORE, period)),
@@ -937,7 +852,7 @@ async function rebuildPeriods(
   const exchange=await readExchangeState(credentials);
   const rows = aggregateRows(
     adjustExchangeSales(sales,exchange),
-    joins.targets,
+    joins.targetFor,
     joins.traffic,
     "CACHE_REFRESH",
   );
@@ -1120,8 +1035,11 @@ export async function getDailySummaryRange(
     .filter((row) => row.date >= previousStart && row.date <= previousEnd)
     .reduce((total, row) => total + row.amount, 0);
   const summaryStarted = Date.now();
-  const dailyRows = toDailyRows(rows);
+  const targetFor=await readSummaryTargetPlanner(credentials,refresh);
+  const dailyRows = toDailyRows(applySummaryTargets(rows,targetFor));
   const summary = summarizeDailyRows(dailyRows, previousTotal);
+  const rangeTarget=sumSummaryTargets(from,to,targetFor);
+  if(rangeTarget!==null)summary.target=rangeTarget;
   const summaryCalculation = Date.now() - summaryStarted;
   return {
     dailyRows,
@@ -1130,6 +1048,7 @@ export async function getDailySummaryRange(
     previousEnd,
     cacheStatus: rebuild.length ? "rebuilt" : "hit",
     missingPeriods: cached.missing,
+    targetWarning:rangeTarget===null?"Target belum dapat diverifikasi dari Config; target cache dipertahankan.":undefined,
     timing: {
       ...buildTiming,
       cacheRead,

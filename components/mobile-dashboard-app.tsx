@@ -1,4 +1,5 @@
 "use client";
+import {trafficForSalesDates} from "@/lib/m238-traffic-coverage";
 import {defaultComparison,compareQuery,comparisonModeLabel,type ComparisonFilter,type ComparisonMetadata} from "@/lib/m238-overview-comparison";
 import {ComparisonControls,ComparisonPeriodNote,ComparisonMetrics,compactComparisonMoney} from "@/components/overview-comparison-controls";
 import {staffOnDuty,dutyPending,type DutyRoster,type DutyStaff} from "@/lib/report-duty-roster";
@@ -87,7 +88,7 @@ type Overview={comparison?:ComparisonMetadata;compareYears?:{previous:number;cur
  compare?:CompareMonth[];
  ytd?:{amount2025:number;amount2026:number;growth:number|null;qty2025:number;qty2026:number;qtyGrowth:number|null;diff?:number;qtyDiff?:number;device2025?:number;device2026?:number;deviceQty2025?:number;deviceQty2026?:number;deviceDiff?:number;deviceGrowth?:number|null;deviceQtyDiff?:number;deviceQtyGrowth?:number|null;lobs?:CompareLob[];throughMonth?:number};
 };
-type Traffic={total:number;degraded?:boolean;daily?:{date:string;traffic:number}[]};
+type Traffic={total:number;available?:boolean;degraded?:boolean;warning?:string;daily?:{date:string;traffic:number}[]};
 type Daily={intradayTraffic?:IntradayTrafficSnapshot|null;date:string;staff:Staff[];total:{amount:number;target:number;accessories:number;accTarget:number;vas:number;vasTarget:number;qty:number;invoices:number;upt:number};fastUpdatedAt?:string;fastSource?:string;fastWarning?:string;targetRecovery?:TargetRecovery;targetRecoveryWarning?:string};
 type SummaryTrafficMeta={trafficAvailable?:boolean;cvrAvailable?:boolean;cvrProvisional?:boolean;trafficSource?:"sf-daily"|"master"|"missing";sfPeriod?:string|null;sfCapturedAt?:string|null;trafficCoveredDays?:number;trafficTotalDays?:number;cvrCoveredDays?:number};
 const summaryTrafficText=(r:SummaryTrafficMeta&{traffic:number})=>(r.trafficAvailable??(r.traffic>0))?num.format(r.traffic):"—";
@@ -424,7 +425,7 @@ export default function MobileDashboardApp(){
     if(summary)return;
     try{await loadSummary()}catch(e){setError(e instanceof Error?e.message:"Gagal memuat detail Total Sales")}
   };
-  const transaction=overview?.summary.invoices||0,trafficValue=traffic?.total||0,cvr=trafficValue?transaction/trafficValue*100:0,achievement=overview?.target.amount?((overview.summary.amount/overview.target.amount)*100):0;
+  const transaction=overview?.summary.invoices||0,homeTraffic=trafficForSalesDates((overview?.daily??[]).map(r=>r.date),traffic?.daily??[]),trafficValue=homeTraffic.total,cvr=homeTraffic.complete&&trafficValue>0?transaction/trafficValue*100:0,achievement=overview?.target.amount?((overview.summary.amount/overview.target.amount)*100):0;
   const teamAll=useMemo(()=>(overview?.staff||[]).filter(x=>!/digimap\.co\.id|online/i.test(`${x.name} ${x.position||""}`)).sort((a,b)=>b.amount-a.amount),[overview]);
   const team=useMemo(()=>{
     if(teamFilter==="top")return [...teamAll].slice(0,3);
@@ -742,7 +743,7 @@ export function HomeScreen({mode,setMode,showTabs=true,overview,traffic,cvr,achi
  const categoryDetail=category==="amount"?null:overview.categoryDetails?.[category];
  const categoryStaff=category==="amount"?[]:[...overview.staff].filter(person=>person[category]!==0).sort((a,b)=>b[category]-a[category]);
  const salesRows=overview.daily||[],latestDataDate=salesRows.at(-1)?.date||"",latestSales=salesRows.at(-1)?.amount||0,prevSales=salesRows.at(-2)?.amount||0,salesDelta=prevSales?((latestSales-prevSales)/prevSales)*100:null;
- const trafficRows=traffic?.daily||[],latestTraffic=trafficRows.at(-1)?.traffic||0,prevTraffic=trafficRows.at(-2)?.traffic||0,trafficDelta=prevTraffic?((latestTraffic-prevTraffic)/prevTraffic)*100:null;
+ const trafficRows=traffic?.daily||[],homeTraffic=trafficForSalesDates(salesRows.map(r=>r.date),trafficRows),latestTraffic=trafficRows.at(-1)?.traffic||0,prevTraffic=trafficRows.at(-2)?.traffic||0,trafficDelta=prevTraffic?((latestTraffic-prevTraffic)/prevTraffic)*100:null;
  const insight=salesDelta==null
   ? (achievement>=100?"Target bulan ini sudah tercapai. Pertahankan momentum penjualan.":achievement>=80?"Achievement sudah mendekati target. Fokuskan opportunity yang siap closing.":"Achievement masih perlu didorong. Prioritaskan opportunity dan follow-up yang aktif.")
   : `Sales hari terakhir ${salesDelta>=0?"naik":"turun"} ${pct(Math.abs(salesDelta))} dibanding hari sebelumnya.`;
@@ -776,7 +777,7 @@ export function HomeScreen({mode,setMode,showTabs=true,overview,traffic,cvr,achi
     </Card>
     <div className="m238m-home-category-tiles" role="group" aria-label="Kategori penjualan">{categoryTabs.slice(1).map(t=><button key={t.key} aria-pressed={category===t.key} onClick={()=>setCategory(category===t.key?"amount":t.key)}><span>{t.label}</span><strong>{money.format(overview.summary[t.key])}</strong><small>{overview.target[t.key]>0?pct(overview.summary[t.key]/overview.target[t.key]*100):"—"}</small></button>)}</div>
     {category==="amount"?<div className="m238m-home-category-tiles m238m-home-gap"><div><span>Estimasi</span><strong>{money.format(overview.summary.estimate.amount)}</strong></div><div><span>Sisa Target</span><strong>{hasCategoryTarget?money.format(categoryGap):"—"}</strong></div></div>:null}
-    <div className="m238m-grid m238m-home-kpis"><Metric label={`Achievement${category==="amount"?"":` ${categoryLabel}`}`} value={hasCategoryTarget?pct(categoryAchievement):"—"} sub={!hasCategoryTarget?"Target belum diisi":categoryAchievement>=100?"Target tercapai":"Need Push"}/><Metric label={`Gap${category==="amount"?" ke Target":` ${categoryLabel}`}`} value={hasCategoryTarget?money.format(categoryGap):"—"} sub={!hasCategoryTarget?"Target belum diisi":categoryGap>0?"Sisa ke target":"Target tercapai"}/>{category==="amount"?<><Metric label="CVR" value={traffic?.daily?.length&&traffic.total>0?pct(cvr):"—"} sub="Traffic → transaksi"/><Metric label="UPT" value={overview.summary.upt.toFixed(1)} sub="Unit per transaksi"/></>:<><Metric label={`Qty ${categoryLabel}`} value={categoryDetail?num.format(categoryDetail.qty):"—"} sub={category==="device"?"Unit device terjual":"Qty terjual"}/><Metric label={`Invoice ${categoryLabel}`} value={categoryDetail?num.format(categoryDetail.invoices):"—"} sub="Invoice berisi kategori ini"/></>}</div>
+    <div className="m238m-grid m238m-home-kpis"><Metric label={`Achievement${category==="amount"?"":` ${categoryLabel}`}`} value={hasCategoryTarget?pct(categoryAchievement):"—"} sub={!hasCategoryTarget?"Target belum diisi":categoryAchievement>=100?"Target tercapai":"Need Push"}/><Metric label={`Gap${category==="amount"?" ke Target":` ${categoryLabel}`}`} value={hasCategoryTarget?money.format(categoryGap):"—"} sub={!hasCategoryTarget?"Target belum diisi":categoryGap>0?"Sisa ke target":"Target tercapai"}/>{category==="amount"?<><Metric label="CVR" value={homeTraffic.complete&&homeTraffic.total>0?pct(cvr):"—"} sub={homeTraffic.complete?"Traffic → transaksi":homeTraffic.salesDays?homeTraffic.coveredDays+"/"+homeTraffic.salesDays+" hari berdata":"Traffic belum tersedia"}/><Metric label="UPT" value={overview.summary.upt.toFixed(1)} sub="Unit per transaksi"/></>:<><Metric label={`Qty ${categoryLabel}`} value={categoryDetail?num.format(categoryDetail.qty):"—"} sub={category==="device"?"Unit device terjual":"Qty terjual"}/><Metric label={`Invoice ${categoryLabel}`} value={categoryDetail?num.format(categoryDetail.invoices):"—"} sub="Invoice berisi kategori ini"/></>}</div>
     {category==="amount"&&salesRows.length>1?<Card className="m238m-home-trend"><div className="m238m-section-head"><h2>Sales Trend</h2><span>7 hari terakhir</span></div><div className="m238m-trend-bars">{salesRows.slice(-7).map(row=><div key={row.date}><div title={money.format(row.amount)} style={{height:`${Math.max(2,row.amount/Math.max(1,...salesRows.slice(-7).map(r=>r.amount))*70)}px`}}/><small>{row.date.slice(-2)}</small></div>)}</div><small>Terakhir {salesDateLabel(latestDataDate)} · {money.format(latestSales)}</small></Card>:null}
     {category==="amount"?<details className="m238m-home-fold"><summary>Status data &amp; fokus staff</summary>{operational}</details>:null}
     <TargetRecoveryPanel plan={overview.targetRecovery} category={category}/>
@@ -863,7 +864,8 @@ function CompareOverview({overview}:{overview:Overview}){
 }
 function HomeSalesDetail({overview,traffic,summary}:{overview:Overview;traffic:Traffic|null;summary:DailySummary|null}){
  const ach=overview.target.amount?overview.summary.amount/overview.target.amount*100:0;
- const cvr=summary?.summary.cvr??((traffic?.total||0)?overview.summary.invoices/(traffic?.total||1)*100:0);
+ const coverage=trafficForSalesDates((overview.daily??[]).map(r=>r.date),traffic?.daily??[]);
+ const cvr=coverage.complete&&coverage.total>0?overview.summary.invoices/coverage.total*100:0;
  return <div className="m238m-stack">
   <Card className="m238m-detail-sales"><span>Total Sales</span><strong>{money.format(overview.summary.amount)}</strong><small>{overview.label}</small></Card>
   <div className="m238m-detail-list">
@@ -880,8 +882,8 @@ function HomeSalesDetail({overview,traffic,summary}:{overview:Overview;traffic:T
     ["Qty",num.format(overview.summary.qty)],
     ["UPT",overview.summary.upt.toFixed(1)],
     ["ATV",money.format(overview.summary.atv)],
-    ["Traffic",num.format(summary?.summary.traffic??traffic?.total??0)],
-    ["CVR",pct(cvr)],
+    ["Traffic",summary?summaryTrafficText(summary.summary):coverage.available?num.format(coverage.total)+(coverage.complete?"":" ("+coverage.coveredDays+"/"+coverage.salesDays+" hari)"):"—"],
+    ["CVR",summary?summaryCvrText(summary.summary):coverage.complete&&coverage.total>0?pct(cvr):"—"],
     ["Best Day",summary?.summary.bestDay?`${summary.summary.bestDay.date} • ${money.format(summary.summary.bestDay.amount)}`:"—"],
     ["Lowest Day",summary?.summary.lowestDay?`${summary.summary.lowestDay.date} • ${money.format(summary.summary.lowestDay.amount)}`:"—"],
     ["Growth vs Previous",summary?.summary.growthPct==null?"—":`${summary.summary.growthPct>=0?"+":""}${pct(summary.summary.growthPct)}`]

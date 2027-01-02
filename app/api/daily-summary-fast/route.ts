@@ -1,3 +1,5 @@
+import {masterTrafficMap} from "@/lib/m238-traffic-coverage";
+import {mergeSummarySfTraffic} from "@/lib/m238-summary-traffic";
 import {dailyTargetFromConfig} from "@/lib/daily-target-plan";
 import {NextRequest,NextResponse} from "next/server";
 import {getGoogleSheetRequestCount,getSheetRanges,getSheetRangesFresh} from "@/lib/google-sheets";
@@ -34,7 +36,7 @@ export async function GET(req:NextRequest){
   sourceRanges.push("Config!A1:AZ120");
   const[sourceValues,[trafficRows]]=await Promise.all([
    req.nextUrl.searchParams.get("refresh")==="1"?getSheetRangesFresh(SOURCE_ID,sourceRanges,email,key):getSheetRanges(SOURCE_ID,sourceRanges,email,key,false,true),
-   getSheetRanges(MASTER_ID,["'Traffic'!A2:B1000"],email,key,false,true)
+   getSheetRanges(MASTER_ID,["'Traffic'!A2:B"],email,key,false,true)
   ]);
   let sourceIndex=0;
   const dataRows=needsLive?(sourceValues[sourceIndex++]||[]):[],archive2025Rows=years.has("2025")?(sourceValues[sourceIndex++]||[]):[],config=sourceValues[sourceIndex]||[];
@@ -42,7 +44,7 @@ export async function GET(req:NextRequest){
   const archiveHasStore=(archive2025Rows||[]).some(r=>up(r[15])==="M238");
   const archiveParsed:Row[]=(archive2025Rows||[]).map(r=>{const x=parse(r);if(!archiveHasStore)x.store="M238";return x}).filter(valid);
   const parsed:Row[]=[...archiveParsed,...liveParsed].filter(r=>r.date>=prevStart&&r.date<=to);
-  const trafficMap=new Map<string,number>();for(const r of trafficRows||[]){const d=iso(r[0]);if(d)trafficMap.set(d,n(r[1]))}
+  const trafficMap=masterTrafficMap(trafficRows||[]);
   const dates=[...new Set(parsed.filter(r=>r.date>=from&&r.date<=to).map(r=>r.date))].sort();
   const rows=dates.map(date=>aggregate(parsed,date,dailyTargetFromConfig(config,date).amount,trafficMap.get(date)||0));
   const previousTotal=parsed.filter(r=>r.date>=prevStart&&r.date<=prevEnd).reduce((a,r)=>a+r.amount,0);
@@ -52,9 +54,9 @@ export async function GET(req:NextRequest){
   let focus:Awaited<ReturnType<typeof getDailySummaryFocus>>={data:{lob:{iphone:{target:null,achievement:totals.iphone},macbook:{target:null,achievement:totals.mac},ipad:{target:null,achievement:totals.ipad},appleWatch:{target:null,achievement:totals.watch},allDevice:{target:null,achievement:totals.iphone+totals.mac+totals.ipad+totals.watch}},types:[],configuredFocusKeys:[],vasByDate:{},cache:"LIVE_FALLBACK",sourceRows:parsed.length},timing:{focusTotal:0,focusSourceRows:0}};
   let focusWarning="";
   if(!years.has("2025")&&req.nextUrl.searchParams.get("focus")!=="0")try{focus=await getDailySummaryFocus(from,to,{email,key});focus.data.lob.iphone.achievement=totals.iphone;focus.data.lob.macbook.achievement=totals.mac;focus.data.lob.ipad.achievement=totals.ipad;focus.data.lob.appleWatch.achievement=totals.watch;focus.data.lob.allDevice.achievement=totals.iphone+totals.mac+totals.ipad+totals.watch}catch(error){focusWarning="LOB Focus sementara memakai total live source.";console.warn("M238_DAILY_SUMMARY_FOCUS_FALLBACK",{from,to,error:error instanceof Error?error.message:"Unknown error"})}
-  const dailyRows=rows.map(r=>({date:r.date,day:new Intl.DateTimeFormat("id-ID",{weekday:"short",timeZone:"Asia/Jakarta"}).format(new Date(`${r.date}T00:00:00Z`)),totalSales:r.amount,target:r.target,achievementPct:r.target?r.amount/r.target*100:0,transaction:r.invoices,invoice:r.invoices,qty:r.qty,upt:r.upt,atv:r.atv,traffic:r.traffic,cvr:r.cvr,breakdown:{device:r.device,accessories:r.accessories,vas:r.vas},lob:{iphoneQty:r.iphone,macbookQty:r.mac,ipadQty:r.ipad,appleWatchQty:r.watch,airpodsQty:r.airpods},vas:r.vasData}));
+  const dailyRows=rows.map(r=>({date:r.date,day:new Intl.DateTimeFormat("id-ID",{weekday:"short",timeZone:"Asia/Jakarta"}).format(new Date(`${r.date}T00:00:00Z`)),totalSales:r.amount,target:r.target,achievementPct:r.target?r.amount/r.target*100:0,transaction:r.invoices,invoice:r.invoices,qty:r.qty,upt:r.upt,atv:r.atv,traffic:r.traffic,trafficAvailable:trafficMap.has(r.date),cvr:r.cvr,breakdown:{device:r.device,accessories:r.accessories,vas:r.vas},lob:{iphoneQty:r.iphone,macbookQty:r.mac,ipadQty:r.ipad,appleWatchQty:r.watch,airpodsQty:r.airpods},vas:r.vasData}));
   const period=from.slice(0,7),monthTargetRow=config.find(r=>s(r[16]).toLowerCase()===new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${period}-01T00:00:00Z`)).toLowerCase()),monthlyTarget=n(monthTargetRow?.[17]),summaryTarget=viewMode==="monthly"&&from.slice(0,7)===to.slice(0,7)?monthlyTarget:Array.from({length:days},(_,i)=>dailyTargetFromConfig(config,addDays(from,i)).amount).reduce((a,b)=>a+b,0);const summary={totalSales:totals.amount,target:summaryTarget,achievementPct:summaryTarget?totals.amount/summaryTarget*100:0,transaction:totals.invoices,invoice:totals.invoices,qty:totals.qty,upt,atv,traffic:totals.traffic,cvr,bestDay:best?{date:best.date,amount:best.amount}:null,lowestDay:lowest?{date:lowest.date,amount:lowest.amount}:null,previousTotal,growthPct};
   const performance={googleSheetRequests:getGoogleSheetRequestCount()-apiStarted,rawRowsFetched:parsed.length,rowsReturned:dailyRows.length,totalLoad:Date.now()-started};
-  return NextResponse.json({from,to,summary,previous:{totalSales:previousTotal,growthPct},breakdown:{device:totals.device,accessories:totals.accessories,vas:totals.vas,lob:{iphone:totals.iphone,macbook:totals.mac,ipad:totals.ipad,appleWatch:totals.watch,airpods:totals.airpods}},lobFocus:focus.data,focusWarning:focusWarning||undefined,dailyRows,generatedAt:new Date().toISOString(),source:`${needsLive?"Data Copas 2026":""}${years.size>1?" + ":""}${years.has("2025")?"Data Copas Archive 2025":""} + Config + Traffic`,cache:{summary:"LIVE",focus:focus.data.cache},performance},{headers:{"cache-control":"no-store"}})
+  return NextResponse.json(mergeSummarySfTraffic({from,to,summary,previous:{totalSales:previousTotal,growthPct},breakdown:{device:totals.device,accessories:totals.accessories,vas:totals.vas,lob:{iphone:totals.iphone,macbook:totals.mac,ipad:totals.ipad,appleWatch:totals.watch,airpods:totals.airpods}},lobFocus:focus.data,focusWarning:focusWarning||undefined,dailyRows,generatedAt:new Date().toISOString(),source:`${needsLive?"Data Copas":""}${years.size>1?" + ":""}${years.has("2025")?"Data Copas Archive 2025":""} + Config + Traffic`,cache:{summary:"LIVE",focus:focus.data.cache},performance},new Map()),{headers:{"cache-control":"no-store"}})
  }catch(error){console.warn("M238_DAILY_SUMMARY_LIVE_ERROR",{from,to,error:error instanceof Error?error.message:"Unknown error"});const busy=/\(429\)/.test(error instanceof Error?error.message:"");return NextResponse.json({error:busy?"Sumber data sedang sibuk. Coba lagi setelah beberapa saat.":"Daily Summary belum berhasil diperbarui."},{status:busy?503:500,headers:{"cache-control":"no-store",...(busy?{"retry-after":"12"}:{})}})}
 }

@@ -7,6 +7,8 @@ import {parseSalesRow,vasKey,type SalesRow} from "@/lib/m238-sales-sanitize";
 import {buildOverviewCategoryGroups} from "@/lib/m238-category-products";
 import {validOverviewPeriod,overviewNeedsArchive,overviewLiveDate} from "@/lib/m238-overview-period";
 
+import {SESSION_COOKIE,verifySessionToken} from "@/lib/auth-session";
+import {masterTrafficMap} from "@/lib/m238-traffic-coverage";
 import {buildOverviewComparison,parseComparison,compareQuery,previousCalendarDate} from "@/lib/m238-overview-comparison";
 import {SF_DAILY_RANGE,parseSfDailyTotal} from "@/lib/m238-sf-intraday-source";
 
@@ -84,16 +86,15 @@ export async function GET(req:NextRequest){
   const targetRecovery=period===current?buildTargetRecovery(config,source.dataCopas,today):undefined;
   Object.assign(base,{targetRecovery,homeDataStatus:{snapshotAt:Number.isFinite(source.at)?new Date(source.at).toISOString():null,spwDate:source.normalizedSpwDate||null,cutoffDate:currentRows.map(r=>iso(r[0])).filter(d=>d<=today).sort().at(-1)||null}});
   if(lite)return NextResponse.json(saveOverview(cacheKey,base),{headers:{"cache-control":"private, max-age=60, stale-while-revalidate=120","x-m238-cache":"MISS"}});
-  const traffic=new Map<string,number>();
   // Traffic is a separate source. An unavailable read must not fail the sales overview or become a fabricated zero.
   const [trafficRows]=await (force?getSheetRangesFresh:getSheetRanges)(MASTER_ID,["'Traffic'!A2:B"],email,key).catch(()=>[[]]);
-  for(const row of trafficRows||[]){const date=iso(row[0]),value=row[1];if(date&&s(value)!==""&&/^[0-9]+$/.test(s(value).replace(/[.,]/g,""))){const count=typeof value==="number"?value:Number(s(value).replace(/[.,]/g,""));if(Number.isSafeInteger(count)&&count>=0)traffic.set(date,count)}}
+  const traffic=masterTrafficMap(trafficRows||[]);
   const sfId=process.env.M238_SF_SPREADSHEET_ID;
-  if(process.env.VERCEL_ENV==="production"&&sfId&&sfId!==MASTER_ID&&/^[A-Za-z0-9_-]{20,}$/.test(sfId)){
+  if(process.env.VERCEL_ENV==="production"&&!process.env.CONTEXT&&req.nextUrl.hostname==="m238-dashboard.vercel.app"&&verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value)&&sfId&&sfId!==MASTER_ID&&/^[A-Za-z0-9_-]{20,}$/.test(sfId)){
    // Only finalized historical snapshots (not intraday Today observations) are eligible for YTD.
    const [sfRows]=await (force?getSheetRangesFresh:getSheetRanges)(sfId,[SF_DAILY_RANGE],email,key).catch(()=>[[]]);
    const closed=previousCalendarDate(today);
-   const dates=new Set((sfRows??[]).slice(1).map(row=>s(row[0])).filter(date=>date<=closed&&!traffic.has(date)));
+   const dates=new Set((sfRows??[]).slice(1).map(row=>s(row[0])).filter(date=>date<=closed));
    for(const date of dates){const verified=parseSfDailyTotal(sfRows??[],date);if(verified&&/^yesterday(?:\b|\s)/i.test(verified.sourcePeriod)&&verified.capturedAt&&jakartaDateOf(verified.capturedAt)>date)traffic.set(date,verified.traffic)}
   }
   const sales=[...archiveRows,...currentRows].map(row=>({date:iso(row[0]),amount:n(row[8]),qty:n(row[7]),invoice:s(row[3]),kind:kind(row),lob:deviceLob(row)}));
