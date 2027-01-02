@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import ts from 'typescript';
 function load(path,require,Clock=Date){const m={exports:{}};new Function('require','module','exports','Date',ts.transpileModule(fs.readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(require,m,m.exports,Clock);return m.exports}
-const sales=load('../lib/m238-sales-sanitize.ts',()=>{}),report=load('../lib/staff-achievement-report.ts',()=>sales);
+const sales=load('../lib/m238-sales-sanitize.ts',()=>{}),report=load('../lib/staff-achievement-report.ts',id=>id==='./daily-target-plan'?load('../lib/daily-target-plan.ts',()=>{}):sales);
 const roster=[{id:'1',name:'Andhea',position:'Sales Assistant'},{id:'2',name:'Bagas',position:'MT'},{id:'3',name:'Dwimas',position:'SPV'}];
 const person=(id,name,amount,acc,vas,targets)=>({id,name,amount,accessories:acc,vas,targets});
 test('daily report derives device target from allocated value and includes zero-sales staff',()=>{
@@ -33,7 +33,7 @@ test('MTD API reads config and schedule in two batches instead of invoking ten d
  let actualSales=[],liveSales=[],activeDates=[];const resolve=id=>{
   if(id==='next/server')return{NextRequest:Request,NextResponse:{json:(body,options)=>({body,status:options?.status||200})}};
   if(id==='@/lib/auth-session')return{SESSION_COOKIE:'fixture',verifySessionToken:()=>({nik:'1'})};
-  if(id==='@/lib/google-sheets')return{getSheetRanges:async(id,ranges)=>{calls.push(ranges);return ranges.length===1?[config]:[weekly,[]]}};
+  if(id==='@/lib/google-sheets')return{getSheetRanges:async(id,ranges)=>{calls.push(ranges);return ranges[0].startsWith("Config!")?[config,[]]:[weekly,[]]}};
   if(id==='@/lib/m238-sales-source-cache')return{getCachedSalesSource:async()=>({activeDates,dataCopas:actualSales,rawSales:liveSales})};
   if(id==='@/lib/staff-achievement-report')return report;
   if(id==='@/lib/daily-target-plan')return plan;
@@ -74,4 +74,11 @@ test('Staff AR uses actual total value, targets 10% / 5%, weighted totals and ze
  const data={mode:"daily",from:"2026-12-01",to:"2026-12-26",staff:[p,other],total,warnings:[],source:"Fixture",generatedAt:""};
  const text=report.staffAchievementText(data,"all","ar");assert.match(text,/Staff AR MTD/);assert.match(text,/AR ACC 10%/);assert.match(text,/VAS 5%/);assert.match(text,/TOTAL STAFF/);
  const day=report.buildStaffARPreview("day","2026-12-26","2026-12-26"),mtd=report.buildStaffARPreview("daily","2026-12-01","2026-12-26");assert.ok(report.staffAttachRate(mtd.total).totalValue>report.staffAttachRate(day.total).totalValue);assert.match(day.source,/PREVIEW/);
+});
+
+test('saved nonzero targets cannot leak into MT or DW; actual contribution remains',()=>{
+ const out=report.buildStaffAchievementReport([...roster,{id:'4',name:'Worker',position:'DW'}],[{date:'2027-01-02',staff:[person('1','Andhea',100,20,10,{amount:200,accessories:40,vas:20}),person('2','Bagas',50,10,5,{amount:100,accessories:20,vas:10}),person('4','Worker',30,5,5,{amount:90,accessories:30,vas:10})]}],'day');
+ assert.deepEqual(out.total.actual,{device:125,accessories:35,vas:20});
+ assert.deepEqual(out.total.targets,{device:140,accessories:40,vas:20});
+ for(const id of ['2','4'])assert.deepEqual(out.staff.find(r=>r.id===id).targets,{device:0,accessories:0,vas:0});
 });

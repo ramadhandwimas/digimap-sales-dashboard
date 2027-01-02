@@ -22,7 +22,7 @@ process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL='test';process.env.GOOGLE_PRIVATE_KEY='
 test('manual target API reads both historical aliases and writes only canonical week keys',async()=>{
  const appended=[];const cfg=[['M238','100001','Example','SA',1]];
  const rows=[['weekly','Week 12 Q4','vas-focus-value::Qoala',700,'2026-09-14T00:00:00Z'],['weekly','2026-09-13','vas-focus-value::Qoala',900,'2027-01-01T00:00:00Z']];
- const route=load('app/api/manual-target/route.ts',{'next/server':response,'@/lib/m238-year-rollover':roll,'@/lib/google-sheets':{ensureSheet:async()=>{},getSheetRanges:async(_id,ranges)=>[ranges[0].startsWith('Config')?cfg:rows],appendSheetValues:async(_id,_range,values)=>appended.push(...values)}});
+ const route=load('app/api/manual-target/route.ts',{'next/server':response,'@/lib/m238-year-rollover':roll,'@/lib/daily-target-plan':load('lib/daily-target-plan.ts'),'@/lib/google-sheets':{ensureSheet:async()=>{},getSheetRanges:async(_id,ranges)=>[ranges[0].startsWith('Config')?cfg:rows],appendSheetValues:async(_id,_range,values)=>appended.push(...values)}});
  const old=await route.GET(req({scope:'weekly',period:'2026-09-13',group:'vas-focus-value'}));assert.equal(old.data.targets.Qoala.target,900);
  const next=await route.GET(req({scope:'weekly',period:'2027-09-12',group:'vas-focus-value'}));assert.deepEqual(next.data.targets,{});
  const bad=await route.POST({json:async()=>({scope:'weekly',period:'Week 12 Q4',group:'vas-focus-value',targets:{Qoala:100}})});assert.equal(bad.status,400);assert.equal(appended.length,0);
@@ -52,4 +52,9 @@ test('LOB, VAS, and 3PP endpoints use actual cross-year transaction dates and pr
  assert.equal(v.data.vas.providers.find(x=>x.name==='Qoala').qty,1);
  assert.equal(p.data.thirdParty.total.qty,1);
  const jan=await vas.GET(req({mode:'month',month:'2027-01'}));assert.equal(jan.data.vas.providers.find(x=>x.name==='Qoala').qty,2);assert.equal(jan.data.month,'2027-01');
+});
+test('manual target staff list excludes DW and MT even with positive Config shares',async()=>{
+ const cfg=[['M238','100001','Eligible','SA',1],['M238','100002','Trainee','MT',.2],['M238','100003','Worker','Daily Worker',.4]];
+ const route=load('app/api/manual-target/route.ts',{'next/server':response,'@/lib/m238-year-rollover':roll,'@/lib/daily-target-plan':load('lib/daily-target-plan.ts'),'@/lib/google-sheets':{ensureSheet:async()=>{},getSheetRanges:async(_id,ranges)=>[ranges[0].startsWith('Config')?cfg:[]]}});
+ for(const group of ['lob-focus','vas-focus-value','product-focus-value']){const out=await route.GET(req({scope:'monthly',period:'2027-01',group}));assert.equal(out.status,200);assert.deepEqual(out.data.staff.map(p=>p.id),['100001']);assert.equal(out.data.staff[0].share,1);}
 });

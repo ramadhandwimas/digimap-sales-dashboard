@@ -1,3 +1,4 @@
+import {staffTargetExempt} from "./daily-target-plan";
 import {saleKind,type SalesRow} from "./m238-sales-sanitize";
 import type {TargetRecovery,RecoveryStaff} from "./target-recovery";
 export const REPORT_CATEGORIES=["device","accessories","vas"] as const;
@@ -19,12 +20,12 @@ export type DailyAchievementInput={date:string;staff:{id:string;name:string;posi
 const empty=():Values=>({device:0,accessories:0,vas:0});
 const excluded=(name:string,position="")=>/SUPERVISOR|\bSPV\b|ONLINE|digimap\.co\.id/i.test(`${name} ${position}`);
 export function buildStaffAchievementReport(roster:{id:string;name:string;position:string}[],days:DailyAchievementInput[],mode:StaffAchievementMode,compiledSales?:SalesRow[]){
- const people=new Map<string,AchievementPerson>(),blocked=new Set(roster.filter(p=>excluded(p.name,p.position)).map(p=>p.id));
+ const people=new Map<string,AchievementPerson>(),blocked=new Set(roster.filter(p=>excluded(p.name,p.position)).map(p=>p.id)),exempt=new Set(roster.filter(p=>staffTargetExempt(p.position)).map(p=>p.id));
  const person=(id:string,name:string)=>{let p=people.get(id);if(!p){p={id,name,actual:empty(),targets:empty()};people.set(id,p)}return p};
  for(const p of roster)if(!excluded(p.name,p.position))person(p.id,p.name);
  for(const day of days)for(const row of day.staff){
   if(!row.id||blocked.has(row.id)||excluded(row.name,row.position))continue;
-  const p=person(row.id,row.name),t=row.targets;
+  const p=person(row.id,row.name),t=exempt.has(row.id)||staffTargetExempt(row.position)?undefined:row.targets;
   p.targets.device+=t?.device??Math.max(0,Number(t?.amount||0)-Number(t?.accessories||0)-Number(t?.vas||0));
   p.targets.accessories+=Number(t?.accessories||0);p.targets.vas+=Number(t?.vas||0);
   if(mode!=="weekly"&&!compiledSales){p.actual.device+=row.device??(row.amount-row.accessories-row.vas);p.actual.accessories+=row.accessories;p.actual.vas+=row.vas}

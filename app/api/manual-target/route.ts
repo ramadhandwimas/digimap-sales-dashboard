@@ -1,3 +1,4 @@
+import {staffTargetExempt} from "@/lib/daily-target-plan";
 import {normalizeTargetPeriod,targetPeriodMatches} from "@/lib/m238-year-rollover";
 import {NextRequest,NextResponse} from "next/server";
 import {appendSheetValues,ensureSheet,getSheetRanges} from "@/lib/google-sheets";
@@ -26,7 +27,7 @@ function legacyKeyForGroup(group:string,focus:string){
 async function staffShares(email:string,key:string){
  const[rows]=await getSheetRanges(SOURCE_ID,["Config!H1:L120"],email,key);
  return rows.map(r=>({store:s(r[0]).toUpperCase(),id:s(r[1]),name:s(r[2]),position:s(r[3]),share:share(r[4])}))
-  .filter(r=>r.store==="M238"&&/^\d{6,10}$/.test(r.id)&&r.name&&r.share>0&&!/SUPERVISOR|\bSPV\b/i.test(r.position));
+  .filter(r=>r.store==="M238"&&/^\d{6,10}$/.test(r.id)&&r.name&&r.share>0&&!staffTargetExempt(r.position)&&!/SUPERVISOR|\bSPV\b/i.test(r.position));
 }
 export async function GET(req:NextRequest){
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;

@@ -5,7 +5,7 @@ import ts from 'typescript';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),React=require('react'),renderer=require('react-test-renderer');globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 function load(file,resolver=require){const mod={exports:{}},code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;new Function('require','module','exports',code)(resolver,mod,mod.exports);return mod.exports}
-const sanitize=load('lib/m238-sales-sanitize.ts'),model=load('lib/staff-achievement-report.ts',name=>name==='./m238-sales-sanitize'?sanitize:require(name)),person={id:'A',name:'Staff A',actual:{device:100,accessories:20,vas:10},targets:{device:200,accessories:40,vas:20}};
+const sanitize=load('lib/m238-sales-sanitize.ts'),model=load('lib/staff-achievement-report.ts',name=>name==='./m238-sales-sanitize'?sanitize:name==='./daily-target-plan'?load('lib/daily-target-plan.ts'):require(name)),person={id:'A',name:'Staff A',actual:{device:100,accessories:20,vas:10},targets:{device:200,accessories:40,vas:20}};
 const makeData=query=>({mode:query.get('mode'),from:query.get('from'),to:query.get('to'),staff:[person],total:{...person,id:'TOTAL',name:'TOTAL STAFF'},warnings:[],source:'Fixture',generatedAt:'2026-11-14T09:00:00Z'});
 const plain=node=>typeof node==='string'?node:Array.isArray(node)?node.map(plain).join(''):node?.children?plain(node.children):'';
 test('Harian shares one selected date, MTD retains first-to-date, and changing date disables stale file downloads',async()=>{

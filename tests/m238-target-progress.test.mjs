@@ -52,22 +52,23 @@ test("missing and partial Config shares are never filled in or inflated",()=>{
  assert.equal(noVas.store.target.vas,null);
 });
 
-test("MT at 0% remains in actual sales but has no target, achievement or gap",()=>{
- const rows=[["M238","A","Alpha","Sales",.965],["M238","MT1","Fixture MT","MT",0]];
+test("DW/MT, including positive Config weights, remain in actual sales but has no target, achievement or gap",()=>{
+ const rows=[["M238","A","Alpha","Sales",.965],["M238","MT1","Fixture MT","MT",.035],["M238","DW1","Fixture DW","DW",.1]];
  const sale=row("2026-12-06","MT1","VAS",21);
  for(const w of [mk(windows[1],[sale],[],rows),t.buildTargetProgress(period,"monthly",t.targetWindow(period,"monthly"),"2026-12-08",cfg,rows,[sale],[])]){
   const mt=w.staff.find(s=>s.name==="Fixture MT");assert.equal(mt.targetExempt,true);assert.equal(w.shareTotal,.965);
   assert.deepEqual(mt.target,{amount:null,device:null,accessories:null,vas:null});assert.equal(mt.actual.vas,21);
   assert.equal(w.store.actual.vas,21);assert.deepEqual(t.targetProgressMetric(mt,"vas"),{target:null,actual:21,ach:null,gap:null});
  }
- assert.equal(team.monthlyTeamTargets(period,cfg.map(r=>r.slice(16,21)),[["M238","MT1","Fixture MT","MT","4%"]]).staff[0].share,.04);
+ assert.equal(team.monthlyTeamTargets(period,cfg.map(r=>r.slice(16,21)),[["M238","MT1","Fixture MT","MT","4%"]]).staff[0].share,null);
+ assert.equal(team.monthlyTeamTargets(period,cfg.map(r=>r.slice(16,21)),rows).staff.find(s=>s.id==="DW1").targetExempt,true);
 });
 
 test("period policy starts in December without changing legacy weights, store scope or a spanning week",()=>{
  const baseline=[["M238","A","Fixture A","Manager",.2],["M238","B","Fixture B","Sales",.6],["M238","C","Fixture MT","MT",.2],["M996","D","Other C","Sales",.2]];
  const policy=[["2026-12","Manager",.25],["2026-12","Sales",.75],["2026-12","MT",0],["2027-03","Sales",.8],["2026-12","Sales","80%"]];
  assert.equal(plan.effectiveM238TargetWeight("Sales",.6,policy,"2026-11"),.6);
- assert.deepEqual(plan.withDatedTargetRange(["Config"],"2026-11-30"),["Config"]);
+ assert.deepEqual(plan.withDatedTargetRange(["Config"],"2026-11-30"),["Config",plan.M238_DATED_TARGETS_RANGE]);
  assert.equal(plan.withDatedTargetRange(["Config"],"2026-12-01").length,2);
  assert.deepEqual(plan.withM238DatedRoster(baseline,policy,"2026-12",true).map(r=>r[4]),[.25,.75,0,.2]);
  assert.deepEqual(baseline.map(r=>r[4]),[.2,.6,.2,.2]);

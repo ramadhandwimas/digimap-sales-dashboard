@@ -10,3 +10,19 @@ test('week across October and November resolves the Sunday schedule and excludes
  assert.equal(schedule.readWeeklySchedule(weekly,'2026-11-01').length,3);const out=targets.allocatedReportTargets(c,weekly,[],['2026-11-01']);assert.equal(out.days[0].staff.length,1);assert.equal(out.days[0].staff[0].targets.amount,plan.dailyTargetFromConfig(c,'2026-11-01').amount);assert.deepEqual(out.warnings,[]);
 });
 test('missing schedules remain explicit warnings instead of fabricated staff targets',()=>{const out=targets.allocatedReportTargets(config(),[],[],['2026-11-01']);assert.equal(out.days[0].staff.length,0);assert.equal(out.warnings.length,1)});
+
+test('DW and MT are role-exempt even if a dated policy or Config assigns them a positive target',()=>{
+ for(const role of ['DW','Daily Worker','daily-worker','MT','Management Trainee','management_trainee']){
+  assert.equal(plan.staffTargetExempt(role),true);
+  assert.equal(plan.effectiveM238TargetWeight(role,.5,[['2027-01',role,.5]],'2027-01'),0);
+ }
+ for(const role of ['SA','Sales Assistant','ST','Store Trainer','Cashier','Training'])assert.equal(plan.staffTargetExempt(role),false);
+ const rows=[['M238','11111111','One','SA',1],['M238','22222222','Two','MT',.5],['M238','33333333','Three','DW',.5],['M996','44444444','Other','DW',.5]];
+ assert.deepEqual(plan.withM238DatedRoster(rows,[],'2027-01',true).map(r=>r[4]),[1,0,0,.5]);
+ assert.deepEqual(rows.map(r=>r[4]),[1,.5,.5,.5]);
+ const c=config('Januari 2027');rows.slice(0,3).forEach((r,i)=>{c[i+27]=Array(7).fill(null).concat(r)});
+ const weekly=[['Januari','','',4,5,6,7,8,9,10],['NIK','Name','Rank'],...rows.slice(0,3).map(r=>[r[1],r[2],r[3],...Array(7).fill('D047')])];
+ const day=targets.allocatedReportTargets(c,weekly,[],['2027-01-04']).days[0];
+ assert.equal(day.staff.length,1);
+ const {date:_,...expected}=plan.dailyTargetFromConfig(c,'2027-01-04');assert.deepEqual(day.staff[0].targets,expected);
+});

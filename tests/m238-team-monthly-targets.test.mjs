@@ -25,3 +25,10 @@ test("a user cancelling WA share does not generate an error banner; genuine app 
  assert.equal(shareWasCancelled(new Error("Abort due to cancellation of share.")),true);
  assert.equal(shareWasCancelled(new Error("Permission refused")),false);
 });
+
+test("DW/MT receive no target in any category even when Config contains positive obsolete weights",()=>{
+ const roster=[["M238","111111","Eligible","SA",1],["M238","222222","Trainee","MT",.4],["M238","333333","Worker","Daily Worker",.2]];
+ const out=lib.monthlyTeamTargets("2026-12",months,roster);
+ assert.equal(out.shareTotal,1);assert.deepEqual(out.allocated,out.store);
+ for(const p of out.staff.slice(1)){assert.equal(p.share,null);assert.equal(p.targetExempt,true);assert.deepEqual(p.targets,{amount:null,device:null,accessories:null,vas:null})}
+});

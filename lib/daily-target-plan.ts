@@ -23,12 +23,14 @@ export function dailyTargetFromConfig(config:unknown[][],date:string):PlannedTar
  const plan=monthlyDailyTargets(config,date.slice(0,7));return plan.days.find(d=>d.date===date)||{amount:0,device:0,accessories:0,vas:0};
 }
 
-// A management trainee with no Config allocation must not pick up the
-// automatic daily backup weight. A later explicit positive Config %T restores it.
-export function mtWithoutSalesTarget(position:unknown,share:unknown){
- const role=String(position??"").trim().replace(/\s+/g," ");
- const weight=Number(String(share??"").trim().replace(/%$/,"").replace(",","."));
- return /^(?:MT|Management Trainee)$/i.test(role)&&!(weight>0);
+// Role-based exemption is independent of the schedule and any old Config %T.
+export function staffTargetExempt(position:unknown){
+ const role=String(position??"").trim().toUpperCase().replace(/[\s._-]+/g,"");
+ return role==="MT"||role==="MANAGEMENTTRAINEE"||role==="DW"||role==="DAILYWORKER";
+}
+// Compatibility for older clients/tests importing the previous predicate.
+export function mtWithoutSalesTarget(position:unknown,_share?:unknown){
+ return staffTargetExempt(position);
 }
 
 export const M238_DATED_TARGETS_RANGE="'Bobot Target M238'!A2:H120";
@@ -37,6 +39,7 @@ export const useDatedTargetWeights=(period:string)=>/^20\d{2}-(?:0[1-9]|1[0-2])/
 export const withDatedTargetRange=(ranges:string[],period:string)=>useDatedTargetWeights(period)?[...ranges,M238_DATED_TARGETS_RANGE]:ranges;
 const targetRole=(v:unknown)=>String(v??"").trim().replace(/\s+/g," ").toUpperCase();
 export function effectiveM238TargetWeight(role:unknown,base:unknown,dated:unknown[][],period:string):unknown{
+ if(staffTargetExempt(role))return 0;
  if(!useDatedTargetWeights(period)||period.slice(0,7)<M238_DATED_TARGETS_START)return base;
  let since="",value=base;
  for(const row of dated){
@@ -60,9 +63,9 @@ function historicalStaffConfig(rows:unknown[][],dated:unknown[][],period:string,
 // Full Config rows and the compact H:L roster share the same structure at
 // different offsets. Return copies only for rows whose weight was overridden.
 export function withM238DatedRoster(rows:unknown[][],dated:unknown[][],period:string,compact=false){
- if(!dated.length||!useDatedTargetWeights(period))return rows;
  const offset=compact?0:7;
- return historicalStaffConfig(rows,dated,period,compact).map(r=>{
+ const source=dated.length&&useDatedTargetWeights(period)?historicalStaffConfig(rows,dated,period,compact):rows;
+ return source.map(r=>{
   if(targetRole(r[offset])!=="M238"||!r[offset+1])return r;
   const weight=r[offset+4],newWeight=effectiveM238TargetWeight(r[offset+3],weight,dated,period);
   if(newWeight===weight)return r;

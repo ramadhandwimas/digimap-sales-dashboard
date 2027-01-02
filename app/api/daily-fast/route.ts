@@ -1,6 +1,6 @@
 import {rosterHistory,reconcileRosterDay,weeklyDayIndex,type RosterRecord} from "@/lib/m238-roster-history";
 import {dailyTargetFromConfig} from "@/lib/daily-target-plan";
-import {allocateRupiah,mtWithoutSalesTarget,withDatedTargetRange,withM238DatedRoster} from "@/lib/daily-target-plan";
+import {allocateRupiah,staffTargetExempt,withDatedTargetRange,withM238DatedRoster} from "@/lib/daily-target-plan";
 import {buildTargetRecovery} from "@/lib/target-recovery";
 import {loadDailyRecoveryRows} from "@/lib/m238-daily-recovery-source";
 import {readExchangeState} from "@/lib/exchange-detail-store";
@@ -38,11 +38,11 @@ async function filterFallbackToSchedule(staff:unknown,date:string,email:string,k
  const schedule=await scheduleFor(date,email,key,cacheRows,weekly,history),byId=new Map<string,Record<string,any>>(),byName=new Map<string,Record<string,any>>();
  for(const entry of staff){if(!entry||typeof entry!=="object")continue;const p=entry as Record<string,any>;if(s(p.id))byId.set(s(p.id),p);else if(s(p.name))byName.set(up(p.name),p)}
  const shareById=new Map<string,number>(),shareByName=new Map<string,number>(),traineeIds=new Set<string>(),traineeNames=new Set<string>();
- for(const r of config.slice(27,55)){if(up(r[7])!==STORE||!s(r[8])||!s(r[9])||isSupervisor(s(r[10])))continue;const sh=shareValue(r[11]);shareById.set(s(r[8]),sh);shareByName.set(up(r[9]),sh);if(mtWithoutSalesTarget(r[10],sh)){traineeIds.add(s(r[8]));traineeNames.add(up(r[9]))}}
+ for(const r of config.slice(27,55)){if(up(r[7])!==STORE||!s(r[8])||!s(r[9])||isSupervisor(s(r[10])))continue;const sh=shareValue(r[11]);shareById.set(s(r[8]),sh);shareByName.set(up(r[9]),sh);if(staffTargetExempt(r[10])){traineeIds.add(s(r[8]));traineeNames.add(up(r[9]))}}
  const planned=dailyTargetFromConfig(config,date);
  const target={amount:total.target==null?planned.amount:n(total.target),accessories:total.accTarget==null?planned.accessories:n(total.accTarget),vas:total.vasTarget==null?planned.vas:n(total.vasTarget)};
- const scheduled=schedule.staff.filter(p=>!isSupervisor(p.position)).map(p=>({...p,configShare:shareById.get(p.id)??shareByName.get(up(p.name))??0}));
- const withoutTarget=(p:StaffBase)=>traineeIds.has(p.id)||traineeNames.has(up(p.name))||mtWithoutSalesTarget(p.position,p.configShare);
+ const scheduled=schedule.staff.filter(p=>!isSupervisor(p.position)).map(p=>({...p,configShare:staffTargetExempt(p.position)||traineeIds.has(p.id)||traineeNames.has(up(p.name))?0:shareById.get(p.id)??shareByName.get(up(p.name))??0}));
+ const withoutTarget=(p:StaffBase)=>traineeIds.has(p.id)||traineeNames.has(up(p.name))||staffTargetExempt(p.position);
  const active=scheduled.filter(p=>!unavailable(p.status)&&!withoutTarget(p)),configured=active.filter(p=>(p.configShare||0)>0),fallbackWeight=configured.length?configured.reduce((a,p)=>a+(p.configShare||0),0)/configured.length:1;
  const weights=active.map(p=>(p.configShare||0)>0?p.configShare||0:fallbackWeight),sum=weights.reduce((a,v)=>a+v,0);
  const rounded=active.length?{amount:allocateRupiah(target.amount,weights),accessories:allocateRupiah(target.accessories,weights),vas:allocateRupiah(target.vas,weights)}:null;
@@ -61,7 +61,7 @@ async function filterFallbackToSchedule(staff:unknown,date:string,email:string,k
  // transferred staff. They receive no target and never inherit another NIK.
  const extra=[...byId.values(),...byName.values()].filter(p=>!matched.has(p)&&!isSupervisor(s(p.position))&&hasSales(p)).map(p=>{
   const status=/ONLINE/i.test(s(p.position))||/DIGIMAP|MAPEMALL/i.test(s(p.name))?"ONLINE":"EXTRA";
-  return {...p,status,share:0,configShare:0,targets:emptyTarget,scheduledForSales:false,...liveMeta(date,status,n(p.amount),0),...(p.liveStatus==="Tanpa target"?{liveStatus:"Tanpa target",statusTone:"neutral"}:{})};
+  return {...p,status,share:0,configShare:0,targets:emptyTarget,scheduledForSales:false,...liveMeta(date,status,n(p.amount),0),...(p.liveStatus==="Tanpa target"||traineeIds.has(s(p.id))||traineeNames.has(up(p.name))||staffTargetExempt(p.position)?{liveStatus:"Tanpa target",statusTone:"neutral"}:{})};
  });
  return [...rows,...extra];
 }
@@ -92,9 +92,9 @@ async function baseGET(req:NextRequest,date:string,fresh:boolean,email:string,ke
   const hasMismatch=fast.some(r=>r.validation==="MISMATCH");
   if(hasMismatch){console.warn("Fast processing mismatch detected",date);const fallback=await fixedDailyGET(fallbackRequest),json=await fallback.json(),staff=await filterFallbackToSchedule(json.staff,date,email,key,fast,history,liveConfig,json.total||{},readCommitted||fresh);return NextResponse.json({...json,staff,targetAllocation:fallbackAllocation(staff,json.total),fastSource:"fixed-mismatch-schedule",fastWarning:"Fast processing mismatch detected",validationStatus:"MISMATCH",dataSource:"daily-fixed",scheduleSource:"MASTER DATA M238 → Schedule weekly",warning:"Cache terdeteksi MISMATCH; live fallback tetap memakai roster Schedule weekly."},{status:fallback.status,headers:{"cache-control":"no-store"}})}
   const scheduleResult=await scheduleFor(date,email,key,fast,weekly,history),shareById=new Map<string,number>(),shareByName=new Map<string,number>(),traineeIds=new Set<string>(),traineeNames=new Set<string>();
-  for(const r of config.slice(27,55)){if(up(r[7])!==STORE||!s(r[8])||!s(r[9])||isSupervisor(s(r[10])))continue;const sh=shareValue(r[11]);shareById.set(s(r[8]),sh);shareByName.set(up(r[9]),sh);if(mtWithoutSalesTarget(r[10],sh)){traineeIds.add(s(r[8]));traineeNames.add(up(r[9]))}}
+  for(const r of config.slice(27,55)){if(up(r[7])!==STORE||!s(r[8])||!s(r[9])||isSupervisor(s(r[10])))continue;const sh=shareValue(r[11]);shareById.set(s(r[8]),sh);shareByName.set(up(r[9]),sh);if(staffTargetExempt(r[10])){traineeIds.add(s(r[8]));traineeNames.add(up(r[9]))}}
   const target=dailyTargetFromConfig(config,date);
-  const scheduled=scheduleResult.staff.filter(p=>!isSupervisor(p.position)).map(p=>({...p,configShare:shareById.get(p.id)??shareByName.get(up(p.name))??0})),withoutTarget=(p:StaffBase)=>traineeIds.has(p.id)||traineeNames.has(up(p.name))||mtWithoutSalesTarget(p.position,p.configShare),active=scheduled.filter(p=>!unavailable(p.status)&&!withoutTarget(p)),configured=active.filter(p=>(p.configShare||0)>0),fallbackWeight=configured.length?configured.reduce((a,p)=>a+(p.configShare||0),0)/configured.length:1,weightById=new Map(active.map(p=>[p.id,(p.configShare||0)>0?(p.configShare||0):fallbackWeight])),sumWeight=[...weightById.values()].reduce((a,v)=>a+v,0),withShares=scheduled.map(p=>({...p,share:!unavailable(p.status)&&sumWeight>0?(weightById.get(p.id)||0)/sumWeight:0})),fastById=new Map(fast.map(r=>[r.id,r]));
+  const scheduled=scheduleResult.staff.filter(p=>!isSupervisor(p.position)).map(p=>({...p,configShare:staffTargetExempt(p.position)||traineeIds.has(p.id)||traineeNames.has(up(p.name))?0:shareById.get(p.id)??shareByName.get(up(p.name))??0})),withoutTarget=(p:StaffBase)=>traineeIds.has(p.id)||traineeNames.has(up(p.name))||staffTargetExempt(p.position),active=scheduled.filter(p=>!unavailable(p.status)&&!withoutTarget(p)),configured=active.filter(p=>(p.configShare||0)>0),fallbackWeight=configured.length?configured.reduce((a,p)=>a+(p.configShare||0),0)/configured.length:1,weightById=new Map(active.map(p=>[p.id,(p.configShare||0)>0?(p.configShare||0):fallbackWeight])),sumWeight=[...weightById.values()].reduce((a,v)=>a+v,0),withShares=scheduled.map(p=>({...p,share:!unavailable(p.status)&&sumWeight>0?(weightById.get(p.id)||0)/sumWeight:0})),fastById=new Map(fast.map(r=>[r.id,r]));
   const make=(p:StaffBase)=>{const c=fastById.get(p.id),targets={amount:target.amount*p.share,accessories:target.accessories*p.share,vas:target.vas*p.share},base={...p,amount:c?.amount||0,accessories:c?.accessories||0,vas:c?.vas||0,qty:c?.qty||0,invoices:c?.invoices||0,upt:c?.upt||0,atv:c?.atv||0,targets,lob:{iphone:c?.iphone||0,mac:c?.mac||0,ipad:c?.ipad||0,watch:c?.watch||0,airpods:c?.airpods||0},vasDetail:{qoala:{qty:c?.qoalaQty||0,value:c?.qoalaValue||0},telkomsel:{qty:c?.telkomselQty||0,value:c?.telkomselValue||0},xl:{qty:c?.xlQty||0,value:c?.xlValue||0},indosat:{qty:c?.indosatQty||0,value:c?.indosatValue||0}}};return{...base,...liveMeta(date,p.status,base.amount,targets.amount),...(withoutTarget(p)?{liveStatus:"Tanpa target",statusTone:"neutral"}:{})}};
   const visibleScheduled=withShares.filter(p=>(!unavailable(p.status)&&(p.share>0||withoutTarget(p)))||hasSales(fastById.get(p.id)||{})),scheduledIds=new Set(withShares.map(p=>p.id));
   const extraStaff:StaffBase[]=fast.filter(r=>r.id&&!scheduledIds.has(r.id)&&hasSales(r)).map(r=>({id:r.id,name:r.name||r.id,position:"Sales (non-schedule)",share:0,status:"EXTRA"}));
@@ -126,7 +126,7 @@ export async function GET(req:NextRequest){
   data.targetRecovery=recovery;
   const day=recovery.days.find(p=>p.date===date);
   if(recovery.status==="READY"&&day){
-   const active=(data.staff||[]).filter((p:any)=>!unavailable(s(p.status))&&!/SUPERVISOR|\bSPV\b|ONLINE/i.test(s(p.position))&&Number(p.share)>0),weights=active.map((p:any)=>Number(p.share));
+   const active=(data.staff||[]).filter((p:any)=>!unavailable(s(p.status))&&!staffTargetExempt(p.position)&&!/SUPERVISOR|\bSPV\b|ONLINE/i.test(s(p.position))&&Number(p.share)>0),weights=active.map((p:any)=>Number(p.share));
    if(active.length){
     const device=allocateRupiah(day.target.device,weights),acc=allocateRupiah(day.target.accessories,weights),vas=allocateRupiah(day.target.vas,weights),allocated=new Map<string,{device:number;accessories:number;vas:number;amount:number}>(active.map((p:any,i:number)=>[s(p.id),{device:device[i],accessories:acc[i],vas:vas[i],amount:device[i]+acc[i]+vas[i]}]));
     data.staff=data.staff.map((p:any)=>{const targets=allocated.get(s(p.id));return targets?{...p,targets,...liveMeta(date,s(p.status),n(p.amount),targets.amount)}:p});

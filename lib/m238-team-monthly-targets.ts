@@ -1,4 +1,4 @@
-import {allocateRupiah,mtWithoutSalesTarget} from "./daily-target-plan";
+import {allocateRupiah,staffTargetExempt} from "./daily-target-plan";
 
 export const TEAM_TARGET_KEYS=["amount","device","accessories","vas"] as const;
 export type TeamTargetKind=typeof TEAM_TARGET_KEYS[number];
@@ -27,7 +27,7 @@ export function monthlyTeamTargets(period:string,configTargets:unknown[][],confi
  for(const row of configStaff){
   const[store,id,name,position]=row.map(text);
   if(store?.toUpperCase()!=="M238"||!id||!name||/SUPERVISOR|\bSPV\b|\bONLINE\b|digimap\.co\.id/i.test(`${name} ${position}`))continue;
-  const targetExempt=mtWithoutSalesTarget(position,row[4]);
+  const targetExempt=staffTargetExempt(position);
   roster.set(id,{id,name,position:position||"Staff M238",share:targetExempt?null:ratio(row[4]),...(targetExempt?{targetExempt}:{} )});
  }
  const members=[...roster.values()],weights=members.map(m=>m.share??0),shareTotal=weights.reduce((sum,q)=>sum+q,0);
