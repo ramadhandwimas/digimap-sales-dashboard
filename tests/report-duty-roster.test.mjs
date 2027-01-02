@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import ts from 'typescript';
 const load=(path,mocks={})=>{const mod={exports:{}};const code=ts.transpileModule(fs.readFileSync(new URL('../'+path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','module','exports',code)(id=>{if(!(id in mocks))throw Error(id);return mocks[id]},mod,mod.exports);return mod.exports};
 const journal=load('lib/m238-roster-history.ts');
+const calendar=load('lib/m238-week-periods.ts');
+const scope=load('lib/report-read-scope.ts',{'./m238-roster-history':journal,'./m238-week-periods':calendar});
 const {buildDutyRoster,dutyPending,staffOnDuty,isDutyShift}=load('lib/report-duty-roster.ts',{'./m238-roster-history':journal});
 const date='2027-01-01';
 const header=[['Desember','','',28,29,30,31,1,2,3],['NIK','Name','Rank','Mon','Tue','Wed','Thu','Fri','Sat','Sun']];
@@ -42,7 +44,7 @@ const eligible=buildDutyRoster(date,weekly,[],[]);
 function apiFixture(route,roster=eligible){
  let appended=0,rosterReads=0;
  const isCx=route.includes('cx-member'),raw=isCx?[['x',date,'100002','Off seller',1,1]]:[['x',date,'100002','Off seller','external','Kendala','']];
- const loaded=load(route,{'next/server':next,'@/lib/report-duty-source':{loadDutyRoster:async()=>{rosterReads++;return roster}},'@/lib/google-sheets':{getSheetRanges:async()=>[raw],ensureSheet:async()=>{},appendSheetValues:async()=>{appended++},clearAndWrite:async()=>{}}});
+ const loaded=load(route,{'next/server':next,'@/lib/report-read-scope':scope,'@/lib/report-duty-source':{loadDutyRoster:async()=>{rosterReads++;return roster}},'@/lib/google-sheets':{getSheetRanges:async()=>[raw],getSheetRangesFresh:async(_id,ranges)=>ranges.length===2?[raw,[[date,1,"summary"]]]:[raw],batchWriteRanges:async()=>{},ensureSheet:async()=>{},appendSheetValues:async()=>{appended++},clearAndWrite:async()=>{}}});
  const req=(query,body)=>({nextUrl:new URL('https://example.test/?'+query),json:async()=>body});
  return {loaded,req,counts:()=>({appended,rosterReads})};
 }
@@ -60,3 +62,31 @@ for(const endpoint of ['app/api/cx-member/route.ts','app/api/feedback/route.ts']
   assert.equal((await missing.loaded.POST(missing.req('',{...base,staffId:'100001'}))).status,503);assert.equal(missing.counts().appended,0);
  });
 }
+
+
+test('one initial period response supplies roster without discarding historical submissions',async()=>{
+ for(const endpoint of ['app/api/cx-member/route.ts','app/api/feedback/route.ts']){
+  const f=apiFixture(endpoint),res=await f.loaded.GET(f.req('period=2027-01&includeDuty=1'));
+  assert.equal(res.status,200);assert.ok(res.body.dutyRoster);assert.equal(res.body.rows.length,1);
+  assert.equal(f.counts().rosterReads,1);assert.equal(f.counts().appended,0);
+ }
+});
+test('scope retains December/January rows and selects actual current date',()=>{
+ const selected=scope.reportReadScope(new URLSearchParams('from=2026-12-27&to=2027-01-02&includeDuty=1'),'2027-01-01');
+ assert.equal(selected.initialDutyDate,'2027-01-01');assert.ok(selected.matches('2026-12-31'));assert.ok(selected.matches('2027-01-02'));assert.equal(selected.matches('2027-01-03'),false);
+ const historical=scope.reportReadScope(new URLSearchParams('period=2026-11&includeDuty=1'),'2027-01-02');
+ assert.equal(historical.initialDutyDate,'');assert.equal(historical.dutyDate([{date:'2026-11-02'},{date:'2026-11-15'}]),'2026-11-15');
+});
+test('feedback append succeeds when derived summary write is unavailable, without automatically submitting again',async()=>{
+ const raw=[['x',date,'100002','Off seller','external','Kendala','']],calls=[];
+ const api=load('app/api/feedback/route.ts',{'next/server':next,'@/lib/report-read-scope':scope,'@/lib/report-duty-source':{loadDutyRoster:async()=>eligible},'@/lib/google-sheets':{getSheetRangesFresh:async(_id,ranges)=>{if(ranges.length===2)throw Error('Google Sheets gagal (429)');return[raw]},getSheetRanges:async()=>[raw],appendSheetValues:async(...args)=>calls.push(args),ensureSheet:async()=>{},batchWriteRanges:async()=>{}}});
+ const result=await api.POST({json:async()=>({date,staffId:'100001',name:'Active',category:'external',feedback:'Kendala'})});
+ assert.equal(result.status,200);assert.equal(result.body.ok,true);assert.ok(result.body.summaryWarning);assert.equal(calls.length,1);
+});
+test('rate limited strict read returns unavailable, not a successful empty reminder or mutation',async()=>{
+ for(const ep of ['app/api/cx-member/route.ts','app/api/feedback/route.ts']){
+  const api=load(ep,{'next/server':next,'@/lib/report-read-scope':scope,'@/lib/report-duty-source':{loadDutyRoster:async()=>eligible},'@/lib/google-sheets':{getSheetRanges:async()=>{throw Error('Google Sheets gagal (429)')},getSheetRangesFresh:async()=>{throw Error('Google Sheets gagal (429)')},appendSheetValues:async()=>assert.fail('unexpected mutation')}});
+  const res=await api.GET({nextUrl:new URL('https://example.test/?date='+date)});assert.equal(res.status,503);
+  const post=await api.POST({json:async()=>({date,staffId:'100001',name:'Active',category:'external',feedback:'Kendala'})});assert.equal(post.status,503);
+ }
+});

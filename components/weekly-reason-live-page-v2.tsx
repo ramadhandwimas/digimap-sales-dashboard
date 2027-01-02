@@ -1,4 +1,6 @@
 "use client";
+import {weekPeriodsWithCurrent} from "@/lib/m238-week-periods";
+import {cachedJson} from "@/lib/m238-client-cache";
 import {formatWeekPeriod,previousWeekStart} from "@/lib/m238-year-rollover";
 
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
@@ -572,10 +574,43 @@ function planFor(
 }
 
 export default function WeeklyReasonLivePageV2({mobile=false}:{mobile?:boolean}={}){
- const reportRef=useRef<HTMLDivElement>(null),[weeks,setWeeks]=useState<string[]>([]),[selected,setSelected]=useState(""),[weekly,setWeekly]=useState<Weekly|null>(null),[metrics,setMetrics]=useState<Metrics|null>(null),[context,setContext]=useState<Context|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[source,setSource]=useState(""),[busy,setBusy]=useState("");
- const latest=weeks.at(-1)||"";
- const load=useCallback(async(week:string,force=false,knownWeeks?:string[])=>{if(!week)return;setLoading(true);setError("");try{const list=knownWeeks||weeks,compare=previousWeek(list,week),isCurrent=week===(list.length?list.at(-1):week);let reason:Weekly|null=null;if(!isCurrent&&!force){const saved=await fetch(`/api/weekly-reason-snapshot?week=${encodeURIComponent(week)}${mobile?"&readOnly=1":""}`,{cache:"no-store"}).then(r=>r.json()) as Saved;reason=(saved.snapshot?.data||saved.data||null) as Weekly|null;if(reason&&(reason.periodA?.start!==compare||reason.periodB?.start!==week))reason=null;if(reason)setSource("Reason tersimpan • angka performa tetap membaca data terbaru")}if(!reason){reason=await fetch(`/api/weekly?fromStart=${encodeURIComponent(compare)}&toStart=${encodeURIComponent(week)}&t=${Date.now()}`,{cache:"no-store"}).then(r=>r.json()) as Weekly;setSource(isCurrent?"Week berjalan • live":"Reason diperbarui dari data terbaru")}if(reason.error)throw new Error(reason.error);const [m,c]=await Promise.all([fetch(`/api/weekly-reason-metrics?from=${encodeURIComponent(reason.labelA||compare)}&to=${encodeURIComponent(reason.labelB||week)}&fromStart=${encodeURIComponent(reason.periodA?.start||compare)}&toStart=${encodeURIComponent(reason.periodB?.start||week)}&t=${Date.now()}`,{cache:"no-store"}).then(r=>r.json()) as Promise<Metrics>,fetch(`/api/weekly-reason-context?week=${encodeURIComponent(week)}&t=${Date.now()}`,{cache:"no-store"}).then(r=>r.json()) as Promise<Context>]);if(m.error)throw new Error(m.error);setWeekly(reason);setMetrics(m);setContext(c.error?{byLob:{},feedbackCount:0}:c);if(!mobile&&(force||isCurrent))await fetch("/api/weekly-reason-snapshot",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({week:reason.periodB?.start,compareWeek:reason.periodA?.start,snapshot:{data:reason,trafficA:m.a.traffic,trafficB:m.b.traffic,dailyA:{qty:m.a.qty,invoices:m.a.transactions},dailyB:{qty:m.b.qty,invoices:m.b.transactions},savedAt:new Date().toISOString()}})}).catch(()=>{})}catch(e){setError(e instanceof Error?e.message:"Weekly Reason gagal dibaca")}finally{setLoading(false)}},[weeks,mobile]);
- useEffect(()=>{void(async()=>{try{const w=await fetch(`/api/weekly?t=${Date.now()}`,{cache:"no-store"}).then(r=>r.json()) as Weekly;if(w.error)throw new Error(w.error);const list=[...new Set((w.availableWeekEntries||[]).map(w=>w.firstDate))].sort();setWeeks(list);const current=w.periodB?.start||list.at(-1)||"";setSelected(current);await load(current,false,list)}catch(e){setError(e instanceof Error?e.message:"Weekly Reason gagal dibuka");setLoading(false)}})()},[]);
+ const calendar=useMemo(()=>weekPeriodsWithCurrent([]).map(w=>w.from),[]);
+ const reportRef=useRef<HTMLDivElement>(null),[weeks,setWeeks]=useState<string[]>(calendar),[selected,setSelected]=useState(calendar.at(-1)||""),[weekly,setWeekly]=useState<Weekly|null>(null),[metrics,setMetrics]=useState<Metrics|null>(null),[context,setContext]=useState<Context|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[source,setSource]=useState(""),[busy,setBusy]=useState("");
+ const request=useRef(0),lastLoadedWeek=useRef(""),latest=weeks.at(-1)||"";
+ const load=useCallback(async(week:string,force=false)=>{
+  if(!week)return;
+  const seq=++request.current,isCurrent=week===calendar.at(-1),compare=previousWeek(calendar,week),current=()=>seq===request.current;
+  setLoading(true);setError("");if(lastLoadedWeek.current!==week){setWeekly(null);setMetrics(null);setContext(null);setSource("")}
+  const get=<T,>(url:string,refresh=force)=>cachedJson<T>(url,30000,refresh,{timeoutMs:25000,retries:0,persist:false,onRefreshError:e=>{throw e}});
+  try{
+   let reason:Weekly|null=null,reasonSource="";
+   if(!isCurrent&&!force){
+    const saved=await get<Saved>(`/api/weekly-reason-snapshot?week=${encodeURIComponent(week)}${mobile?"&readOnly=1":""}`,false);
+    reason=(saved.snapshot?.data||saved.data||null) as Weekly|null;
+    if(reason&&(reason.periodA?.start!==compare||reason.periodB?.start!==week))reason=null;
+    if(reason)reasonSource="Reason tersimpan • angka performa tetap membaca data terbaru";
+   }
+   if(!reason){
+    reason=await get<Weekly>(`/api/weekly?fromStart=${encodeURIComponent(compare)}&toStart=${encodeURIComponent(week)}`);
+    reasonSource=isCurrent?"Week berjalan • live":"Reason diperbarui dari data terbaru";
+   }
+   if(!current())return;
+   if(reason.error)throw new Error(reason.error);
+   if(reason.periodA?.start!==compare||reason.periodB?.start!==week)throw Error("Week laporan tidak sesuai periode terpilih.");
+   const entries=(reason.availableWeekEntries||[]).map(w=>w.firstDate).filter(Boolean);
+   setWeeks(previous=>[...new Set([...previous,...entries,...calendar])].sort());
+   const [m,c]=await Promise.all([
+     get<Metrics>(`/api/weekly-reason-metrics?from=${encodeURIComponent(reason.labelA||compare)}&to=${encodeURIComponent(reason.labelB||week)}&fromStart=${encodeURIComponent(compare)}&toStart=${encodeURIComponent(week)}`),
+     get<Context>(`/api/weekly-reason-context?week=${encodeURIComponent(week)}`).catch(()=>({byLob:{},feedbackCount:0,error:"Context belum tersedia"} as Context))
+   ]);
+   if(!current())return;
+   if(m.error)throw new Error(m.error);
+   lastLoadedWeek.current=week;setWeekly(reason);setMetrics(m);setContext(c.error?{byLob:{},feedbackCount:0}:c);setSource(reasonSource+(c.error?" • context belum tersedia":""));
+   if(!mobile&&(force||isCurrent))await fetch("/api/weekly-reason-snapshot",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({week:reason.periodB?.start,compareWeek:reason.periodA?.start,snapshot:{data:reason,trafficA:m.a.traffic,trafficB:m.b.traffic,dailyA:{qty:m.a.qty,invoices:m.a.transactions},dailyB:{qty:m.b.qty,invoices:m.b.transactions},savedAt:new Date().toISOString()}})}).catch(()=>{});
+  }catch(e){if(current())setError(e instanceof Error?e.message:"Weekly Reason gagal dibaca")}
+  finally{if(current())setLoading(false)}
+ },[calendar,mobile]);
+ useEffect(()=>{void load(calendar.at(-1)||"");return()=>{request.current++}},[calendar,load]);
  useEffect(()=>{if(mobile||!selected||selected!==latest)return;const id=setInterval(()=>void load(selected,false),60000);return()=>clearInterval(id)},[selected,latest,load,mobile]);
  useEffect(()=>{if(!mobile||!selected)return;const refresh=()=>void load(selected,true);window.addEventListener("m238:weekly-reason-refresh",refresh);return()=>window.removeEventListener("m238:weekly-reason-refresh",refresh)},[mobile,selected,load]);
  const cvrA=metrics?.a.traffic&&metrics.a.trafficCoverage?.salesAligned&&metrics.a.trafficCoverage.days===metrics.a.trafficCoverage.expected?metrics.a.transactions/metrics.a.traffic*100:null,cvrB=metrics?.b.traffic&&metrics.b.trafficCoverage?.salesAligned&&metrics.b.trafficCoverage.days===metrics.b.trafficCoverage.expected?metrics.b.transactions/metrics.b.traffic*100:null,salesGrowth=metrics?growth(metrics.a.sales,metrics.b.sales):0;
@@ -731,7 +766,7 @@ export default function WeeklyReasonLivePageV2({mobile=false}:{mobile?:boolean}=
  return <div className="space-y-5"><div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-blue-600">M238 Reporting</p><h1 className="mt-1 text-3xl font-black">Weekly Reason</h1><p className="mt-1 text-sm text-slate-500">Weekly sales actual, reason staff, product movement dan kondisi SOH.</p></div>{weekly&&<div className="export-hide flex flex-wrap gap-2"><button onClick={()=>void pdf()} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-black text-white">{busy==="PDF"?"Membuat...":"Unduh PDF"}</button><button onClick={()=>void share()} className="rounded-xl border bg-white px-4 py-2.5 text-sm font-black">Share Text</button><button onClick={wa} className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white">Share WhatsApp</button></div>}</div>
  <section className="rounded-2xl border bg-white p-4 shadow-sm dark:bg-slate-950"><div className="grid gap-3 md:grid-cols-[1fr_1fr_auto]"><label><span className="mb-1 block text-xs font-black uppercase text-slate-400">Pilih Week</span><select value={selected} onChange={e=>{setSelected(e.target.value);void load(e.target.value,false)}} className="h-11 w-full rounded-xl border bg-white px-3 dark:bg-slate-900">{weeks.map(w=><option key={w} value={w}>{formatWeekPeriod(w)}</option>)}</select></label><div className="rounded-xl border bg-slate-50 px-4 py-2 dark:bg-slate-900"><span className="text-xs font-black uppercase text-slate-400">Compare</span><p className="mt-1 font-black">{selected?formatWeekPeriod(previousWeek(weeks,selected)):"—"}</p></div><button onClick={()=>void load(selected,true)} disabled={loading||(mobile&&!selected)} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-black text-white disabled:opacity-50">{loading?"Memuat…":mobile?"Perbarui Reason":"Update Reason"}</button></div><p className="mt-3 text-xs font-semibold text-slate-500">{source}{!mobile&&selected===latest?" • otomatis refresh 60 detik":""}</p></section>
  {mobile&&loading?<p role="status" className="m238m-card">Memuat Weekly Reason…</p>:null}
- {error&&<div role={mobile?"alert":undefined} className="rounded-2xl bg-rose-50 p-4 font-bold text-rose-700">{error}</div>}
+ {error&&<div role={mobile?"alert":undefined} className="rounded-2xl bg-rose-50 p-4 font-bold text-rose-700">{error}<button type="button" disabled={loading||!selected} onClick={()=>void load(selected,true)} className="ml-2 underline">Coba lagi</button></div>}
  {weekly&&metrics&&!loading&&!error&&<WeeklyStaffPerformance key={JSON.stringify([weekly.labelA,weekly.labelB,weekly.yearA,weekly.yearB])} from={weekly.labelA} to={weekly.labelB} fromYear={weekly.yearA} toYear={weekly.yearB}/>}
  {weekly&&metrics&&<div ref={reportRef} className="space-y-5 bg-slate-50 p-1 dark:bg-slate-900"><section className="rounded-2xl border bg-white p-5 shadow-sm dark:bg-slate-950"><h2 className="text-xl font-black">M238 DIGIMAP PIM 2</h2><h3 className="mt-1 text-lg font-black">{weekly.labelB}</h3><p className="mt-4 leading-7">Total sales <b>{money.format(metrics.b.sales)}</b>, {salesGrowth>=0?"naik":"turun"} <b>{pct(Math.abs(salesGrowth))}</b> dibanding {weekly.labelA} <b>{money.format(metrics.a.sales)}</b>.</p></section>
  <section className="rounded-2xl border bg-white p-5 shadow-sm dark:bg-slate-950">

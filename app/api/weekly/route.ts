@@ -9,5 +9,5 @@ export async function GET(request:NextRequest){
  }
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
  if(!email||!key)return NextResponse.json({error:"Google Sheets belum dikonfigurasi"},{status:503});
- return NextResponse.json(buildWeeklyReport(request.nextUrl.searchParams,await loadWeeklyReportSource(email,key),includeStaff),{headers:{"Cache-Control":"no-store"}});
+ try{return NextResponse.json(buildWeeklyReport(request.nextUrl.searchParams,await loadWeeklyReportSource(email,key),includeStaff),{headers:{"Cache-Control":"no-store"}})}catch(e){const error=e instanceof Error?e.message:"Weekly Report gagal dibaca";return NextResponse.json({error},{status:/429|sedang sibuk/i.test(error)?503:500,headers:{"Cache-Control":"no-store"}})}
 }

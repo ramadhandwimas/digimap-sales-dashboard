@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
+import {cachedJson as reportJson} from "@/lib/m238-client-cache";
 import {staffOnDuty,dutyPending,type DutyRoster} from "@/lib/report-duty-roster";
 import {cxReminderPicture,feedbackReminderPicture} from "@/lib/reminder-whatsapp";
 import ReminderPhotoShare from "@/components/reminder-photo-share";
@@ -60,8 +61,8 @@ function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>void;titl
 }
 function Skeleton(){return <div className="m238m-stack m238m-fade"><div className="m238m-skeleton hero"/><div className="m238m-grid">{Array.from({length:4},(_,i)=><div key={i} className="m238m-skeleton tile"/>)}</div></div>}
 
-export default function ReportScreen({scopedSummary,scopedLabel,onShare,mode,setMode,weekly,weeklySummary,feedback,cx,staff,period,periodMode,activeRange,selectedWeek,weekPeriods}:{scopedSummary:DailySummary|null;scopedLabel:string;onShare:()=>void;mode:ReportMode;setMode:(v:ReportMode)=>void;weekly:Weekly|null;weeklySummary:DailySummary|null;feedback:Feedback|null;cx:Cx|null;staff:Staff[];period:string;periodMode:"month"|"week"|"daily"|"range";activeRange:{from:string;to:string}|null;selectedWeek?:string;weekPeriods?:WeekPeriod[]}){
- return <div className="m238m-stack m238m-enter"><Segmented value={mode} onChange={setMode} items={[{value:"weekly",label:mode==="weekly"&&periodMode!=="week"?"Report":"Weekly"},{value:"weekly-reason",label:"Weekly Reason"},{value:"feedback",label:"Feedback"},{value:"cx",label:"CX"}]}/>{mode==="weekly"?(periodMode==="week"?<WeeklyView weeklyData={weekly} summary={weeklySummary} target={<WeeklyTargetReport key={period+":"+(activeRange?.from||"")} period={period} anchor={activeRange?.from||weekly?.periodB?.start} anchorLabel={selectedWeek||weekly?.labelB} selected={activeRange?.from} weekPeriods={weekPeriods}/>}/>:<ScopedReport summary={scopedSummary} label={scopedLabel} onShare={onShare}/>):mode==="weekly-reason"?<><Card><small>Weekly Reason memiliki pilihan week tersendiri.</small></Card><WeeklyReasonPage mobile/></>:mode==="feedback"?(feedback?<FeedbackView data={feedback} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>):(cx?<CxView data={cx} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>)}</div>
+export default function ReportScreen({scopedSummary,scopedLabel,onShare,mode,setMode,weekly,weeklySummary,feedback,cx,reportLoadError,onRetryReport,staff,period,periodMode,activeRange,selectedWeek,weekPeriods}:{scopedSummary:DailySummary|null;scopedLabel:string;onShare:()=>void;mode:ReportMode;setMode:(v:ReportMode)=>void;weekly:Weekly|null;weeklySummary:DailySummary|null;feedback:Feedback|null;cx:Cx|null;reportLoadError?:string;onRetryReport?:()=>void;staff:Staff[];period:string;periodMode:"month"|"week"|"daily"|"range";activeRange:{from:string;to:string}|null;selectedWeek?:string;weekPeriods?:WeekPeriod[]}){
+ return <div className="m238m-stack m238m-enter"><Segmented value={mode} onChange={setMode} items={[{value:"weekly",label:mode==="weekly"&&periodMode!=="week"?"Report":"Weekly"},{value:"weekly-reason",label:"Weekly Reason"},{value:"feedback",label:"Feedback"},{value:"cx",label:"CX"}]}/>{mode==="weekly"?(periodMode==="week"?<WeeklyView weeklyData={weekly} summary={weeklySummary} target={<WeeklyTargetReport key={period+":"+(activeRange?.from||"")} period={period} anchor={activeRange?.from||weekly?.periodB?.start} anchorLabel={selectedWeek||weekly?.labelB} selected={activeRange?.from} weekPeriods={weekPeriods}/>}/>:<ScopedReport summary={scopedSummary} label={scopedLabel} onShare={onShare}/>):mode==="weekly-reason"?<><Card><small>Weekly Reason memiliki pilihan week tersendiri.</small></Card><WeeklyReasonPage mobile/></>:reportLoadError?<Card className="m238m-error">{reportLoadError}<button type="button" onClick={onRetryReport}>Coba lagi</button></Card>:mode==="feedback"?(feedback?<FeedbackView data={feedback} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>):(cx?<CxView data={cx} staff={staff} period={period} activeRange={activeRange}/>:<Skeleton/>)}</div>
 }
 function WeeklyView({weeklyData,summary,target}:{weeklyData:Weekly|null;summary:DailySummary|null;target:ReactNode}){
  const weekly=weeklyData??{labelA:"",labelB:"",a:{scheme:{},vas:{},lob:{}},b:{scheme:{},vas:{},lob:{}}};
@@ -218,12 +219,14 @@ function TouchLineChart({rows}:{rows:DailyTrendRow[]}){
 }
 
 function FeedbackView({data,period,activeRange}:{data:Feedback;staff:Staff[];period:string;activeRange:{from:string;to:string}|null}){
- const initialDate=activeRange?(today()>=activeRange.from&&today()<=activeRange.to?today():activeRange.to):(period===periodNow()?today():([...data.rows].sort((a,b)=>b.date.localeCompare(a.date))[0]?.date||`${period}-01`));
+ const initialDate=data.dutyRoster?.date||(activeRange?(today()>=activeRange.from&&today()<=activeRange.to?today():activeRange.to):(period===periodNow()?today():([...data.rows].sort((a,b)=>b.date.localeCompare(a.date))[0]?.date||`${period}-01`)));
  const[selectedDate,setSelectedDate]=useState(initialDate),[rows,setRows]=useState(data.rows.filter(r=>r.date===initialDate)),[compiled,setCompiled]=useState(""),[dailyStaff,setDailyStaff]=useState<Staff[]>([]),[duty,setDuty]=useState<DutyRoster|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState("");
+ const lastData=useRef(data);
  useEffect(()=>{
-  let alive=true;const date=selectedDate;
+  let alive=true;const date=selectedDate,refresh=lastData.current!==data;lastData.current=data;
   setRows(data.rows.filter(r=>r.date===date));setCompiled("");setDailyStaff([]);setDuty(null);setBusy(true);setError("");
-  Promise.all([cachedJson<Daily>(`/api/daily-fast?date=${date}&refresh=1`,30000,true),cachedJson<Feedback>(`/api/feedback?date=${date}`,60000,true)]).then(([dd,fd])=>{
+  const initial=data.dutyRoster?.date===date?Promise.resolve({...data,rows:data.rows.filter(r=>r.date===date)}):reportJson<Feedback>(`/api/feedback?date=${date}${refresh?"&refresh=1":""}`,15000,refresh,{timeoutMs:20000,retries:0,persist:false,onRefreshError:e=>{throw e}});
+  Promise.all([reportJson<Daily>(`/api/daily-fast?date=${date}${refresh?"&refresh=1":""}`,30000,refresh,{timeoutMs:20000,retries:0,onRefreshError:e=>{throw e}}),initial]).then(([dd,fd])=>{
    if(!alive)return;setDuty(fd.dutyRoster||null);setRows(fd.rows||[]);setCompiled(fd.summary||"");
    const active=staffOnDuty((dd.staff||[]) as Staff[],fd.dutyRoster);setDailyStaff(active);
    if(!fd.dutyRoster?.available)setError(fd.dutyRoster?.warning||"Schedule tanggal ini belum tersedia.");
@@ -231,7 +234,7 @@ function FeedbackView({data,period,activeRange}:{data:Feedback;staff:Staff[];per
    else if(fd.dutyRoster.staff.length&&!active.length)setError("Data target staff terjadwal belum tersedia.");
   }).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Gagal memuat feedback")}).finally(()=>{if(alive)setBusy(false)});
   return()=>{alive=false};
- },[selectedDate,data.rows]);
+ },[selectedDate,data]);
  const verified=duty?.date===selectedDate&&duty.available&&!error;
  const submitted=new Set(rows.map(r=>String(r.staffId)));
  const required=dailyStaff.filter(s=>{const target=Number(s.targets?.amount||s.target||0);return target>0&&Number(s.amount||0)<target});
@@ -250,17 +253,18 @@ function FeedbackView({data,period,activeRange}:{data:Feedback;staff:Staff[];per
  </div>
 }
 function CxView({data,staff,period,activeRange}:{data:Cx;staff:Staff[];period:string;activeRange:{from:string;to:string}|null}){
- const initialDate=activeRange?(today()>=activeRange.from&&today()<=activeRange.to?today():activeRange.to):(period===periodNow()?today():([...data.rows].sort((a,b)=>b.date.localeCompare(a.date))[0]?.date||`${period}-01`));
+ const initialDate=data.dutyRoster?.date||(activeRange?(today()>=activeRange.from&&today()<=activeRange.to?today():activeRange.to):(period===periodNow()?today():([...data.rows].sort((a,b)=>b.date.localeCompare(a.date))[0]?.date||`${period}-01`)));
  const[selectedDate,setSelectedDate]=useState(initialDate),[duty,setDuty]=useState<DutyRoster|null>(null),[dailyRows,setDailyRows]=useState<CxRow[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState("") ,[detail,setDetail]=useState<"cx"|"member"|null>(null);
  const rows=data.rows,displayPeriod=selectedDate.slice(0,7);
+ const lastData=useRef(data);
  useEffect(()=>{
-  let alive=true;setBusy(true);setError("");setDuty(null);setDailyRows(rows.filter(r=>r.date===selectedDate));
-  cachedJson<Cx>(`/api/cx-member?date=${selectedDate}`,60000,true).then(day=>{
+  const refresh=lastData.current!==data;lastData.current=data;let alive=true;setBusy(true);setError("");setDuty(null);setDailyRows(rows.filter(r=>r.date===selectedDate));
+  (data.dutyRoster?.date===selectedDate?Promise.resolve({...data,rows:rows.filter(r=>r.date===selectedDate)}):reportJson<Cx>(`/api/cx-member?date=${selectedDate}${refresh?"&refresh=1":""}`,15000,refresh,{timeoutMs:20000,retries:0,persist:false,onRefreshError:e=>{throw e}})).then(day=>{
    if(!alive)return;setDuty(day.dutyRoster||null);setDailyRows(day.rows||[]);
    if(!day.dutyRoster?.available||day.dutyRoster.warning)setError(day.dutyRoster?.warning||"Schedule tanggal ini belum tersedia.");
   }).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Gagal memuat roster harian")}).finally(()=>{if(alive)setBusy(false)});
   return()=>{alive=false};
- },[selectedDate,rows]);
+ },[selectedDate,data,rows]);
  const activeDuty=duty?.date===selectedDate?duty:null,verified=!!activeDuty?.available&&!error;
  const activeStaff=activeDuty?.staff||[],dayRows=dailyRows.filter(r=>r.date===selectedDate),missing=dutyPending(activeDuty,dayRows);
  const reminderPhoto=cxReminderPicture(selectedDate,missing,verified&&!busy);

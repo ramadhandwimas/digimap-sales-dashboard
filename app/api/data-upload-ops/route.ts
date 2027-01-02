@@ -142,16 +142,19 @@ export async function POST(req:NextRequest){
    if(mode==="month"&&!/^\d{4}-\d{2}$/.test(value))return NextResponse.json({error:"Periode cut off tidak valid"},{status:400});
    if(body.dryRun!==true&&process.env.VERCEL_ENV==="preview")return NextResponse.json({error:"Preview hanya untuk Cek Data. Konfirmasi Cut Off tersedia di production."},{status:403});
    if(body.dryRun!==true){spwOwner=await acquireSpwLock({email,key});cutoffOwner=await acquireCopasLock({email,key},true);copasLocked=true}
-   const[source,table,master]=await getSheetRangesFresh(DASHBOARD_ID,[`'${GROSS_SHEET}'!A2:Q65536`,`'${COPAS_SHEET}'!A1:Q`,"'Master'!A1:L100000"],email,key);
+   const [[source,table,master],[normalized,spw238,spw996],{history,sheets}]=await Promise.all([
+    getSheetRangesFresh(DASHBOARD_ID,[`'${GROSS_SHEET}'!A2:Q65536`,`'${COPAS_SHEET}'!A1:Q`,"'Master'!A1:L100000"],email,key),
+    getSheetRangesFresh(SPW_MASTER_ID,["'SALES DASHBOARD DATA'!A2:Q65537","'SPW M238'!A2:C65537","'SPW M996'!A2:C65537"],email,key),
+    readExchangeHistory({email,key})
+   ]);
    const header=table?.[0]??[];
    if(![[0,"DATE"],[1,"SALES ID"],[3,"INVOICE"],[4,"SAP ARTICLE"],[7,"QTY"],[8,"AMOUNT"],[15,"STORE"]].every(([i,v])=>keyPart(header[Number(i)])===v))
     throw new CopasInvoiceError("Header Data Copas berubah. Tidak ada transaksi yang dikirim.",409);
    const destination=table.slice(1);
-   const [normalized,spw238,spw996]=await getSheetRangesFresh(SPW_MASTER_ID,["'SALES DASHBOARD DATA'!A2:Q65537","'SPW M238'!A2:C65537","'SPW M996'!A2:C65537"],email,key);
    const vouchers:SpwVoucherLine[]=[];
    const estimatedQty=new Set<unknown[]>();
    const active=expandActiveSpwForCutoff(normalized||[],spw238||[],spw996||[],row=>vouchers.push(row),row=>estimatedQty.add(row));
-   const {history,sheets}=await readExchangeHistory({email,key}),excluded=archiveExclusions(history);
+   const excluded=archiveExclusions(history);
    const selectedPeriod=(r:unknown[])=>inCutoffPeriod(r,mode,value)&&validCutoffRow(r);
    const activeScopes=new Set([...active.map(r=>`${isoDate(r[0])}|${keyPart(r[15])}`),...vouchers.map(r=>`${r.date}|${r.store}`)]);
    const selectedVouchers=vouchers.filter(r=>mode==="date"?r.date===value:r.date.startsWith(value));
@@ -306,6 +309,6 @@ export async function POST(req:NextRequest){
    return NextResponse.json({ok:true,verified:true,added:saved.added,noExchange:saved.invoice,rowNumber:saved.rowNumber,message:saved.added?"Nomor invoice exchange berhasil disimpan dan terverifikasi di kolom Y.":"Nomor invoice exchange sudah terdaftar di kolom Y."},{headers:{"cache-control":"no-store"}});
   }
   return NextResponse.json({error:"Action tidak dikenal"},{status:400});
- }catch(e){if(e instanceof CutoffConflictError)return NextResponse.json({error:e.message,differences:e.differences,voucherExcluded,qtyReconciled},{status:409,headers:{"cache-control":"no-store"}});if(e instanceof CopasInvoiceError)copasUnlockSafe=e.safeToUnlock;return NextResponse.json({error:e instanceof Error?e.message:"Operasi gagal"},{status:e instanceof CopasInvoiceError||e instanceof SpwWriteError?e.status:500})}
+ }catch(e){if(e instanceof CutoffConflictError)return NextResponse.json({error:e.message,differences:e.differences,voucherExcluded,qtyReconciled},{status:409,headers:{"cache-control":"no-store"}});if(e instanceof CopasInvoiceError)copasUnlockSafe=e.safeToUnlock;const message=e instanceof Error?e.message:"Operasi gagal";return NextResponse.json({error:message},{status:e instanceof CopasInvoiceError||e instanceof SpwWriteError?e.status:/429/.test(message)?503:500})}
  finally{if(copasLocked&&copasUnlockSafe){const{email,key}=creds();await releaseCopasLock({email,key},cutoffOwner).catch(error=>console.error("Cutoff unlock failed",error))}if(spwOwner){const{email,key}=creds();await releaseSpwLock({email,key},spwOwner).catch(error=>console.error("SPW lock release failed",error))}}
 }

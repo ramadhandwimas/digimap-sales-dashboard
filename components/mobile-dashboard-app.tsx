@@ -256,7 +256,7 @@ export default function MobileDashboardApp(){
     setFullOverviewError("");const url=fullOverviewUrl;
     return swrJson<Overview>(force?url+"&refresh=1":url,180000,(data)=>{if(sequence===fullOverviewRequest.current)setFullOverviewResult({url,data});},{force}).catch(e=>{if(sequence===fullOverviewRequest.current)setFullOverviewError("Data compare belum berhasil dimuat. Tekan Refresh untuk mencoba lagi.");throw e});
   },[fullOverviewUrl]);
-  useEffect(()=>{if(tab==="home"||tab==="team"||tab==="report"||sheet==="share"||sheet==="staff-report")void loadOverview().catch(()=>undefined)},[tab,sheet,loadOverview]);
+  useEffect(()=>{if(tab==="home"||tab==="team"||sheet==="share"||sheet==="staff-report")void loadOverview().catch(()=>undefined)},[tab,sheet,loadOverview]);
   useEffect(()=>{if(tab==="home"&&homeMode!=="monthly"&&!fullOverview)void loadFullOverview().catch(()=>undefined)},[tab,homeMode,fullOverview,loadFullOverview]);
   useEffect(()=>{
     if(!overview)return;
@@ -322,7 +322,7 @@ export default function MobileDashboardApp(){
     const url=`/api/weekly-stable?weekStart=${reportWeekStart}`;
     setWeekly(previous=>previous?.periodB?.start===reportWeekStart?previous:null);
     if(weeklySummaryAnchor.current!==reportWeekStart){setWeeklySummary(null);weeklySummaryAnchor.current=reportWeekStart}
-    const w=await cachedJson<Weekly>(url,180000,force);
+    const w=await cachedJson<Weekly>(url,180000,force,{timeoutMs:30000,retries:0});
     if(w.periodB?.start!==reportWeekStart)throw new Error("Week belum sesuai kalender");
     if(!isCurrent())return w;
     setWeekly(w);
@@ -333,20 +333,30 @@ export default function MobileDashboardApp(){
     return w;
   },[reportWeekStart]);
   const feedbackReq=useRef(0),cxReq=useRef(0);
+  const[feedbackError,setFeedbackError]=useState(""),[cxError,setCxError]=useState("");
+  const reportQuery=periodMode!=="month"&&activeRange?`from=${activeRange.from}&to=${activeRange.to}`:`period=${period}`;
+  const dirtyReport=useRef({feedback:false,cx:false});
+  useEffect(()=>{feedbackReq.current++;cxReq.current++;setFeedback(null);setCx(null);setFeedbackError("");setCxError("")},[reportQuery]);
   const loadFeedback=useCallback(async(force=false)=>{
-    const seq=++feedbackReq.current;const periods=periodMode!=="month"&&activeRange?periodMonths(activeRange.from,activeRange.to):[period];
-    const parts=await Promise.all(periods.map(p=>cachedJson<Feedback>(`/api/feedback?period=${p}`,180000,force)));
-    const merged=[...new Map(parts.flatMap(x=>x.rows||[]).map(r=>[`${r.date}:${r.staffId}`,r])).values()];
-    const rows=periodMode!=="month"&&activeRange?merged.filter(r=>r.date>=activeRange.from&&r.date<=activeRange.to):merged;
-    if(seq===feedbackReq.current)setFeedback({rows,summary:periodMode==="month"?parts.map(x=>x.summary||"").find(Boolean)||"":""});
-  },[period,periodMode,activeRange]);
+    const seq=++feedbackReq.current;setFeedbackError("");
+    const refresh=force||dirtyReport.current.feedback;
+    try{
+      const data=await cachedJson<Feedback>(`/api/feedback?${reportQuery}&includeDuty=1${refresh?"&refresh=1":""}`,15000,refresh,{timeoutMs:20000,retries:0,persist:false,onRefreshError:e=>{throw e}});
+      if(seq===feedbackReq.current){setFeedback(data);dirtyReport.current.feedback=false;}
+    }catch(e){if(seq===feedbackReq.current){setFeedbackError(e instanceof Error?e.message:"Feedback gagal dimuat.");setFeedback(null);}}
+  },[reportQuery]);
   const loadCx=useCallback(async(force=false)=>{
-    const seq=++cxReq.current;const periods=periodMode!=="month"&&activeRange?periodMonths(activeRange.from,activeRange.to):[period];
-    const parts=await Promise.all(periods.map(p=>cachedJson<Cx>(`/api/cx-member?period=${p}`,180000,force)));
-    const merged=[...new Map(parts.flatMap(x=>x.rows||[]).map(r=>[`${r.date}:${r.staffId}`,r])).values()];
-    const rows=periodMode!=="month"&&activeRange?merged.filter(r=>r.date>=activeRange.from&&r.date<=activeRange.to):merged;
-    if(seq===cxReq.current)setCx({rows});
-  },[period,periodMode,activeRange]);
+    const seq=++cxReq.current;setCxError("");
+    const refresh=force||dirtyReport.current.cx;
+    try{
+      const data=await cachedJson<Cx>(`/api/cx-member?${reportQuery}&includeDuty=1${refresh?"&refresh=1":""}`,15000,refresh,{timeoutMs:20000,retries:0,persist:false,onRefreshError:e=>{throw e}});
+      if(seq===cxReq.current){setCx(data);dirtyReport.current.cx=false;}
+    }catch(e){if(seq===cxReq.current){setCxError(e instanceof Error?e.message:"CX gagal dimuat.");setCx(null);}}
+  },[reportQuery]);
+  useEffect(()=>{
+    const changed=(event:Event)=>{const kind=(event as CustomEvent<"feedback"|"cx">).detail;if(kind==="feedback"){dirtyReport.current.feedback=true;setFeedback(null);if(tab==="report"&&reportMode==="feedback")void loadFeedback(true)}else if(kind==="cx"){dirtyReport.current.cx=true;setCx(null);if(tab==="report"&&reportMode==="cx")void loadCx(true)}};
+    window.addEventListener("m238:report-data-changed",changed);return()=>window.removeEventListener("m238:report-data-changed",changed);
+  },[tab,reportMode,loadFeedback,loadCx]);
 
   // Warm only code modules after Home is usable. Data stays lazy and loads from the
   // same API paths when the user opens Sales, Report, or Promo.
@@ -363,7 +373,7 @@ export default function MobileDashboardApp(){
 
   useEffect(()=>{if(sheet==="share"||sheet==="staff-report")void loadSummary(false,false).catch(()=>undefined)},[sheet,loadSummary]);
   useEffect(()=>{if(tab!=="sales")return;if(salesMode==="daily")void loadDaily().catch(()=>undefined);if(salesMode==="summary"||salesMode==="lob")void loadSummary(false,salesMode==="lob",salesMode==="summary").catch(()=>undefined)},[tab,salesMode,loadDaily,loadSummary]);
-  useEffect(()=>{if(tab!=="report")return;if(reportMode==="weekly")void (periodMode==="week"?loadWeekly():loadSummary()).catch(()=>undefined);if(reportMode==="feedback")void loadFeedback();if(reportMode==="cx")void loadCx()},[tab,reportMode,periodMode,loadWeekly,loadSummary,loadFeedback,loadCx]);
+  useEffect(()=>{if(tab!=="report")return;if(reportMode==="weekly"){const timer=window.setTimeout(()=>void (periodMode==="week"?loadWeekly():loadSummary()).catch(()=>undefined),200);return()=>window.clearTimeout(timer)}if(reportMode==="feedback")void loadFeedback();if(reportMode==="cx")void loadCx()},[tab,reportMode,periodMode,loadWeekly,loadSummary,loadFeedback,loadCx]);
   const loadWeekPeriods=useCallback(async(force=false)=>{
     setWeekPeriodsState("loading");
     try{
@@ -567,7 +577,7 @@ export default function MobileDashboardApp(){
       {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} showTabs={false} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview&&!fullOverviewError} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={openDailySales} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
       {tab==="sales"?<SalesScreen key={overviewUrl} mode={salesMode} setMode={changeSalesMode} daily={isLiveDaily&&daily?.date===activeDates.from?{...daily,intradayTraffic:intraday.snapshot}:null} intradayControl={intraday} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob")).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day");void loadSummary(false,false,true).catch(()=>undefined)}} onShare={()=>setSheet("share")}/>:null}
       {tab==="team"&&overview?<TeamScreen key={overviewUrl} scoped={periodMode!=="month"} view={teamView} setView={setTeamView} incentiveDates={activeDates} monthlyOverview={periodMode==="month"?overview:null} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
-      {tab==="report"?<ReportScreen key={overviewUrl} scopedSummary={summary} scopedLabel={activeLabel} onShare={()=>setSheet("share")} mode={reportMode} setMode={setReportMode} weekly={weekly?.periodB?.start===reportWeekStart?weekly:null} weeklySummary={weekly?.periodB?.start===reportWeekStart?weeklySummary:null} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
+      {tab==="report"?<ReportScreen key={overviewUrl} scopedSummary={summary} scopedLabel={activeLabel} onShare={()=>setSheet("share")} mode={reportMode} setMode={setReportMode} weekly={weekly?.periodB?.start===reportWeekStart?weekly:null} weeklySummary={weekly?.periodB?.start===reportWeekStart?weeklySummary:null} feedback={feedback} cx={cx} reportLoadError={reportMode==="feedback"?feedbackError:reportMode==="cx"?cxError:""} onRetryReport={()=>void (reportMode==="feedback"?loadFeedback(true):loadCx(true))} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
       {tab==="admin"?<AdminScreen initialTab={adminStart} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
       {tab==="more"?<MoreScreen initialScreen={returnCashier?"kasir":returnSettings?"settings":"menu"} theme={themePreset} onTheme={applyTheme} onAction={handleMore} onBusyChange={setMoreTaskBusy} onChanged={refreshSettingsData} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange}/>:null}
       </ThemeStage>
@@ -1441,31 +1451,31 @@ function AdminScreen({initialTab,period,periodMode,selectedWeek,activeRange}:{in
  </div>
 }
 function FeedbackInput(){
- const[date,setDate]=useState(today()),[staff,setStaff]=useState<Staff[]>([]),[staffId,setStaffId]=useState(""),[category,setCategory]=useState("external"),[value,setValue]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[msg,setMsg]=useState("");
+ const[date,setDate]=useState(today()),[staff,setStaff]=useState<Staff[]>([]),[staffId,setStaffId]=useState(""),[category,setCategory]=useState("external"),[value,setValue]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[msg,setMsg]=useState(""),[retry,setRetry]=useState(0);
  useEffect(()=>{let alive=true;setLoading(true);setStaff([]);setStaffId("");setMsg("");
-  Promise.all([cachedJson<Daily>(`/api/daily-fast?date=${date}&refresh=1`,30000,true),cachedJson<Feedback>(`/api/feedback?date=${date}`,30000,true)]).then(([d,f])=>{
+  Promise.all([cachedJson<Daily>(`/api/daily-fast?date=${date}${retry?"&refresh=1":""}`,30000,!!retry,{timeoutMs:20000,retries:0,onRefreshError:e=>{throw e}}),cachedJson<Feedback>(`/api/feedback?date=${date}${retry?"&refresh=1":""}`,15000,true,{timeoutMs:20000,retries:0,persist:false,onRefreshError:e=>{throw e}})]).then(([d,f])=>{
    if(!alive)return;if(!f.dutyRoster?.available){setMsg(f.dutyRoster?.warning||"Schedule belum tersedia.");return}
    const submitted=new Set((f.rows||[]).map(r=>String(r.staffId)));
    const rows=staffOnDuty(d.staff||[],f.dutyRoster).filter(s=>{const target=Number(s.targets?.amount||s.target||0);return target>0&&Number(s.amount||0)<target&&!submitted.has(String(s.id))});
    setStaff(rows);setStaffId(rows[0]?.id||"");if(f.dutyRoster.warning)setMsg(f.dutyRoster.warning);
-  }).catch(e=>{if(alive)setMsg(e instanceof Error?e.message:"Gagal membaca Schedule.")}).finally(()=>{if(alive)setLoading(false)});return()=>{alive=false}},[date]);
- const submit=async()=>{const person=staff.find(s=>s.id===staffId);if(!person||!value.trim())return;setBusy(true);setMsg("");try{const r=await fetch("/api/feedback",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({date,staffId:person.id,name:person.name,category,feedback:value.trim()})}),j=await r.json();if(!r.ok)throw new Error(j.error||"Gagal menyimpan feedback");setValue("");setStaff(v=>v.filter(x=>x.id!==person.id));setStaffId("");setMsg("Feedback berhasil disimpan.")}catch(e){setMsg(e instanceof Error?e.message:"Gagal menyimpan feedback")}finally{setBusy(false)}};
+  }).catch(e=>{if(alive)setMsg(e instanceof Error?e.message:"Gagal membaca Schedule.")}).finally(()=>{if(alive)setLoading(false)});return()=>{alive=false}},[date,retry]);
+ const submit=async()=>{const person=staff.find(s=>s.id===staffId);if(!person||!value.trim())return;setBusy(true);setMsg("");try{const r=await fetch("/api/feedback",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({date,staffId:person.id,name:person.name,category,feedback:value.trim()})}),j=await r.json();if(!r.ok)throw new Error(j.error||"Gagal menyimpan feedback");setValue("");setStaff(v=>v.filter(x=>x.id!==person.id));setStaffId("");setMsg("Feedback berhasil disimpan.");window.dispatchEvent(new CustomEvent("m238:report-data-changed",{detail:"feedback"}))}catch(e){setMsg(e instanceof Error?e.message:"Gagal menyimpan feedback")}finally{setBusy(false)}};
  return <div className="m238m-stack">
   <Card className="m238m-copy-card"><strong>Tambah Feedback Staff</strong><p>Hanya staff terjadwal masuk, belum achieve, dan belum mengisi pada tanggal terpilih.</p></Card>
-  <Card className="m238m-form-card"><label className="m238m-form-label">Tanggal<input type="date" value={date} max={today()} onChange={e=>{setStaff([]);setStaffId("");setDate(e.target.value)}}/></label>{loading?<small>Memuat staff…</small>:<><select value={staffId} onChange={e=>setStaffId(e.target.value)}><option value="">Pilih staff</option>{staff.map(s=><option key={s.id} value={s.id}>{shortStaffName(s.name)} • {pct((s.targets?.amount||s.target||0)?s.amount/(s.targets?.amount||s.target||1)*100:0)}</option>)}</select><select value={category} onChange={e=>setCategory(e.target.value)}><option value="external">Faktor eksternal</option><option value="promo">Promo</option><option value="bnpl">BNPL</option><option value="performance">Performa staff</option><option value="stock">Ketersediaan stok</option></select><textarea value={value} onChange={e=>setValue(e.target.value)} placeholder="Tuliskan reason / kondisi di floor…"/><button className="m238m-primary" disabled={busy||!staffId||!value.trim()} onClick={()=>void submit()}>{busy?"Menyimpan…":"Simpan Feedback"}</button>{!staff.length&&!msg?<small>Tidak ada staff terjadwal yang masih wajib feedback.</small>:null}{msg?<small>{msg}</small>:null}</>}</Card>
+  <Card className="m238m-form-card"><label className="m238m-form-label">Tanggal<input type="date" value={date} max={today()} onChange={e=>{setStaff([]);setStaffId("");setDate(e.target.value)}}/></label>{loading?<small>Memuat staff…</small>:<><select value={staffId} onChange={e=>setStaffId(e.target.value)}><option value="">Pilih staff</option>{staff.map(s=><option key={s.id} value={s.id}>{shortStaffName(s.name)} • {pct((s.targets?.amount||s.target||0)?s.amount/(s.targets?.amount||s.target||1)*100:0)}</option>)}</select><select value={category} onChange={e=>setCategory(e.target.value)}><option value="external">Faktor eksternal</option><option value="promo">Promo</option><option value="bnpl">BNPL</option><option value="performance">Performa staff</option><option value="stock">Ketersediaan stok</option></select><textarea value={value} onChange={e=>setValue(e.target.value)} placeholder="Tuliskan reason / kondisi di floor…"/><button className="m238m-primary" disabled={busy||!staffId||!value.trim()} onClick={()=>void submit()}>{busy?"Menyimpan…":"Simpan Feedback"}</button>{!staff.length&&!msg?<small>Tidak ada staff terjadwal yang masih wajib feedback.</small>:null}{msg?<small>{msg}</small>:null}{!staff.length&&msg?<button type="button" className="m238m-secondary" onClick={()=>setRetry(v=>v+1)}>Coba muat staff lagi</button>:null}</>}</Card>
  </div>
 }
 function CxInput(){
- const[date,setDate]=useState(today()),[staff,setStaff]=useState<DutyStaff[]>([]),[staffId,setStaffId]=useState(""),[cxInput,setCxInput]=useState(""),[memberInput,setMemberInput]=useState(""),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[msg,setMsg]=useState("");
+ const[date,setDate]=useState(today()),[staff,setStaff]=useState<DutyStaff[]>([]),[staffId,setStaffId]=useState(""),[cxInput,setCxInput]=useState(""),[memberInput,setMemberInput]=useState(""),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[msg,setMsg]=useState(""),[retry,setRetry]=useState(0);
  useEffect(()=>{let alive=true;setLoading(true);setStaff([]);setStaffId("");setMsg("");
-  cachedJson<Cx>(`/api/cx-member?date=${date}`,30000,true).then(cx=>{
+  cachedJson<Cx>(`/api/cx-member?date=${date}${retry?"&refresh=1":""}`,15000,true,{timeoutMs:20000,retries:0,persist:false,onRefreshError:e=>{throw e}}).then(cx=>{
    if(!alive)return;if(!cx.dutyRoster?.available){setMsg(cx.dutyRoster?.warning||"Schedule belum tersedia.");return}
    const rows=dutyPending(cx.dutyRoster,cx.rows||[]);setStaff(rows);setStaffId(rows[0]?.id||"");if(cx.dutyRoster.warning)setMsg(cx.dutyRoster.warning);
-  }).catch(e=>{if(alive)setMsg(e instanceof Error?e.message:"Gagal membaca Schedule.")}).finally(()=>{if(alive)setLoading(false)});return()=>{alive=false}},[date]);
- const save=async()=>{const person=staff.find(x=>x.id===staffId);if(!person)return;setBusy(true);setMsg("");try{const r=await fetch("/api/cx-member",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({date,staffId:person.id,name:person.name,cx:Number(cxInput)||0,member:Number(memberInput)||0})}),j=await r.json();if(!r.ok)throw new Error(j.error||"Data gagal disimpan");setCxInput("");setMemberInput("");setStaff(v=>v.filter(x=>x.id!==person.id));setStaffId(v=>v===person.id?"":v);setMsg("CX / New Member berhasil disimpan.")}catch(e){setMsg(e instanceof Error?e.message:"Data gagal disimpan")}finally{setBusy(false)}};
+  }).catch(e=>{if(alive)setMsg(e instanceof Error?e.message:"Gagal membaca Schedule.")}).finally(()=>{if(alive)setLoading(false)});return()=>{alive=false}},[date,retry]);
+ const save=async()=>{const person=staff.find(x=>x.id===staffId);if(!person)return;setBusy(true);setMsg("");try{const r=await fetch("/api/cx-member",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({date,staffId:person.id,name:person.name,cx:Number(cxInput)||0,member:Number(memberInput)||0})}),j=await r.json();if(!r.ok)throw new Error(j.error||"Data gagal disimpan");setCxInput("");setMemberInput("");setStaff(v=>v.filter(x=>x.id!==person.id));setStaffId(v=>v===person.id?"":v);setMsg("CX / New Member berhasil disimpan.");window.dispatchEvent(new CustomEvent("m238:report-data-changed",{detail:"cx"}))}catch(e){setMsg(e instanceof Error?e.message:"Data gagal disimpan")}finally{setBusy(false)}};
  return <div className="m238m-stack">
   <Card className="m238m-copy-card"><strong>Input CX & New Member</strong><p>Hanya staff terjadwal masuk yang belum input pada tanggal terpilih.</p></Card>
-  <Card className="m238m-form-card"><label className="m238m-form-label">Tanggal<input type="date" value={date} max={today()} onChange={e=>{setStaff([]);setStaffId("");setDate(e.target.value)}}/></label>{loading?<small>Memuat staff…</small>:<><select value={staffId} onChange={e=>setStaffId(e.target.value)}><option value="">Pilih staff</option>{staff.map(s=><option key={s.id} value={s.id}>{shortStaffName(s.name)}</option>)}</select><div className="m238m-form-grid"><input inputMode="numeric" value={cxInput} onChange={e=>setCxInput(e.target.value)} placeholder="CX"/><input inputMode="numeric" value={memberInput} onChange={e=>setMemberInput(e.target.value)} placeholder="New Member"/></div><button className="m238m-primary" disabled={busy||!staffId} onClick={()=>void save()}>{busy?"Menyimpan…":"Simpan"}</button>{!staff.length&&!msg?<small>Semua staff yang masuk pada tanggal ini sudah input.</small>:null}{msg?<small>{msg}</small>:null}</>}</Card>
+  <Card className="m238m-form-card"><label className="m238m-form-label">Tanggal<input type="date" value={date} max={today()} onChange={e=>{setStaff([]);setStaffId("");setDate(e.target.value)}}/></label>{loading?<small>Memuat staff…</small>:<><select value={staffId} onChange={e=>setStaffId(e.target.value)}><option value="">Pilih staff</option>{staff.map(s=><option key={s.id} value={s.id}>{shortStaffName(s.name)}</option>)}</select><div className="m238m-form-grid"><input inputMode="numeric" value={cxInput} onChange={e=>setCxInput(e.target.value)} placeholder="CX"/><input inputMode="numeric" value={memberInput} onChange={e=>setMemberInput(e.target.value)} placeholder="New Member"/></div><button className="m238m-primary" disabled={busy||!staffId} onClick={()=>void save()}>{busy?"Menyimpan…":"Simpan"}</button>{!staff.length&&!msg?<small>Semua staff yang masuk pada tanggal ini sudah input.</small>:null}{msg?<small>{msg}</small>:null}{!staff.length&&msg?<button type="button" className="m238m-secondary" onClick={()=>setRetry(v=>v+1)}>Coba muat staff lagi</button>:null}</>}</Card>
  </div>
 }
 function MoreDetail({kind,data,period}:{kind:string;data:any;period:string}){

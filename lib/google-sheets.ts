@@ -16,9 +16,9 @@ const readGeneration=new Map<string,number>()
 const pendingReads=new Map<string,Promise<unknown[][][]>>()
 const readBackoff=new Map<string,number>()
 
-// Node/Netlify can share parsed values (not Response bodies) across concurrent
+// Node (Vercel/Netlify) can share parsed values (not Response bodies) across concurrent
 // invocations in a warm function. Cloudflare Worker I/O remains request-local.
-export function canShareNetlifyReads(){return typeof process!=="undefined"&&(process.env.NETLIFY==="true"||process.env.M238_NETLIFY_RELEASE_READY==="1")}
+export function canShareNetlifyReads(){return typeof process!=="undefined"&&(process.env.VERCEL==="1"||process.env.NETLIFY==="true"||process.env.M238_NETLIFY_RELEASE_READY==="1")}
 export function getSheetReadGeneration(id:string){return readGeneration.get(id)||0}
 
 export function getGoogleSheetRequestCount(){return sheetApiRequestCount}
@@ -28,7 +28,7 @@ function pemBuffer(pem:string){const clean=pem.replace(/\\n/g,"\n").replace(/---
 function sleep(ms:number){return new Promise(resolve=>setTimeout(resolve,ms))}
 function readKey(id:string,ranges:string[],email:string){return `${id}::${email}::${ranges.join("||")}`}
 function clearReadCacheForSheet(id:string){readGeneration.set(id,getSheetReadGeneration(id)+1);for(const key of readCache.keys())if(key.startsWith(`${id}::`))readCache.delete(key);for(const key of readBackoff.keys())if(key.startsWith(`${id}::`))readBackoff.delete(key)}
-async function requestWithRetry(input:RequestInfo|URL,init?:RequestInit){let response:Response|undefined;const waits=[1000,2000,4000,8000],url=String(input);for(let attempt=0;attempt<=waits.length;attempt++){if(url.includes("sheets.googleapis.com"))sheetApiRequestCount++;response=await fetch(input,init);if(response.ok)return response;const retryable=response.status===429||response.status>=500;if(!retryable||attempt===waits.length)return response;await sleep(waits[attempt]+Math.floor(Math.random()*250))}return response!}
+async function requestWithRetry(input:RequestInfo|URL,init?:RequestInit){let response:Response|undefined;const waits=[1000,2000,4000,8000],url=String(input);for(let attempt=0;attempt<=waits.length;attempt++){if(url.includes("sheets.googleapis.com"))sheetApiRequestCount++;response=await fetch(input,init);if(response.ok)return response;if(response.status===429&&url.includes("sheets.googleapis.com")&&(!init?.method||init.method==="GET")&&canShareNetlifyReads())return response;const retryable=response.status===429||response.status>=500;if(!retryable||attempt===waits.length)return response;await sleep(waits[attempt]+Math.floor(Math.random()*250))}return response!}
 
 async function requestToken(email:string,privateKey:string){const now=Math.floor(Date.now()/1000);const header=base64Url(JSON.stringify({alg:"RS256",typ:"JWT"}));const claims=base64Url(JSON.stringify({iss:email,scope:SCOPE,aud:TOKEN_URL,exp:now+3600,iat:now}));const unsigned=`${header}.${claims}`;const key=await crypto.subtle.importKey("pkcs8",pemBuffer(privateKey),{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);const signature=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(unsigned));const assertion=`${unsigned}.${base64Url(new Uint8Array(signature))}`;const response=await requestWithRetry(TOKEN_URL,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion})});if(!response.ok)throw new Error(`Google OAuth gagal (${response.status})`);return((await response.json())as{access_token:string}).access_token}
 

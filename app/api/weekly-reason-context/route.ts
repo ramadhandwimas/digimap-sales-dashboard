@@ -29,17 +29,22 @@ const stop=new Set(["IPHONE","IPAD","APPLE","WATCH","MACBOOK","AIRPODS","AIR","P
 function tokens(v:string){return up(v).replace(/[^A-Z0-9]+/g," ").split(/\s+/).filter(x=>x.length>=2&&!stop.has(x));}
 function stockStatus(q:number){return q<=0?"Stok Habis":q===1?"Stok Terbatas, sisa 1 unit":"Stok Tersedia"}
 function bestStockMatch(raw:string,lob:string,items:StockItem[]){const rt=tokens(raw),rset=new Set(rt);let best:{item:StockItem;score:number}|null=null;for(const item of items){if(item.lob!==lob)continue;const it=tokens(`${item.article} ${item.description}`);let score=0;for(const t of it)if(rset.has(t))score+=/\d/.test(t)?2:1;if(score>(best?.score||0))best={item,score}}return best&&best.score>=2?best.item:null}
-async function safeRanges(id:string,ranges:string[],email:string,key:string){try{return await getSheetRanges(id,ranges,email,key)}catch{return ranges.map(()=>[])}}
+async function safeRanges(id:string,ranges:string[],email:string,key:string){return getSheetRanges(id,ranges,email,key,false,true)}
 export async function GET(req:NextRequest){
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
  if(!email||!key)return NextResponse.json({error:"Google Sheets belum dikonfigurasi"},{status:503});
  const week=req.nextUrl.searchParams.get("week")||"";
  if(!week)return NextResponse.json({error:"Week belum dipilih"},{status:400});
  try{
-  const [[dataRows,...stockRanges],[feedbackRows]]=await Promise.all([
-   safeRanges(DASHBOARD_ID,["'Data Copas'!A2:S50000","'SOH'!C10:E200","'SOH'!J10:L200","'SOH'!Q10:S200","'SOH'!X10:Z200","'SOH'!AE10:AG200"],email,key),
-   safeRanges(MASTER_ID,["'Dashboard Feedback'!A2:G5000"],email,key)
+  // An exact week start is sufficient to resolve the fiscal window. Do not
+  // download every transaction just to rediscover the already selected dates.
+  const exact=/^20\d{2}-\d{2}-\d{2}$/.test(week)&&Number.isFinite(Date.parse(week+"T00:00:00Z"))&&new Date(week+"T00:00:00Z").toISOString().slice(0,10)===week;
+  const stockRequest=["'SOH'!C10:E200","'SOH'!J10:L200","'SOH'!Q10:S200","'SOH'!X10:Z200","'SOH'!AE10:AG200"];
+  const [blocks,[feedbackRows]]=await Promise.all([
+   safeRanges(DASHBOARD_ID,exact?stockRequest:["'Data Copas'!A2:S50000",...stockRequest],email,key),
+   safeRanges(MASTER_ID,["'Dashboard Feedback'!A2:G"],email,key)
   ]);
+  const dataRows=exact?[]:blocks[0],stockRanges=exact?blocks:blocks.slice(1);
   const recorded=buildWeekPeriods(dataRows.map(r=>iso(r[0])),dataRows.map(r=>r[14]),dataRows.map(r=>r[15]));
   const params=new URLSearchParams(req.nextUrl.searchParams);
   params.set("to",week);

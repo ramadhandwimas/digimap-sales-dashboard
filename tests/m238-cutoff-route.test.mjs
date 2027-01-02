@@ -32,6 +32,7 @@ function loadRoute(state){
  const summary={buildSummaryFromRawValues:async rows=>{state.summaryRows=rows;return []},refreshDailySummaryPeriods:async()=>{},upsertDailySummaryRows:async()=>{}};
  const repair={buildDataCopasRepairWrites:()=>[],planDataCopasRepair:()=>({checkedRows:0,rowsWithNA:0,naRepairRows:0,vendorRows:0,candidates:state.repairCandidates||[],changedCells:0,unresolvedNARows:0,issues:[]})};
  const customRequire=(id)=>{
+  if(id==="@/lib/m238-sales-source-cache")return{clearCachedSalesSource:()=>{}};
   if(id==="@/lib/m238-cutoff-source")return cutoffSource;
   if(id==="@/lib/spw-store")return{SPW_MASTER_ID:"fixture-spw",SpwWriteError:class extends Error{},acquireSpwLock:async()=>"spw-lock",releaseSpwLock:async()=>{state.spwReleased=true}};
   if(id==="@/lib/exchange-detail")return {GROSS_SHEET:"Exchange Gross Sales"};
@@ -221,3 +222,4 @@ test("discounted SPW ratio fallback reconciles already-booked exact rows and doe
   try{const check=await cutoff(second.POST);assert.equal(check.body.newCount,0);assert.equal(check.body.isBalanced,true);assert.equal(subsequent.appended.length,0)}finally{second.restore()}
  }finally{r.restore()}
 });
+
