@@ -1,4 +1,5 @@
 "use client";
+import {comparisonDateLabel,type ComparisonMetadata} from "@/lib/m238-overview-comparison";
 import {useState} from "react";
 
 const money=new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0});
@@ -8,7 +9,7 @@ const month=(i:number)=>new Intl.DateTimeFormat("id-ID",{month:"long"}).format(n
 
 type Lob={lob:string;amount2025:number;amount2026:number;qty2025:number;qty2026:number;growth:number|null;qtyGrowth:number|null};
 type Row={month:number;amount2025:number;amount2026:number|null;qty2025:number;qty2026:number|null;growth:number|null;qtyGrowth:number|null;started:boolean};
-export type OverviewExportData={compareYears?:{previous:number;current:number};compare:Row[];ytd:{amount2025:number;amount2026:number;qty2025:number;qty2026:number;growth:number;qtyGrowth:number;lobs:Lob[];throughMonth:number}};
+export type OverviewExportData={comparison?:ComparisonMetadata;compareYears?:{previous:number;current:number};compare:Row[];ytd:{amount2025:number;amount2026:number;qty2025:number;qty2026:number;growth:number|null;qtyGrowth:number|null;lobs:Lob[];throughMonth:number}};
 
 function rr(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,r:number,fill:string,stroke="#e2e8f0"){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke()}
 function t(ctx:CanvasRenderingContext2D,s:string,x:number,y:number,size=18,weight=500,color="#0f172a",align:CanvasTextAlign="left"){ctx.font=`${weight} ${size}px Arial`;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillText(s,x,y)}
@@ -20,7 +21,7 @@ function buildCanvas(data:OverviewExportData){
  const W=1200,H=1560,c=document.createElement("canvas");c.width=W;c.height=H;const ctx=c.getContext("2d");if(!ctx)throw new Error("Canvas tidak tersedia");
  ctx.fillStyle="#f8fafc";ctx.fillRect(0,0,W,H);
  t(ctx,"M238 Overview",36,52,32,900);t(ctx,"Ringkasan performa store dan team M238.",36,88,16,500,"#64748b");
- rr(ctx,930,28,234,54,12,"#ffffff");t(ctx,`Januari – ${month(data.ytd.throughMonth)} ${current}`,1047,55,14,700,"#334155","center");
+ rr(ctx,900,28,264,62,12,"#ffffff");t(ctx,data.comparison?"Cut-off "+comparisonDateLabel(data.comparison.current.to):`Januari – ${month(data.ytd.throughMonth)} ${current}`,1032,48,13,700,"#334155","center");if(data.comparison)t(ctx,"vs "+comparisonDateLabel(data.comparison.previous.to),1032,72,12,700,"#334155","center");
  rr(ctx,24,116,1152,530,18,"#ffffff");t(ctx,`YTD ${previous} vs ${current}`,46,154,24,900);
  const cardY=190,cardW=548,cardH=426;
  ([previous,current] as const).forEach((yr,idx)=>{
@@ -36,8 +37,8 @@ function buildCanvas(data:OverviewExportData){
  const tabs=["All Sales","iPhone","iPad","Mac","Apple Watch","AirPods"];let tx=46;tabs.forEach((s,i)=>{const w=i===0?110:100;rr(ctx,tx,738,w,38,9,i===0?"#2563eb":"#ffffff");t(ctx,s,tx+w/2,757,11,800,i===0?"#ffffff":"#475569","center");tx+=w+6});
  const x0=46,y0=800,rowH=47,widths=[150,95,210,95,210,115,115],heads=["Bulan",`${previous} Qty`,`${previous} Value`,`${current} Qty`,`${current} Value`,"Growth Qty","Growth Value"];
  let xp=x0;heads.forEach((h,i)=>{ctx.fillStyle="#f1f5f9";ctx.fillRect(xp,y0,widths[i],rowH);t(ctx,h,xp+widths[i]/2,y0+rowH/2,11,800,"#475569","center");xp+=widths[i]});
- data.compare.forEach((r,ri)=>{const y=y0+rowH*(ri+1);ctx.strokeStyle="#e2e8f0";ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0+widths.reduce((a,b)=>a+b,0),y);ctx.stroke();const vals=[month(r.month),num.format(r.qty2025),money.format(r.amount2025),r.started?num.format(r.qty2026||0):"—",r.started?money.format(r.amount2026||0):"—"];let x=x0;vals.forEach((v,i)=>{t(ctx,v,x+(i===0?12:widths[i]-10),y+rowH/2,i===0?12:11,i===0?700:500,"#334155",i===0?"left":"right");x+=widths[i]});const gq=g(r.started?r.qtyGrowth:null),gv=g(r.started?r.growth:null);t(ctx,gq.t,x+widths[5]/2,y+rowH/2,11,800,gq.c,"center");x+=widths[5];t(ctx,gv.t,x+widths[6]/2,y+rowH/2,11,800,gv.c,"center")});
- const fy=y0+rowH*13;ctx.fillStyle="#f8fafc";ctx.fillRect(x0,fy,widths.reduce((a,b)=>a+b,0),rowH);const vals=["YTD",num.format(data.ytd.qty2025),money.format(data.ytd.amount2025),num.format(data.ytd.qty2026),money.format(data.ytd.amount2026)];let fx=x0;vals.forEach((v,i)=>{t(ctx,v,fx+(i===0?12:widths[i]-10),fy+rowH/2,i===0?12:11,900,"#0f172a",i===0?"left":"right");fx+=widths[i]});const ygq=g(data.ytd.qtyGrowth),ygv=g(data.ytd.growth);t(ctx,ygq.t,fx+widths[5]/2,fy+rowH/2,11,900,ygq.c,"center");fx+=widths[5];t(ctx,ygv.t,fx+widths[6]/2,fy+rowH/2,11,900,ygv.c,"center");return c;
+ data.compare.filter(r=>r.started).forEach((r,ri)=>{const y=y0+rowH*(ri+1);ctx.strokeStyle="#e2e8f0";ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0+widths.reduce((a,b)=>a+b,0),y);ctx.stroke();const vals=[month(r.month),num.format(r.qty2025),money.format(r.amount2025),r.started?num.format(r.qty2026||0):"—",r.started?money.format(r.amount2026||0):"—"];let x=x0;vals.forEach((v,i)=>{t(ctx,v,x+(i===0?12:widths[i]-10),y+rowH/2,i===0?12:11,i===0?700:500,"#334155",i===0?"left":"right");x+=widths[i]});const gq=g(r.started?r.qtyGrowth:null),gv=g(r.started?r.growth:null);t(ctx,gq.t,x+widths[5]/2,y+rowH/2,11,800,gq.c,"center");x+=widths[5];t(ctx,gv.t,x+widths[6]/2,y+rowH/2,11,800,gv.c,"center")});
+ const fy=y0+rowH*(data.compare.filter(r=>r.started).length+1);ctx.fillStyle="#f8fafc";ctx.fillRect(x0,fy,widths.reduce((a,b)=>a+b,0),rowH);const vals=["YTD",num.format(data.ytd.qty2025),money.format(data.ytd.amount2025),num.format(data.ytd.qty2026),money.format(data.ytd.amount2026)];let fx=x0;vals.forEach((v,i)=>{t(ctx,v,fx+(i===0?12:widths[i]-10),fy+rowH/2,i===0?12:11,900,"#0f172a",i===0?"left":"right");fx+=widths[i]});const ygq=g(data.ytd.qtyGrowth),ygv=g(data.ytd.growth);t(ctx,ygq.t,fx+widths[5]/2,fy+rowH/2,11,900,ygq.c,"center");fx+=widths[5];t(ctx,ygv.t,fx+widths[6]/2,fy+rowH/2,11,900,ygv.c,"center");return c;
 }
 
 export default function OverviewExportActions({data}:{data:OverviewExportData}){

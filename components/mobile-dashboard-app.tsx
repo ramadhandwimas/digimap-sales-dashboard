@@ -1,4 +1,6 @@
 "use client";
+import {defaultComparison,compareQuery,comparisonModeLabel,type ComparisonFilter,type ComparisonMetadata} from "@/lib/m238-overview-comparison";
+import {ComparisonControls,ComparisonPeriodNote,ComparisonMetrics,compactComparisonMoney} from "@/components/overview-comparison-controls";
 import {staffOnDuty,dutyPending,type DutyRoster,type DutyStaff} from "@/lib/report-duty-roster";
 import {DelayedHandLoader,PullRefreshIndicator} from "@/components/m238-hand-loader";
 import {useM238PullRefresh} from "@/components/use-m238-pull-refresh";
@@ -73,7 +75,7 @@ type Staff={
  incentiveDetail?:{from:string;to:string;qty:{mac:number;iphone:number;ipad:number;watch:number;accessories:number;qoala:number};activeDays:number;rates:{accessories:Record<string,number>;qoala:Record<string,number>};teamTotal:number};
  vasDetail?:{qoala?:ProviderMetric;telkomsel?:ProviderMetric;xl?:ProviderMetric;indosat?:ProviderMetric};
 };
-type Overview={compareYears?:{previous:number;current:number};
+type Overview={comparison?:ComparisonMetadata;compareYears?:{previous:number;current:number};
  period:string;label:string;homeDataStatus?:HomeDataStatus;
  targetRecovery?:TargetRecovery;
  categoryDetails?:Partial<Record<OverviewCategoryKind,OverviewCategoryDetail>>;
@@ -83,7 +85,7 @@ type Overview={compareYears?:{previous:number;current:number};
  lfl?:{amount2025?:number;amount2026?:number|null;diff?:number|null;growth:number|null;qty2025?:number;qty2026?:number|null;qtyGrowth?:number|null};
  team:{total:number;productive:number;needPush:number;totalTransactions?:number;avgUpt?:number;avgAtv?:number};
  compare?:CompareMonth[];
- ytd?:{amount2025:number;amount2026:number;growth:number;qty2025:number;qty2026:number;qtyGrowth:number;diff?:number;qtyDiff?:number;device2025?:number;device2026?:number;deviceQty2025?:number;deviceQty2026?:number;deviceDiff?:number;deviceGrowth?:number;deviceQtyDiff?:number;deviceQtyGrowth?:number;lobs?:CompareLob[];throughMonth?:number};
+ ytd?:{amount2025:number;amount2026:number;growth:number|null;qty2025:number;qty2026:number;qtyGrowth:number|null;diff?:number;qtyDiff?:number;device2025?:number;device2026?:number;deviceQty2025?:number;deviceQty2026?:number;deviceDiff?:number;deviceGrowth?:number|null;deviceQtyDiff?:number;deviceQtyGrowth?:number|null;lobs?:CompareLob[];throughMonth?:number};
 };
 type Traffic={total:number;degraded?:boolean;daily?:{date:string;traffic:number}[]};
 type Daily={intradayTraffic?:IntradayTrafficSnapshot|null;date:string;staff:Staff[];total:{amount:number;target:number;accessories:number;accTarget:number;vas:number;vasTarget:number;qty:number;invoices:number;upt:number};fastUpdatedAt?:string;fastSource?:string;fastWarning?:string;targetRecovery?:TargetRecovery;targetRecoveryWarning?:string};
@@ -184,7 +186,7 @@ export default function MobileDashboardApp(){
     return()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",update);window.removeEventListener("focus",update)};
   },[]);
   const[weekPeriods,setWeekPeriods]=useState<WeekPeriod[]>([]),[weekPeriodsState,setWeekPeriodsState]=useState<"idle"|"loading"|"ready"|"error">("idle");
-  const[overviewResult,setOverviewResult]=useState<{url:string;data:Overview}|null>(null),[fullOverviewResult,setFullOverviewResult]=useState<{period:string;data:Overview}|null>(null),[trafficResult,setTrafficResult]=useState<{url:string;data:Traffic}|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summaryResult,setSummaryResult]=useState<{key:string;data:DailySummary}|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
+  const[overviewResult,setOverviewResult]=useState<{url:string;data:Overview}|null>(null),[fullOverviewResult,setFullOverviewResult]=useState<{url:string;data:Overview}|null>(null),[trafficResult,setTrafficResult]=useState<{url:string;data:Traffic}|null>(null),[daily,setDaily]=useState<Daily|null>(null),[summaryResult,setSummaryResult]=useState<{key:string;data:DailySummary}|null>(null),[weekly,setWeekly]=useState<Weekly|null>(null),[weeklySummary,setWeeklySummary]=useState<DailySummary|null>(null),[feedback,setFeedback]=useState<Feedback|null>(null),[cx,setCx]=useState<Cx|null>(null),[staffDetail,setStaffDetail]=useState<Staff|null>(null),[staffDetailMode,setStaffDetailMode]=useState<"daily"|"monthly">("monthly"),[dayDetail,setDayDetail]=useState<DailyRow|null>(null);
   const[homeMode,setHomeMode]=useState<HomeMode>("monthly"),[salesMode,setSalesMode]=useState<SalesMode>("daily"),[reportMode,setReportMode]=useState<ReportMode>("weekly"),[teamFilter,setTeamFilter]=useState("all"),[adminStart,setAdminStart]=useState<"soh"|"bnpl">("soh"),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState(""),[dark,setDark]=useState(false),[themePreset,setThemePreset]=useState<ThemePreset>("classic"),[motionPreset,setMotionPreset]=useState<MotionPreset>("smooth"),[motionStyle,setMotionStyle]=useState<MotionStyle>("clean"),[fontPreset,setFontPreset]=useState<FontPreset>("system");
   const[reportScope,setReportScope]=useState<{period:string;mode:DashboardPeriodMode;range:{from:string;to:string}|null;label:string}|null>(null);
   // Local view defaults must not overwrite the dashboard's saved filter.
@@ -215,7 +217,11 @@ export default function MobileDashboardApp(){
 
   // A previous month's response must never be rendered under the current filter.
   const overview=overviewResult?.url===overviewUrl?overviewResult.data:null;
-  const fullOverview=fullOverviewResult?.period===period?fullOverviewResult.data:null;
+  const[compareSelection,setCompareSelection]=useState<{period:string;value:ComparisonFilter}|null>(null),[fullOverviewError,setFullOverviewError]=useState("");
+  const defaultFilter=defaultComparison(period),compareFilter=compareSelection?.period===period?compareSelection.value:defaultFilter;
+  const activeCompare=homeMode==="compare"?compareFilter:defaultFilter;
+  const fullOverviewUrl="/api/overview?period="+encodeURIComponent(period)+"&"+compareQuery(activeCompare)+"&cutoffDay="+scopeDate;
+  const fullOverview=fullOverviewResult?.url===fullOverviewUrl?fullOverviewResult.data:null;
   const traffic=trafficResult?.url===trafficUrl&&!trafficResult.data.degraded?trafficResult.data:null;
   const overviewRequest=useRef(0),fullOverviewRequest=useRef(0);
   const dirtyViews=useRef({overview:false,daily:false,summary:false}),targetRefreshPeriod=useRef("");
@@ -246,9 +252,9 @@ export default function MobileDashboardApp(){
 
   const loadFullOverview=useCallback(async(force=false)=>{
     const sequence=++fullOverviewRequest.current;
-    const url=`/api/overview?period=${period}`;
-    return swrJson<Overview>(url,180000,(data)=>{if(sequence===fullOverviewRequest.current)setFullOverviewResult({period,data});},{force});
-  },[period]);
+    setFullOverviewError("");const url=fullOverviewUrl;
+    return swrJson<Overview>(force?url+"&refresh=1":url,180000,(data)=>{if(sequence===fullOverviewRequest.current)setFullOverviewResult({url,data});},{force}).catch(e=>{if(sequence===fullOverviewRequest.current)setFullOverviewError("Data compare belum berhasil dimuat. Tekan Refresh untuk mencoba lagi.");throw e});
+  },[fullOverviewUrl]);
   useEffect(()=>{if(tab==="home"||tab==="team"||tab==="report"||sheet==="share"||sheet==="staff-report")void loadOverview().catch(()=>undefined)},[tab,sheet,loadOverview]);
   useEffect(()=>{if(tab==="home"&&homeMode!=="monthly"&&!fullOverview)void loadFullOverview().catch(()=>undefined)},[tab,homeMode,fullOverview,loadFullOverview]);
   useEffect(()=>{
@@ -369,7 +375,7 @@ export default function MobileDashboardApp(){
   const refresh=useCallback(async()=>{
     setRefreshing(true);
     try{
-      if(tab==="home"){setHomeOpsRefresh(v=>v+1);window.dispatchEvent(new Event("m238:home-reminder-refresh"));await loadOverview(true)}
+      if(tab==="home"){setHomeOpsRefresh(v=>v+1);window.dispatchEvent(new Event("m238:home-reminder-refresh"));await Promise.all([loadOverview(true),homeMode!=="monthly"?loadFullOverview(true):Promise.resolve()])}
       else if(tab==="sales"){if(salesMode==="lob")window.dispatchEvent(new CustomEvent("m238:third-party-refresh"));if(salesMode==="champion")window.dispatchEvent(new CustomEvent("m238:lob-champion-refresh"));else await (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob"))}
       else if(tab==="report"){
         if(reportMode==="weekly-reason")window.dispatchEvent(new Event("m238:weekly-reason-refresh"));
@@ -377,7 +383,7 @@ export default function MobileDashboardApp(){
       }
       else if(tab==="team")await loadOverview(true);
     }catch{if(tab!=="sales"&&tab!=="home"&&tab!=="team")setError("Data belum berhasil diperbarui. Coba lagi.");}finally{setRefreshing(false)}
-  },[tab,salesMode,reportMode,periodMode,loadOverview,loadDaily,loadSummary,loadWeekly,loadFeedback,loadCx]);
+  },[tab,salesMode,reportMode,periodMode,homeMode,loadFullOverview,loadOverview,loadDaily,loadSummary,loadWeekly,loadFeedback,loadCx]);
 
   const refreshSettingsData=useCallback(async()=>{
     // The operator is in More; reload each report when opened, rather than
@@ -547,7 +553,7 @@ export default function MobileDashboardApp(){
     </header>
     {tab==="sales"&&salesMode==="champion"?null:<div className="m238m-top-controls">
       <div className="m238m-period-row"><button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{activeLabel}</span><small>{periodMode==="week"?"Weekly":periodMode==="daily"?"Daily":periodMode==="range"?"Range":(period===periodNow()?normalizeWeekLabel(appleFiscalWeek(calendarWeekStart).label):"Month")}</small><ChevronRight size={15}/></button>{tab==="home"?<button className="m238m-period-share" onClick={()=>setSheet("share")} aria-label="Share Daily Achievement"><Share2 size={18}/></button>:null}</div>
-      {overview&&tab==="home"&&periodMode==="month"?<HomeModeTabs mode={homeMode} setMode={setHomeMode} period={period}/>:null}
+      {overview&&tab==="home"&&periodMode==="month"?<HomeModeTabs mode={homeMode} setMode={setHomeMode} period={period} years={homeMode==="compare"?compareFilter:defaultFilter}/>:null}
     </div>}
     </div>
     <main className="m238m-content">
@@ -555,7 +561,9 @@ export default function MobileDashboardApp(){
       <ThemeStage key={tab}>
       {error&&(tab==="home"||tab==="team"||tab==="report")?<Card className="m238m-error">{error}</Card>:null}
       {loading&&!overview&&(tab==="home"||tab==="team")?<Skeleton/>:null}
-      {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} showTabs={false} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={openDailySales} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
+      {overview&&tab==="home"&&homeMode==="compare"?<ComparisonControls value={compareFilter} onChange={value=>setCompareSelection({period,value})}/>:null}
+      {tab==="home"&&homeMode!=="monthly"&&fullOverviewError?<Card className="m238m-error">{fullOverviewError}<button type="button" onClick={()=>void loadFullOverview(true).catch(()=>undefined)}>Coba lagi</button></Card>:null}
+      {overview&&tab==="home"?<HomeScreen mode={homeMode} setMode={setHomeMode} showTabs={false} overview={homeMode==="monthly"?overview:(fullOverview||overview)} traffic={traffic} cvr={cvr} achievement={achievement} periodMode={periodMode} fullLoading={homeMode!=="monthly"&&!fullOverview&&!fullOverviewError} operational={<HomeOperationalInsights status={overview.homeDataStatus} failed={!!error} refreshing={loading||refreshing} refreshKey={homeOpsRefresh}/>} onOpenSalesDetail={()=>void openHomeSalesDetail()} onGoSales={openDailySales} onGoTeam={()=>setTab("team")} onGoReport={()=>setTab("report")} onShare={()=>setSheet("share")}/>:null}
       {tab==="sales"?<SalesScreen key={overviewUrl} mode={salesMode} setMode={changeSalesMode} daily={isLiveDaily&&daily?.date===activeDates.from?{...daily,intradayTraffic:intraday.snapshot}:null} intradayControl={intraday} summary={summary} loadError={salesMode==="daily"?dailyError:salesMode==="summary"||salesMode==="lob"?summaryError:""} onRetry={()=>void (salesMode==="daily"?loadDaily(true):loadSummary(true,salesMode==="lob")).catch(()=>undefined)} period={period} periodMode={periodMode} selectedWeek={selectedWeek} activeRange={activeRange} onStaff={s=>void openStaff(s,"daily")} onDay={row=>{setDayDetail(row);setSheet("day");void loadSummary(false,false,true).catch(()=>undefined)}} onShare={()=>setSheet("share")}/>:null}
       {tab==="team"&&overview?<TeamScreen key={overviewUrl} scoped={periodMode!=="month"} view={teamView} setView={setTeamView} incentiveDates={activeDates} monthlyOverview={periodMode==="month"?overview:null} rows={team} allRows={teamAll} filter={teamFilter} setFilter={setTeamFilter} onStaff={s=>void openStaff(s,"monthly")} period={period} showMonthActual={periodMode==="month"&&overview?.period===period}/>:null}
       {tab==="report"?<ReportScreen key={overviewUrl} scopedSummary={summary} scopedLabel={activeLabel} onShare={()=>setSheet("share")} mode={reportMode} setMode={setReportMode} weekly={weekly?.periodB?.start===reportWeekStart?weekly:null} weeklySummary={weekly?.periodB?.start===reportWeekStart?weeklySummary:null} feedback={feedback} cx={cx} staff={overview?.staff||[]} period={period} periodMode={periodMode} activeRange={activeRange} selectedWeek={selectedWeek} weekPeriods={weekPeriods}/>:null}
@@ -711,11 +719,11 @@ function HomeCategoryDetailSheet({overview,selection,onSelectGroup,onClose}:{ove
  </Sheet>
 }
 
-function HomeModeTabs({mode,setMode,period}:{mode:HomeMode;setMode:(v:HomeMode)=>void;period:string}){
+function HomeModeTabs({mode,setMode,period,years}:{mode:HomeMode;setMode:(v:HomeMode)=>void;period:string;years?:ComparisonFilter}){
  return <div className="m238m-home-tabs">
     <button className={mode==="monthly"?"active":""} onClick={()=>setMode("monthly")}>Overview Bulanan</button>
     <button className={mode==="ytd"?"active":""} onClick={()=>setMode("ytd")}>YTD Overview</button>
-    <button className={mode==="compare"?"active":""} onClick={()=>setMode("compare")}>Compare<br/>{Math.max(2026,Number(period.slice(0,4)))-1} vs {Math.max(2026,Number(period.slice(0,4)))}</button>
+    <button className={mode==="compare"?"active":""} onClick={()=>setMode("compare")}>Compare<br/>{(years??defaultComparison(period)).previous} vs {(years??defaultComparison(period)).current}</button>
   </div>
 }
 
@@ -738,7 +746,7 @@ export function HomeScreen({mode,setMode,showTabs=true,overview,traffic,cvr,achi
  const insight=salesDelta==null
   ? (achievement>=100?"Target bulan ini sudah tercapai. Pertahankan momentum penjualan.":achievement>=80?"Achievement sudah mendekati target. Fokuskan opportunity yang siap closing.":"Achievement masih perlu didorong. Prioritaskan opportunity dan follow-up yang aktif.")
   : `Sales hari terakhir ${salesDelta>=0?"naik":"turun"} ${pct(Math.abs(salesDelta))} dibanding hari sebelumnya.`;
- const selectedCompare=overview.compare?.find(x=>x.month===Number(overview.period.slice(5,7)))||overview.lfl;
+
  const categoryAttention=[
   {label:"Device",actual:overview.summary.device,target:overview.target.device},
   {label:"Accessories",actual:overview.summary.accessories,target:overview.target.accessories},
@@ -808,7 +816,7 @@ export function HomeScreen({mode,setMode,showTabs=true,overview,traffic,cvr,achi
     <Card className="m238m-insight"><Lightbulb size={18}/><div><span>Insight Hari Ini</span><p>{insight}</p></div></Card>
     </>}
     </div>
-  </>:mode==="ytd"?<YtdOverview overview={overview}/>:<CompareOverview overview={overview} compare={selectedCompare as CompareMonth|undefined}/>}
+  </>:mode==="ytd"?<YtdOverview overview={overview}/>:<CompareOverview overview={overview}/>}
  </div>
  {categorySelection?<HomeCategoryDetailSheet key={`${categorySelection.scope}|${categorySelection.kind}`} overview={overview} selection={categorySelection} onSelectGroup={group=>setCategoryPick({...categorySelection,group})} onClose={()=>setCategoryPick(null)}/>:null}
  </>
@@ -817,19 +825,17 @@ export function HomeScreen({mode,setMode,showTabs=true,overview,traffic,cvr,achi
 function YtdOverview({overview}:{overview:Overview}){
  const previous=overview.compareYears?.previous??2025,current=overview.compareYears?.current??2026;
  const y=overview.ytd,[selectedLob,setSelectedLob]=useState<CompareLob|null>(null);
- if(!y)return <Card className="m238m-empty">Data YTD belum tersedia.</Card>;
- const lobs=y.lobs||[];
+ if(!y||!overview.comparison)return <Card className="m238m-empty">Data compare belum tersedia.</Card>;
+ const lobs=overview.comparison.ready?(y.lobs||[]):[];
  const contribution=selectedLob&&y.amount2026?((selectedLob.amount2026||0)/y.amount2026)*100:0;
  return <>
-  <Card className="m238m-ytd-hero"><div className="m238m-section-head compact"><h2>Total Sales YTD</h2><span>s.d. bulan {y.throughMonth||Number(overview.period.slice(5,7))}</span></div><div className="m238m-compare-pair"><div><span>{current}</span><strong>{money.format(y.amount2026)}</strong></div><div><span>{previous}</span><strong>{money.format(y.amount2025)}</strong></div></div><div className={"m238m-growth-pill "+(y.growth>=0?"positive":"negative")}>{y.growth>=0?"+":""}{pct(y.growth)} Growth YTD</div></Card>
-  <div className="m238m-section-head"><h2>Qty YTD</h2></div>
-  <div className="m238m-grid"><Metric label={`${current}`} value={num.format(y.qty2026)}/><Metric label={`${previous}`} value={num.format(y.qty2025)} sub={`${y.qtyGrowth>=0?"+":""}${pct(y.qtyGrowth)} growth`}/></div>
-  <div className="m238m-section-head"><h2>Device YTD</h2></div>
-  <div className="m238m-grid"><Metric label={`Device ${current}`} value={money.format(y.device2026||0)} sub={`${(y.deviceGrowth||0)>=0?"+":""}${pct(y.deviceGrowth||0)}`}/><Metric label={`Device ${previous}`} value={money.format(y.device2025||0)}/><Metric label={`Qty Device ${current}`} value={num.format(y.deviceQty2026||0)}/><Metric label={`Qty Device ${previous}`} value={num.format(y.deviceQty2025||0)}/></div>
-  {lobs.length?<><div className="m238m-section-head"><h2>Top LOB YTD</h2><span>Tap untuk detail</span></div><div className="m238m-list">{lobs.map(r=><button key={r.lob} className="m238m-click-card" onClick={()=>setSelectedLob(r)}><Card className="m238m-compare-row"><div><strong>{r.lob}</strong><span>{num.format(r.qty2026||0)} vs {num.format(r.qty2025)} unit</span></div><div><b>{money.format(r.amount2026||0)}</b><small className={(r.growth||0)>=0?"positive":"negative"}>{(r.growth||0)>=0?"+":""}{pct(r.growth||0)}</small><ChevronRight size={15}/></div></Card></button>)}</div></>:null}
-  <Sheet open={!!selectedLob} onClose={()=>setSelectedLob(null)} title={selectedLob?`${selectedLob.lob} • YTD Detail`:"LOB YTD Detail"}>
+  <ComparisonPeriodNote data={overview.comparison}/>
+  <Card className="m238m-ytd-hero"><div className="m238m-section-head compact"><h2>Total Sales {comparisonModeLabel(overview.comparison?.mode??"ytd")}</h2></div><div className="m238m-compare-pair"><div><span>{current}</span><strong title={money.format(y.amount2026)}>{overview.comparison?.current.available?compactComparisonMoney(y.amount2026):"—"}</strong></div><div><span>{previous}</span><strong title={money.format(y.amount2025)}>{overview.comparison?.previous.available?compactComparisonMoney(y.amount2025):"—"}</strong></div></div><div className={"m238m-growth-pill "+((y.growth??0)>=0?"positive":"negative")}>{y.growth==null?"Growth —":(y.growth>=0?"+":"")+pct(y.growth)+" Growth"}</div><details className="mt-2 text-xs"><summary className="text-blue-600 font-semibold">Nominal lengkap</summary><p>{current}: {overview.comparison?.current.available?money.format(y.amount2026):"—"}</p><p>{previous}: {overview.comparison?.previous.available?money.format(y.amount2025):"—"}</p></details></Card>
+  <ComparisonMetrics data={overview.comparison} years={overview.compareYears}/>
+  {lobs.length?<><div className="m238m-section-head"><h2>Top LOB {comparisonModeLabel(overview.comparison.mode)}</h2><span>Tap untuk detail</span></div><div className="m238m-list">{lobs.map(r=><button key={r.lob} className="m238m-click-card" onClick={()=>setSelectedLob(r)}><Card className="m238m-compare-row"><div><strong>{r.lob}</strong><span>{num.format(r.qty2026||0)} vs {num.format(r.qty2025)} unit</span></div><div><b title={money.format(r.amount2026||0)}>{compactComparisonMoney(r.amount2026||0)}</b><small className={(r.growth||0)>=0?"positive":"negative"}>{r.growth==null?"—":(r.growth>=0?"+":"")+pct(r.growth)}</small><ChevronRight size={15}/></div></Card></button>)}</div></>:null}
+  <Sheet open={!!selectedLob} onClose={()=>setSelectedLob(null)} title={selectedLob?`${selectedLob.lob} • Detail`:"LOB Detail"}>
    {selectedLob?<div className="m238m-stack">
-    <Card className="m238m-detail-sales"><span>{selectedLob.lob} YTD {current}</span><strong>{money.format(selectedLob.amount2026||0)}</strong><small>{num.format(selectedLob.qty2026||0)} unit</small></Card>
+    <Card className="m238m-detail-sales"><span>{selectedLob.lob} {comparisonModeLabel(overview.comparison.mode)} {current}</span><strong>{money.format(selectedLob.amount2026||0)}</strong><small>{num.format(selectedLob.qty2026||0)} unit</small></Card>
     <div className="m238m-detail-list">
       <div><span>Value {current}</span><b>{money.format(selectedLob.amount2026||0)}</b></div>
       <div><span>Value {previous}</span><b>{money.format(selectedLob.amount2025||0)}</b></div>
@@ -839,7 +845,7 @@ function YtdOverview({overview}:{overview:Overview}){
       <div><span>Qty {previous}</span><b>{num.format(selectedLob.qty2025||0)} unit</b></div>
       <div><span>Variance Qty</span><b className={(selectedLob.qtyDiff||0)>=0?"positive":"negative"}>{selectedLob.qtyDiff==null?"—":`${selectedLob.qtyDiff>=0?"+":""}${num.format(selectedLob.qtyDiff)} unit`}</b></div>
       <div><span>Growth Qty</span><b className={(selectedLob.qtyGrowth||0)>=0?"positive":"negative"}>{selectedLob.qtyGrowth==null?"—":`${selectedLob.qtyGrowth>=0?"+":""}${pct(selectedLob.qtyGrowth)}`}</b></div>
-      <div><span>Kontribusi ke Sales YTD {current}</span><b>{pct(contribution)}</b></div>
+      <div><span>Kontribusi ke Sales {comparisonModeLabel(overview.comparison.mode)} {current}</span><b>{pct(contribution)}</b></div>
     </div>
     <Card className="m238m-lob-compare-bar"><div><span>{previous}</span><b>{money.format(selectedLob.amount2025||0)}</b></div><div className="m238m-dual-bar"><i style={{width:`${Math.min(100,selectedLob.amount2025?100:0)}%`}}/><em style={{width:`${Math.min(100,selectedLob.amount2025?((selectedLob.amount2026||0)/selectedLob.amount2025)*100:100)}%`}}/></div><div><span>{current}</span><b>{money.format(selectedLob.amount2026||0)}</b></div></Card>
    </div>:null}
@@ -847,32 +853,13 @@ function YtdOverview({overview}:{overview:Overview}){
  </>
 }
 
-function CompareOverview({overview,compare}:{overview:Overview;compare?:CompareMonth}){
+function CompareOverview({overview}:{overview:Overview}){
  const previous=overview.compareYears?.previous??2025,current=overview.compareYears?.current??2026;
  const[showMonthly,setShowMonthly]=useState(false);
- if(!compare)return <Card className="m238m-empty">Data compare belum tersedia.</Card>;
  const rows=(overview.compare||[]).filter(r=>r.started);
- return <>
-  <button className="m238m-click-card" onClick={()=>setShowMonthly(true)}>
-   <Card className="m238m-ytd-hero m238m-tappable-card"><div className="m238m-section-head compact"><h2>Total Sales</h2><span>{overview.label} <ChevronRight size={15}/></span></div><div className="m238m-compare-pair"><div><span>{previous}</span><strong>{money.format(compare.amount2025||0)}</strong></div><div><span>{current}</span><strong>{compare.amount2026==null?"—":money.format(compare.amount2026)}</strong></div></div><div className={"m238m-growth-pill "+((compare.growth||0)>=0?"positive":"negative")}>{compare.diff==null?"Belum ada data":`${compare.diff>=0?"+":""}${money.format(compare.diff)} • ${(compare.growth||0)>=0?"+":""}${pct(compare.growth||0)}`}</div><small className="m238m-tap-hint">Tap untuk lihat compare per bulan</small></Card>
-  </button>
-  <div className="m238m-section-head"><h2>Qty</h2></div>
-  <div className="m238m-grid"><Metric label={`${previous}`} value={num.format(compare.qty2025||0)}/><Metric label={`${current}`} value={compare.qty2026==null?"—":num.format(compare.qty2026)} sub={compare.qtyGrowth==null?undefined:`${compare.qtyGrowth>=0?"+":""}${pct(compare.qtyGrowth)}`}/></div>
-  <div className="m238m-section-head"><h2>Device</h2><span>Value & Qty</span></div>
-  <div className="m238m-grid"><Metric label={`Device ${previous}`} value={money.format(compare.device2025||0)} sub={`${num.format(compare.deviceQty2025||0)} unit`}/><Metric label={`Device ${current}`} value={compare.device2026==null?"—":money.format(compare.device2026)} sub={compare.deviceQty2026==null?undefined:`${num.format(compare.deviceQty2026)} unit`}/></div>
-  {compare.lobs?.length?<><div className="m238m-section-head"><h2>Perbandingan LOB</h2><span>{previous} → {current}</span></div><div className="m238m-list">{compare.lobs.map(r=><Card key={r.lob} className="m238m-compare-row"><div><strong>{r.lob}</strong><span>{money.format(r.amount2025)} → {r.amount2026==null?"—":money.format(r.amount2026)}</span></div><div><b>{r.qty2025} → {r.qty2026??"—"}</b><small className={(r.growth||0)>=0?"positive":"negative"}>{r.growth==null?"—":`${r.growth>=0?"+":""}${pct(r.growth)}`}</small></div></Card>)}</div></>:null}
-  <Sheet open={showMonthly} onClose={()=>setShowMonthly(false)} title={`Compare Total Sales ${previous} vs ${current}`}>
-   <div className="m238m-stack">
-    {overview.ytd?<Card className="m238m-compare-total-head">
-      <div className="m238m-section-head compact"><h2>Total s.d. {new Intl.DateTimeFormat("id-ID",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2026,(overview.ytd.throughMonth||Number(overview.period.slice(5,7)))-1,1)))} {current}</h2><span>{previous} vs {current}</span></div>
-      <div className="m238m-compare-pair"><div><span>{previous}</span><strong>{money.format(overview.ytd.amount2025)}</strong></div><div><span>{current}</span><strong>{money.format(overview.ytd.amount2026)}</strong></div></div>
-      <div className="m238m-total-variance"><div><span>Variance Total</span><b className={(overview.ytd.diff||0)>=0?"positive":"negative"}>{(overview.ytd.diff||0)>=0?"+":""}{money.format(overview.ytd.diff||0)}</b></div><div><span>Growth Total</span><b className={overview.ytd.growth>=0?"positive":"negative"}>{overview.ytd.growth>=0?"+":""}{pct(overview.ytd.growth)}</b></div></div>
-    </Card>:null}
-    <Card className="m238m-copy-card"><strong>Monthly Comparison</strong><p>Perbandingan Total Sales per bulan. Nominal ditampilkan penuh sesuai data existing.</p></Card>
-    <div className="m238m-monthly-compare-list">{rows.map(r=><Card key={r.month} className="m238m-month-compare-card"><div className="m238m-month-compare-head"><strong>{new Intl.DateTimeFormat("id-ID",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2026,r.month-1,1)))}</strong><small className={(r.growth||0)>=0?"positive":"negative"}>{r.growth==null?"—":`${r.growth>=0?"+":""}${pct(r.growth)}`}</small></div><div className="m238m-month-values"><div><span>{previous}</span><b>{money.format(r.amount2025||0)}</b></div><div><span>{current}</span><b>{r.amount2026==null?"—":money.format(r.amount2026)}</b></div></div><div className="m238m-month-variance"><span>Variance</span><b className={(r.diff||0)>=0?"positive":"negative"}>{r.diff==null?"—":`${r.diff>=0?"+":""}${money.format(r.diff)}`}</b></div></Card>)}</div>
-   </div>
-  </Sheet>
- </>
+ return <><YtdOverview overview={overview}/>{rows.length?<button type="button" className="m238m-link-button" onClick={()=>setShowMonthly(true)}>Detail per bulan <ChevronRight size={15}/></button>:null}
+ <Sheet open={showMonthly} onClose={()=>setShowMonthly(false)} title={`Compare Total Sales ${previous} vs ${current}`}>
+ <div className="m238m-stack"><ComparisonPeriodNote data={overview.comparison}/><div className="m238m-monthly-compare-list">{rows.map(r=><Card key={r.month} className="m238m-month-compare-card"><div className="m238m-month-compare-head"><strong>{new Intl.DateTimeFormat("id-ID",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2000,r.month-1,1)))}</strong><small className={(r.growth||0)>=0?"positive":"negative"}>{r.growth==null?"—":`${r.growth>=0?"+":""}${pct(r.growth)}`}</small></div><div className="m238m-month-values"><div><span>{previous}</span><b>{money.format(r.amount2025)}</b></div><div><span>{current}</span><b>{r.amount2026==null?"—":money.format(r.amount2026)}</b></div></div><div className="m238m-month-variance"><span>Variance</span><b className={(r.diff||0)>=0?"positive":"negative"}>{r.diff==null?"—":`${r.diff>=0?"+":""}${money.format(r.diff)}`}</b></div></Card>)}</div></div></Sheet></>
 }
 function HomeSalesDetail({overview,traffic,summary}:{overview:Overview;traffic:Traffic|null;summary:DailySummary|null}){
  const ach=overview.target.amount?overview.summary.amount/overview.target.amount*100:0;
