@@ -95,8 +95,9 @@ export function resolveReportWeeks(recorded:readonly WeekPeriod[],params:URLSear
  const fiscalB=calendarWeekWithLabel(validAnchor,available);
  const fiscalA=calendarWeekWithLabel(fiscalIso(Date.parse(fiscalB.from)-7*fiscalDay),available);
  const find=(label:string,year:string)=>[...available].reverse().find(w=>normalizeWeekLabel(w.label)===normalizeWeekLabel(label)&&(!year||w.year===year));
- const b=params.get("to")?find(params.get("to")!,params.get("toYear")||"")??fiscalB:fiscalB;
- const a=params.get("from")?find(params.get("from")!,params.get("fromYear")||"")??fiscalA:
-    b.from===fiscalB.from?fiscalA:calendarWeekWithLabel(fiscalIso(Date.parse(b.from)-7*fiscalDay),available);
+ const explicit=(key:string)=>{const d=params.get(key)||"";return /^20\d{2}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&fiscalIso(Date.parse(d))===d?calendarWeekWithLabel(d,available):null};
+ const b=explicit("toStart")??(params.get("to")?find(params.get("to")!,params.get("toYear")||"")??fiscalB:fiscalB);
+ const a=explicit("fromStart")??(params.get("from")?find(params.get("from")!,params.get("fromYear")||"")??fiscalA:
+    b.from===fiscalB.from?fiscalA:calendarWeekWithLabel(fiscalIso(Date.parse(b.from)-7*fiscalDay),available));
  return {a,b,available};
 }

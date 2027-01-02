@@ -13,7 +13,7 @@ export function overviewLiveDate(date:string){
  return /^20\d{2}-\d{2}-\d{2}$/.test(date)&&date>="2026-01-01";
 }
 // The labeled Compare 2025 vs 2026 must retain all of 2026 after rollover.
-export function overviewCompareThroughMonth(today:string){
+export function overviewCompareThroughMonth(today:string,compareYear=2026){
  const year=Number(today.slice(0,4)),month=Number(today.slice(5,7));
- return year>2026?12:year<2026?0:Math.max(0,Math.min(12,month));
+ return year>compareYear?12:year<compareYear?0:Math.max(0,Math.min(12,month));
 }

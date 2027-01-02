@@ -1,3 +1,4 @@
+import {buildWeekPeriods,resolveReportWeeks} from "@/lib/m238-week-periods";
 import {NextRequest,NextResponse} from "next/server";
 import {getSheetRanges} from "@/lib/google-sheets";
 
@@ -39,19 +40,11 @@ export async function GET(req:NextRequest){
    safeRanges(DASHBOARD_ID,["'Data Copas'!A2:S50000","'SOH'!C10:E200","'SOH'!J10:L200","'SOH'!Q10:S200","'SOH'!X10:Z200","'SOH'!AE10:AG200"],email,key),
    safeRanges(MASTER_ID,["'Dashboard Feedback'!A2:G5000"],email,key)
   ]);
-  const storeRows=(dataRows||[]).filter(r=>up(r[15])===STORE&&s(r[18])==="2026"&&s(r[14])===week),
-  dates=[...new Set(storeRows.map(r=>iso(r[0])).filter(Boolean))].sort();
-
-  let start="",end="";
-  if(dates.length){
-   const anchor=new Date(`${dates[0]}T00:00:00Z`);
-   const day=anchor.getUTCDay();
-   const sunday=new Date(anchor.getTime()-day*86400000);
-   const saturday=new Date(sunday.getTime()+6*86400000);
-   start=sunday.toISOString().slice(0,10);
-   end=saturday.toISOString().slice(0,10);
-  }
-
+  const recorded=buildWeekPeriods(dataRows.map(r=>iso(r[0])),dataRows.map(r=>r[14]),dataRows.map(r=>r[15]));
+  const params=new URLSearchParams(req.nextUrl.searchParams);
+  params.set("to",week);
+  if(/^20\d{2}-\d{2}-\d{2}$/.test(week))params.set("toStart",week);
+  const {b}=resolveReportWeeks(recorded,params),start=b.from,end=b.to;
   const feedback=(feedbackRows||[])
    .filter(r=>{
     const d=iso(r[1]);

@@ -73,7 +73,7 @@ type Staff={
  incentiveDetail?:{from:string;to:string;qty:{mac:number;iphone:number;ipad:number;watch:number;accessories:number;qoala:number};activeDays:number;rates:{accessories:Record<string,number>;qoala:Record<string,number>};teamTotal:number};
  vasDetail?:{qoala?:ProviderMetric;telkomsel?:ProviderMetric;xl?:ProviderMetric;indosat?:ProviderMetric};
 };
-type Overview={
+type Overview={compareYears?:{previous:number;current:number};
  period:string;label:string;homeDataStatus?:HomeDataStatus;
  targetRecovery?:TargetRecovery;
  categoryDetails?:Partial<Record<OverviewCategoryKind,OverviewCategoryDetail>>;
@@ -547,7 +547,7 @@ export default function MobileDashboardApp(){
     </header>
     {tab==="sales"&&salesMode==="champion"?null:<div className="m238m-top-controls">
       <div className="m238m-period-row"><button className="m238m-period" onClick={openPeriodSheet}><CalendarDays size={15}/><span>{activeLabel}</span><small>{periodMode==="week"?"Weekly":periodMode==="daily"?"Daily":periodMode==="range"?"Range":(period===periodNow()?normalizeWeekLabel(appleFiscalWeek(calendarWeekStart).label):"Month")}</small><ChevronRight size={15}/></button>{tab==="home"?<button className="m238m-period-share" onClick={()=>setSheet("share")} aria-label="Share Daily Achievement"><Share2 size={18}/></button>:null}</div>
-      {overview&&tab==="home"&&periodMode==="month"?<HomeModeTabs mode={homeMode} setMode={setHomeMode}/>:null}
+      {overview&&tab==="home"&&periodMode==="month"?<HomeModeTabs mode={homeMode} setMode={setHomeMode} period={period}/>:null}
     </div>}
     </div>
     <main className="m238m-content">
@@ -711,11 +711,11 @@ function HomeCategoryDetailSheet({overview,selection,onSelectGroup,onClose}:{ove
  </Sheet>
 }
 
-function HomeModeTabs({mode,setMode}:{mode:HomeMode;setMode:(v:HomeMode)=>void}){
+function HomeModeTabs({mode,setMode,period}:{mode:HomeMode;setMode:(v:HomeMode)=>void;period:string}){
  return <div className="m238m-home-tabs">
     <button className={mode==="monthly"?"active":""} onClick={()=>setMode("monthly")}>Overview Bulanan</button>
     <button className={mode==="ytd"?"active":""} onClick={()=>setMode("ytd")}>YTD Overview</button>
-    <button className={mode==="compare"?"active":""} onClick={()=>setMode("compare")}>Compare<br/>2025 vs 2026</button>
+    <button className={mode==="compare"?"active":""} onClick={()=>setMode("compare")}>Compare<br/>{Math.max(2026,Number(period.slice(0,4)))-1} vs {Math.max(2026,Number(period.slice(0,4)))}</button>
   </div>
 }
 
@@ -756,7 +756,7 @@ export function HomeScreen({mode,setMode,showTabs=true,overview,traffic,cvr,achi
  const lobRows=[["iPhone",lobQty.iphone],["iPad",lobQty.ipad],["MacBook",lobQty.mac],["Apple Watch",lobQty.watch],["AirPods",lobQty.airpods]].sort((a,b)=>Number(b[1])-Number(a[1]));
  return <>
  <div className="m238m-stack m238m-enter">
-  {showTabs?<HomeModeTabs mode={mode} setMode={setMode}/>:null}
+  {showTabs?<HomeModeTabs mode={mode} setMode={setMode} period={overview.period}/>:null}
 
   {fullLoading?<Skeleton/>:mode==="monthly"?<>
     <div className="m238m-section-head"><h2>Store Performance</h2>{category!=="amount"?<button className="m238m-link-button" onClick={()=>setCategory("amount")}>Total Sales</button>:null}</div>
@@ -815,59 +815,61 @@ export function HomeScreen({mode,setMode,showTabs=true,overview,traffic,cvr,achi
 }
 
 function YtdOverview({overview}:{overview:Overview}){
+ const previous=overview.compareYears?.previous??2025,current=overview.compareYears?.current??2026;
  const y=overview.ytd,[selectedLob,setSelectedLob]=useState<CompareLob|null>(null);
  if(!y)return <Card className="m238m-empty">Data YTD belum tersedia.</Card>;
  const lobs=y.lobs||[];
  const contribution=selectedLob&&y.amount2026?((selectedLob.amount2026||0)/y.amount2026)*100:0;
  return <>
-  <Card className="m238m-ytd-hero"><div className="m238m-section-head compact"><h2>Total Sales YTD</h2><span>s.d. bulan {y.throughMonth||Number(overview.period.slice(5,7))}</span></div><div className="m238m-compare-pair"><div><span>2026</span><strong>{money.format(y.amount2026)}</strong></div><div><span>2025</span><strong>{money.format(y.amount2025)}</strong></div></div><div className={"m238m-growth-pill "+(y.growth>=0?"positive":"negative")}>{y.growth>=0?"+":""}{pct(y.growth)} Growth YTD</div></Card>
+  <Card className="m238m-ytd-hero"><div className="m238m-section-head compact"><h2>Total Sales YTD</h2><span>s.d. bulan {y.throughMonth||Number(overview.period.slice(5,7))}</span></div><div className="m238m-compare-pair"><div><span>{current}</span><strong>{money.format(y.amount2026)}</strong></div><div><span>{previous}</span><strong>{money.format(y.amount2025)}</strong></div></div><div className={"m238m-growth-pill "+(y.growth>=0?"positive":"negative")}>{y.growth>=0?"+":""}{pct(y.growth)} Growth YTD</div></Card>
   <div className="m238m-section-head"><h2>Qty YTD</h2></div>
-  <div className="m238m-grid"><Metric label="2026" value={num.format(y.qty2026)}/><Metric label="2025" value={num.format(y.qty2025)} sub={`${y.qtyGrowth>=0?"+":""}${pct(y.qtyGrowth)} growth`}/></div>
+  <div className="m238m-grid"><Metric label={`${current}`} value={num.format(y.qty2026)}/><Metric label={`${previous}`} value={num.format(y.qty2025)} sub={`${y.qtyGrowth>=0?"+":""}${pct(y.qtyGrowth)} growth`}/></div>
   <div className="m238m-section-head"><h2>Device YTD</h2></div>
-  <div className="m238m-grid"><Metric label="Device 2026" value={money.format(y.device2026||0)} sub={`${(y.deviceGrowth||0)>=0?"+":""}${pct(y.deviceGrowth||0)}`}/><Metric label="Device 2025" value={money.format(y.device2025||0)}/><Metric label="Qty Device 2026" value={num.format(y.deviceQty2026||0)}/><Metric label="Qty Device 2025" value={num.format(y.deviceQty2025||0)}/></div>
+  <div className="m238m-grid"><Metric label={`Device ${current}`} value={money.format(y.device2026||0)} sub={`${(y.deviceGrowth||0)>=0?"+":""}${pct(y.deviceGrowth||0)}`}/><Metric label={`Device ${previous}`} value={money.format(y.device2025||0)}/><Metric label={`Qty Device ${current}`} value={num.format(y.deviceQty2026||0)}/><Metric label={`Qty Device ${previous}`} value={num.format(y.deviceQty2025||0)}/></div>
   {lobs.length?<><div className="m238m-section-head"><h2>Top LOB YTD</h2><span>Tap untuk detail</span></div><div className="m238m-list">{lobs.map(r=><button key={r.lob} className="m238m-click-card" onClick={()=>setSelectedLob(r)}><Card className="m238m-compare-row"><div><strong>{r.lob}</strong><span>{num.format(r.qty2026||0)} vs {num.format(r.qty2025)} unit</span></div><div><b>{money.format(r.amount2026||0)}</b><small className={(r.growth||0)>=0?"positive":"negative"}>{(r.growth||0)>=0?"+":""}{pct(r.growth||0)}</small><ChevronRight size={15}/></div></Card></button>)}</div></>:null}
   <Sheet open={!!selectedLob} onClose={()=>setSelectedLob(null)} title={selectedLob?`${selectedLob.lob} • YTD Detail`:"LOB YTD Detail"}>
    {selectedLob?<div className="m238m-stack">
-    <Card className="m238m-detail-sales"><span>{selectedLob.lob} YTD 2026</span><strong>{money.format(selectedLob.amount2026||0)}</strong><small>{num.format(selectedLob.qty2026||0)} unit</small></Card>
+    <Card className="m238m-detail-sales"><span>{selectedLob.lob} YTD {current}</span><strong>{money.format(selectedLob.amount2026||0)}</strong><small>{num.format(selectedLob.qty2026||0)} unit</small></Card>
     <div className="m238m-detail-list">
-      <div><span>Value 2026</span><b>{money.format(selectedLob.amount2026||0)}</b></div>
-      <div><span>Value 2025</span><b>{money.format(selectedLob.amount2025||0)}</b></div>
+      <div><span>Value {current}</span><b>{money.format(selectedLob.amount2026||0)}</b></div>
+      <div><span>Value {previous}</span><b>{money.format(selectedLob.amount2025||0)}</b></div>
       <div><span>Variance Value</span><b className={(selectedLob.diff||0)>=0?"positive":"negative"}>{selectedLob.diff==null?"—":`${selectedLob.diff>=0?"+":""}${money.format(selectedLob.diff)}`}</b></div>
       <div><span>Growth Value</span><b className={(selectedLob.growth||0)>=0?"positive":"negative"}>{selectedLob.growth==null?"—":`${selectedLob.growth>=0?"+":""}${pct(selectedLob.growth)}`}</b></div>
-      <div><span>Qty 2026</span><b>{num.format(selectedLob.qty2026||0)} unit</b></div>
-      <div><span>Qty 2025</span><b>{num.format(selectedLob.qty2025||0)} unit</b></div>
+      <div><span>Qty {current}</span><b>{num.format(selectedLob.qty2026||0)} unit</b></div>
+      <div><span>Qty {previous}</span><b>{num.format(selectedLob.qty2025||0)} unit</b></div>
       <div><span>Variance Qty</span><b className={(selectedLob.qtyDiff||0)>=0?"positive":"negative"}>{selectedLob.qtyDiff==null?"—":`${selectedLob.qtyDiff>=0?"+":""}${num.format(selectedLob.qtyDiff)} unit`}</b></div>
       <div><span>Growth Qty</span><b className={(selectedLob.qtyGrowth||0)>=0?"positive":"negative"}>{selectedLob.qtyGrowth==null?"—":`${selectedLob.qtyGrowth>=0?"+":""}${pct(selectedLob.qtyGrowth)}`}</b></div>
-      <div><span>Kontribusi ke Sales YTD 2026</span><b>{pct(contribution)}</b></div>
+      <div><span>Kontribusi ke Sales YTD {current}</span><b>{pct(contribution)}</b></div>
     </div>
-    <Card className="m238m-lob-compare-bar"><div><span>2025</span><b>{money.format(selectedLob.amount2025||0)}</b></div><div className="m238m-dual-bar"><i style={{width:`${Math.min(100,selectedLob.amount2025?100:0)}%`}}/><em style={{width:`${Math.min(100,selectedLob.amount2025?((selectedLob.amount2026||0)/selectedLob.amount2025)*100:100)}%`}}/></div><div><span>2026</span><b>{money.format(selectedLob.amount2026||0)}</b></div></Card>
+    <Card className="m238m-lob-compare-bar"><div><span>{previous}</span><b>{money.format(selectedLob.amount2025||0)}</b></div><div className="m238m-dual-bar"><i style={{width:`${Math.min(100,selectedLob.amount2025?100:0)}%`}}/><em style={{width:`${Math.min(100,selectedLob.amount2025?((selectedLob.amount2026||0)/selectedLob.amount2025)*100:100)}%`}}/></div><div><span>{current}</span><b>{money.format(selectedLob.amount2026||0)}</b></div></Card>
    </div>:null}
   </Sheet>
  </>
 }
 
 function CompareOverview({overview,compare}:{overview:Overview;compare?:CompareMonth}){
+ const previous=overview.compareYears?.previous??2025,current=overview.compareYears?.current??2026;
  const[showMonthly,setShowMonthly]=useState(false);
  if(!compare)return <Card className="m238m-empty">Data compare belum tersedia.</Card>;
  const rows=(overview.compare||[]).filter(r=>r.started);
  return <>
   <button className="m238m-click-card" onClick={()=>setShowMonthly(true)}>
-   <Card className="m238m-ytd-hero m238m-tappable-card"><div className="m238m-section-head compact"><h2>Total Sales</h2><span>{overview.label} <ChevronRight size={15}/></span></div><div className="m238m-compare-pair"><div><span>2025</span><strong>{money.format(compare.amount2025||0)}</strong></div><div><span>2026</span><strong>{compare.amount2026==null?"—":money.format(compare.amount2026)}</strong></div></div><div className={"m238m-growth-pill "+((compare.growth||0)>=0?"positive":"negative")}>{compare.diff==null?"Belum ada data":`${compare.diff>=0?"+":""}${money.format(compare.diff)} • ${(compare.growth||0)>=0?"+":""}${pct(compare.growth||0)}`}</div><small className="m238m-tap-hint">Tap untuk lihat compare per bulan</small></Card>
+   <Card className="m238m-ytd-hero m238m-tappable-card"><div className="m238m-section-head compact"><h2>Total Sales</h2><span>{overview.label} <ChevronRight size={15}/></span></div><div className="m238m-compare-pair"><div><span>{previous}</span><strong>{money.format(compare.amount2025||0)}</strong></div><div><span>{current}</span><strong>{compare.amount2026==null?"—":money.format(compare.amount2026)}</strong></div></div><div className={"m238m-growth-pill "+((compare.growth||0)>=0?"positive":"negative")}>{compare.diff==null?"Belum ada data":`${compare.diff>=0?"+":""}${money.format(compare.diff)} • ${(compare.growth||0)>=0?"+":""}${pct(compare.growth||0)}`}</div><small className="m238m-tap-hint">Tap untuk lihat compare per bulan</small></Card>
   </button>
   <div className="m238m-section-head"><h2>Qty</h2></div>
-  <div className="m238m-grid"><Metric label="2025" value={num.format(compare.qty2025||0)}/><Metric label="2026" value={compare.qty2026==null?"—":num.format(compare.qty2026)} sub={compare.qtyGrowth==null?undefined:`${compare.qtyGrowth>=0?"+":""}${pct(compare.qtyGrowth)}`}/></div>
+  <div className="m238m-grid"><Metric label={`${previous}`} value={num.format(compare.qty2025||0)}/><Metric label={`${current}`} value={compare.qty2026==null?"—":num.format(compare.qty2026)} sub={compare.qtyGrowth==null?undefined:`${compare.qtyGrowth>=0?"+":""}${pct(compare.qtyGrowth)}`}/></div>
   <div className="m238m-section-head"><h2>Device</h2><span>Value & Qty</span></div>
-  <div className="m238m-grid"><Metric label="Device 2025" value={money.format(compare.device2025||0)} sub={`${num.format(compare.deviceQty2025||0)} unit`}/><Metric label="Device 2026" value={compare.device2026==null?"—":money.format(compare.device2026)} sub={compare.deviceQty2026==null?undefined:`${num.format(compare.deviceQty2026)} unit`}/></div>
-  {compare.lobs?.length?<><div className="m238m-section-head"><h2>Perbandingan LOB</h2><span>2025 → 2026</span></div><div className="m238m-list">{compare.lobs.map(r=><Card key={r.lob} className="m238m-compare-row"><div><strong>{r.lob}</strong><span>{money.format(r.amount2025)} → {r.amount2026==null?"—":money.format(r.amount2026)}</span></div><div><b>{r.qty2025} → {r.qty2026??"—"}</b><small className={(r.growth||0)>=0?"positive":"negative"}>{r.growth==null?"—":`${r.growth>=0?"+":""}${pct(r.growth)}`}</small></div></Card>)}</div></>:null}
-  <Sheet open={showMonthly} onClose={()=>setShowMonthly(false)} title="Compare Total Sales 2025 vs 2026">
+  <div className="m238m-grid"><Metric label={`Device ${previous}`} value={money.format(compare.device2025||0)} sub={`${num.format(compare.deviceQty2025||0)} unit`}/><Metric label={`Device ${current}`} value={compare.device2026==null?"—":money.format(compare.device2026)} sub={compare.deviceQty2026==null?undefined:`${num.format(compare.deviceQty2026)} unit`}/></div>
+  {compare.lobs?.length?<><div className="m238m-section-head"><h2>Perbandingan LOB</h2><span>{previous} → {current}</span></div><div className="m238m-list">{compare.lobs.map(r=><Card key={r.lob} className="m238m-compare-row"><div><strong>{r.lob}</strong><span>{money.format(r.amount2025)} → {r.amount2026==null?"—":money.format(r.amount2026)}</span></div><div><b>{r.qty2025} → {r.qty2026??"—"}</b><small className={(r.growth||0)>=0?"positive":"negative"}>{r.growth==null?"—":`${r.growth>=0?"+":""}${pct(r.growth)}`}</small></div></Card>)}</div></>:null}
+  <Sheet open={showMonthly} onClose={()=>setShowMonthly(false)} title={`Compare Total Sales ${previous} vs ${current}`}>
    <div className="m238m-stack">
     {overview.ytd?<Card className="m238m-compare-total-head">
-      <div className="m238m-section-head compact"><h2>Total s.d. ${new Intl.DateTimeFormat("id-ID",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2026,(overview.ytd.throughMonth||Number(overview.period.slice(5,7)))-1,1)))} 2026</h2><span>2025 vs 2026</span></div>
-      <div className="m238m-compare-pair"><div><span>2025</span><strong>{money.format(overview.ytd.amount2025)}</strong></div><div><span>2026</span><strong>{money.format(overview.ytd.amount2026)}</strong></div></div>
+      <div className="m238m-section-head compact"><h2>Total s.d. {new Intl.DateTimeFormat("id-ID",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2026,(overview.ytd.throughMonth||Number(overview.period.slice(5,7)))-1,1)))} {current}</h2><span>{previous} vs {current}</span></div>
+      <div className="m238m-compare-pair"><div><span>{previous}</span><strong>{money.format(overview.ytd.amount2025)}</strong></div><div><span>{current}</span><strong>{money.format(overview.ytd.amount2026)}</strong></div></div>
       <div className="m238m-total-variance"><div><span>Variance Total</span><b className={(overview.ytd.diff||0)>=0?"positive":"negative"}>{(overview.ytd.diff||0)>=0?"+":""}{money.format(overview.ytd.diff||0)}</b></div><div><span>Growth Total</span><b className={overview.ytd.growth>=0?"positive":"negative"}>{overview.ytd.growth>=0?"+":""}{pct(overview.ytd.growth)}</b></div></div>
     </Card>:null}
     <Card className="m238m-copy-card"><strong>Monthly Comparison</strong><p>Perbandingan Total Sales per bulan. Nominal ditampilkan penuh sesuai data existing.</p></Card>
-    <div className="m238m-monthly-compare-list">{rows.map(r=><Card key={r.month} className="m238m-month-compare-card"><div className="m238m-month-compare-head"><strong>{new Intl.DateTimeFormat("id-ID",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2026,r.month-1,1)))}</strong><small className={(r.growth||0)>=0?"positive":"negative"}>{r.growth==null?"—":`${r.growth>=0?"+":""}${pct(r.growth)}`}</small></div><div className="m238m-month-values"><div><span>2025</span><b>{money.format(r.amount2025||0)}</b></div><div><span>2026</span><b>{r.amount2026==null?"—":money.format(r.amount2026)}</b></div></div><div className="m238m-month-variance"><span>Variance</span><b className={(r.diff||0)>=0?"positive":"negative"}>{r.diff==null?"—":`${r.diff>=0?"+":""}${money.format(r.diff)}`}</b></div></Card>)}</div>
+    <div className="m238m-monthly-compare-list">{rows.map(r=><Card key={r.month} className="m238m-month-compare-card"><div className="m238m-month-compare-head"><strong>{new Intl.DateTimeFormat("id-ID",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2026,r.month-1,1)))}</strong><small className={(r.growth||0)>=0?"positive":"negative"}>{r.growth==null?"—":`${r.growth>=0?"+":""}${pct(r.growth)}`}</small></div><div className="m238m-month-values"><div><span>{previous}</span><b>{money.format(r.amount2025||0)}</b></div><div><span>{current}</span><b>{r.amount2026==null?"—":money.format(r.amount2026)}</b></div></div><div className="m238m-month-variance"><span>Variance</span><b className={(r.diff||0)>=0?"positive":"negative"}>{r.diff==null?"—":`${r.diff>=0?"+":""}${money.format(r.diff)}`}</b></div></Card>)}</div>
    </div>
   </Sheet>
  </>
@@ -1093,7 +1095,7 @@ function FocusProductView({summary,period,periodMode,selectedWeek,activeRange}:{
  const lobRows=[["iPhone","iPhone",lob.iphone],["MacBook","MacBook",lob.macbook],["iPad","iPad",lob.ipad],["Apple Watch","Apple Watch",lob.appleWatch],["AirPods","AirPods",lob.airpods]] as const;
  const vasRows=[["Qoala","qoala",vas.qoalaValue,vas.qoalaQty],["Telkomsel","telkomsel",vas.telkomselValue,vas.telkomselQty],["XL","xl",vas.xlValue,vas.xlQty],["Indosat","indosat",vas.indosatValue,vas.indosatQty]] as const;
 
- const targetScope=periodMode==="week"?"weekly":periodMode==="month"?"monthly":"range",targetPeriod=periodMode==="week"?(selectedWeek||""):periodMode==="month"?period:activeRange?`${activeRange.from}:${activeRange.to}`:"";
+ const targetScope=periodMode==="week"?"weekly":periodMode==="month"?"monthly":"range",targetPeriod=periodMode==="week"?(activeRange?.from||""):periodMode==="month"?period:activeRange?`${activeRange.from}:${activeRange.to}`:"";
  const qoalaRange=periodMode!=="month"?activeRange:{from:`${period}-01`,to:period===periodNow()?today():new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7)),0)).toISOString().slice(0,10)};
  const focusUrl=periodMode!=="month"&&activeRange?`/api/lob-target-focus?mode=range&from=${activeRange.from}&to=${activeRange.to}`:`/api/lob-target-focus?mode=month&month=${period}`;
  const thirdUrl=periodMode!=="month"&&activeRange?`/api/product-focus-3pp?mode=range&from=${activeRange.from}&to=${activeRange.to}`:periodMode==="week"&&selectedWeek?`/api/product-focus-3pp?mode=week&week=${encodeURIComponent(selectedWeek)}`:`/api/product-focus-3pp?mode=month&month=${period}`;

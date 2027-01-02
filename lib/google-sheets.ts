@@ -42,7 +42,7 @@ async function token(email:string,privateKey:string){
  return accessToken;
 }
 
-export async function streamSheetRanges(id:string,ranges:string[],email:string,privateKey:string,columns=false){const access=await token(email,privateKey),url=new URL(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet`);ranges.forEach(range=>url.searchParams.append("ranges",range));url.searchParams.set("valueRenderOption","UNFORMATTED_VALUE");if(columns)url.searchParams.set("majorDimension","COLUMNS");const response=await requestWithRetry(url,{headers:{authorization:`Bearer ${access}`},cache:"no-store"});if(!response.ok)throw new Error(`Google Sheets gagal (${response.status})`);return response}
+export async function streamSheetRanges(id:string,ranges:string[],email:string,privateKey:string,columns=false){const access=await token(email,privateKey),url=new URL(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet`);ranges.forEach(range=>url.searchParams.append("ranges",range.replace(/^(\x27Data Copas\x27![A-Z]+[12]:[A-Z]+)50000$/i,"$1")));url.searchParams.set("valueRenderOption","UNFORMATTED_VALUE");if(columns)url.searchParams.set("majorDimension","COLUMNS");const response=await requestWithRetry(url,{headers:{authorization:`Bearer ${access}`},cache:"no-store"});if(!response.ok)throw new Error(`Google Sheets gagal (${response.status})`);return response}
 
 async function fetchSheetRanges(id:string,ranges:string[],email:string,privateKey:string,columns=false){const response=await streamSheetRanges(id,ranges,email,privateKey,columns);const json=await response.json()as{valueRanges?:Array<{values?:unknown[][]}>};return(json.valueRanges??[]).map(x=>x.values??[])}
 

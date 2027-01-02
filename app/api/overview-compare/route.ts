@@ -32,11 +32,14 @@ export async function GET(req:NextRequest){
   const value=n(a26[i]?.[0]);
   if(date.startsWith(period))current+=value;
   if(date.startsWith(previous))mtm+=value;
+  if(date.startsWith(lastYear))lfl+=value;
  }
  for(let i=0;i<d25.length;i++){
   const date=iso(d25[i]?.[0]),scheme=up(s25[i]?.[0]);
   if(!date||scheme==="VOUCHER"||Number(date.slice(8,10))>cutoffDay)continue;
   if(date.startsWith(lastYear))lfl+=n(a25[i]?.[0]);
+  if(date.startsWith(previous))mtm+=n(a25[i]?.[0]);
+  if(date.startsWith(period))current+=n(a25[i]?.[0]);
  }
  return NextResponse.json({period,cutoffDay,current,mtm,lfl,mtmGrowth:growth(current,mtm),lflGrowth:growth(current,lfl),previousPeriod:previous,lastYearPeriod:lastYear},{headers:{"Cache-Control":"no-store"}});
 }

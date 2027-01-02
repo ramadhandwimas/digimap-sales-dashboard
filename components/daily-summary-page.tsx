@@ -1,4 +1,5 @@
 "use client";
+import {rolloverMonths} from "@/lib/m238-year-rollover";
 
 import {memo,Profiler,useCallback,useEffect,useMemo,useRef,useState,type ProfilerOnRenderCallback} from "react";
 import {RefreshCw,Search,Store,X} from "lucide-react";
@@ -12,7 +13,7 @@ const today=()=>new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",
 const monthName=(p:string)=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${p}-01T00:00:00Z`));
 const displayDate=(d:string)=>new Intl.DateTimeFormat("id-ID",{day:"2-digit",month:"short",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${d}T00:00:00Z`));
 const monthEnd=(p:string)=>{const[y,m]=p.split("-").map(Number),last=`${p}-${String(new Date(y,m,0).getDate()).padStart(2,"0")}`;return p===today().slice(0,7)?today():last};
-const months=Array.from({length:24},(_,i)=>`${2025+Math.floor(i/12)}-${String(i%12+1).padStart(2,"0")}`).reverse();
+const months=rolloverMonths(2025).reverse();
 
 type Vas={qoalaQty:number;qoalaValue:number;telkomselQty:number;telkomselValue:number;xlQty:number;xlValue:number;indosatQty:number;indosatValue:number};
 type DailyRow={date:string;day:string;totalSales:number;target:number;achievementPct:number;transaction:number;invoice:number;qty:number;upt:number;atv:number;traffic:number;cvr:number;breakdown:{device:number;accessories:number;vas:number};lob:{iphoneQty:number;macbookQty:number;ipadQty:number;appleWatchQty:number;airpodsQty:number};vas:Vas};

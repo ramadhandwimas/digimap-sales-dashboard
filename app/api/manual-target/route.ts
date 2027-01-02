@@ -1,3 +1,4 @@
+import {normalizeTargetPeriod,targetPeriodMatches} from "@/lib/m238-year-rollover";
 import {NextRequest,NextResponse} from "next/server";
 import {appendSheetValues,ensureSheet,getSheetRanges} from "@/lib/google-sheets";
 
@@ -30,13 +31,13 @@ async function staffShares(email:string,key:string){
 export async function GET(req:NextRequest){
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
  if(!email||!key)return NextResponse.json({error:"Google Sheets belum dikonfigurasi"},{status:503});
- const scope=s(req.nextUrl.searchParams.get("scope")||"monthly"),period=s(req.nextUrl.searchParams.get("period")||""),group=s(req.nextUrl.searchParams.get("group")||"lob-focus");
+ const scope=s(req.nextUrl.searchParams.get("scope")||"monthly"),period=normalizeTargetPeriod(scope,s(req.nextUrl.searchParams.get("period")||"")),group=s(req.nextUrl.searchParams.get("group")||"lob-focus");
  if(!validScope(scope)||!period||!validGroup(group))return NextResponse.json({error:"Scope/period/group tidak valid"},{status:400});
  try{
   await ensureSheet(MASTER_ID,TAB,HEADERS,email,key);
   const[rows]=await getSheetRanges(MASTER_ID,[`'${TAB}'!A2:E`],email,key),latest=new Map<string,{target:number;updatedAt:string}>();
-  for(const r of rows){
-   if(s(r[0])!==scope||s(r[1])!==period)continue;
+  for(const r of [...rows].sort((a,b)=>Number(normalizeTargetPeriod(scope,s(a[1]))===period)-Number(normalizeTargetPeriod(scope,s(b[1]))===period))){
+   if(s(r[0])!==scope||!targetPeriodMatches(scope,period,s(r[1]),s(r[4])))continue;
    const focus=s(r[2]),prefix=`${group}::`;
    if(focus.startsWith(prefix)){
     latest.set(focus.slice(prefix.length),{target:n(r[3]),updatedAt:s(r[4])});
@@ -53,7 +54,7 @@ export async function POST(req:NextRequest){
  const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;
  if(!email||!key)return NextResponse.json({error:"Google Sheets belum dikonfigurasi"},{status:503});
  try{
-  const b=await req.json(),scope=s(b.scope),period=s(b.period),group=s(b.group||"lob-focus"),targets=(b.targets||{}) as Record<string,unknown>;
+  const b=await req.json(),scope=s(b.scope),period=normalizeTargetPeriod(scope,s(b.period)),group=s(b.group||"lob-focus"),targets=(b.targets||{}) as Record<string,unknown>;
   if(!validScope(scope)||!period||!validGroup(group))return NextResponse.json({error:"Scope/period/group tidak valid"},{status:400});
   const ts=new Date().toISOString(),rows=Object.entries(targets).map(([k,v])=>[scope,period,storedKey(group,k),Math.max(0,n(v)),ts]).filter(r=>s(r[2]).length>group.length+2);
   if(!rows.length)return NextResponse.json({error:"Belum ada target yang diisi"},{status:400});

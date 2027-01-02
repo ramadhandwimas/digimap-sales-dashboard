@@ -1028,7 +1028,7 @@ function DashboardHome({
         <div className="rounded-2xl border bg-white shadow-sm dark:bg-slate-950">
           <SectionTitle
             title="Revenue Analytics"
-            sub="MTM, Last Year 2025, dan This Year 2026 secara value"
+            sub={`MTM, Last Year ${a?.lastYear[0]?.period.slice(0,4)??2025}, dan This Year ${a?.thisYear[0]?.period.slice(0,4)??2026} secara value`}
           />
           <div className="space-y-6 p-5">
             <div className="grid gap-3 sm:grid-cols-3">
@@ -1052,7 +1052,7 @@ function DashboardHome({
               />
             </div>
             <div>
-              <h3 className="mb-3 font-extrabold">Last Year 2025</h3>
+              <h3 className="mb-3 font-extrabold">Last Year {a?.lastYear[0]?.period.slice(0,4)??2025}</h3>
               <div className="space-y-3">
                 {a?.lastYear.map((x) => (
                   <Bar
@@ -1064,12 +1064,12 @@ function DashboardHome({
                 ))}
               </div>
               <div className="mt-4 flex justify-between border-t pt-4 font-black">
-                <span>Total 2025</span>
+                <span>Total {a?.lastYear[0]?.period.slice(0,4)??2025}</span>
                 <span>{money.format(a?.lastYearTotal ?? 0)}</span>
               </div>
             </div>
             <div>
-              <h3 className="mb-3 font-extrabold">This Year 2026</h3>
+              <h3 className="mb-3 font-extrabold">This Year {a?.thisYear[0]?.period.slice(0,4)??2026}</h3>
               <div className="space-y-3">
                 {a?.thisYear.map((x) => (
                   <Bar
@@ -1081,7 +1081,7 @@ function DashboardHome({
                 ))}
               </div>
               <div className="mt-4 flex justify-between border-t pt-4 font-black">
-                <span>Total 2026</span>
+                <span>Total {a?.thisYear[0]?.period.slice(0,4)??2026}</span>
                 <span>{money.format(a?.thisYearTotal ?? 0)}</span>
               </div>
             </div>

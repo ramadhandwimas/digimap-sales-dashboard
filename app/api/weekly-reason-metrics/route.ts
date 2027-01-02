@@ -1,3 +1,4 @@
+import {buildWeekPeriods,resolveReportWeeks,type WeekPeriod} from "@/lib/m238-week-periods";
 import {NextRequest,NextResponse} from "next/server";
 import {dailyTrafficMap,coverage,fiscalTrafficPeriods} from "@/lib/m238-weekly-traffic";
 import {getSheetRanges} from "@/lib/google-sheets";
@@ -24,10 +25,11 @@ export async function GET(req:NextRequest){
   ]),trafficRows=trafficResult[0]||[];
   const [iphone=[],ipad=[],mac=[],watch=[],airpods=[]]=stockResult;
   const dailyTraffic=dailyTrafficMap(trafficRows),today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-  const storeRows=adjusted.filter(r=>r.store==="M238"&&isValidSale(r)&&(s(rows[r.index]?.[14])===from||s(rows[r.index]?.[14])===to));
-  const makeSide=(label:string,yearParam:string):Side=>{
-   const candidates=storeRows.filter(r=>s(rows[r.index]?.[14])===label),year=/^\d{4}$/.test(yearParam)?yearParam:candidates.map(r=>r.date.slice(0,4)).sort().at(-1)||"";
-   const rr=candidates.filter(r=>r.date.slice(0,4)===year),weekDates=[...new Set(rr.map(r=>r.date).filter(Boolean))].sort();
+  const storeRows=adjusted.filter(r=>r.store==="M238"&&isValidSale(r));
+  const recorded=buildWeekPeriods(storeRows.map(r=>r.date),storeRows.map(r=>rows[r.index]?.[14]),storeRows.map(r=>r.store));
+  const {a:entryA,b:entryB}=resolveReportWeeks(recorded,req.nextUrl.searchParams,today);
+  const makeSide=(entry:WeekPeriod):Side=>{
+   const label=entry.label,rr=storeRows.filter(r=>r.date>=entry.from&&r.date<=entry.to),weekDates=[...new Set(rr.map(r=>r.date).filter(Boolean))].sort();
    const period=weekDates.length?{start:weekDates[0],end:weekDates[weekDates.length-1]}:{start:"",end:""};
    const {amount:sales,qty,invoices:transactions,upt}=aggregateSales(rr),products:Side["products"]={};
    const lobs:Record<string,string>={iphone:"IPHONE",ipad:"IPAD",airpods:"AIRPODS",watch:"APPLE WATCH",mac:"MAC"};
@@ -35,7 +37,7 @@ export async function GET(req:NextRequest){
    const dates=period.start?fiscalTrafficPeriods(period.start,today).days:[],cov=coverage(dailyTraffic,dates),salesMatch=dates.length>0&&period.start===dates[0]&&period.end===dates.at(-1),trafficCoverage={days:cov.days,expected:cov.expected,salesAligned:salesMatch};
    return{label,period,traffic:cov.total,trafficCoverage,transactions,qty,upt,sales,products};
   };
-  const a=makeSide(from,req.nextUrl.searchParams.get("fromYear")||""),b=makeSide(to,req.nextUrl.searchParams.get("toYear")||""),stock=new Map<string,number>();
+  const a=makeSide(entryA),b=makeSide(entryB),stock=new Map<string,number>();
   for(const group of [iphone,ipad,mac,watch,airpods])for(const r of group){const article=s(r[0]).toUpperCase(),q=n(r[2]);if(article&&article!=="ARTICLE"&&article!=="GRAND TOTAL")stock.set(article,q)}
   const keys=new Set([...Object.keys(a.products),...Object.keys(b.products)]),productCompare:Product[]=[];
   for(const k of keys){const pa=a.products[k],pb=b.products[k],base=pb||pa;if(!base)continue;productCompare.push({article:base.article,description:base.description,type:base.type,lob:base.lob,prevQty:pa?.qty||0,currQty:pb?.qty||0,stockQty:base.article?stock.get(base.article.toUpperCase())||0:0})}

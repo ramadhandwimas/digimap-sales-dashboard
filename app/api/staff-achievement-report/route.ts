@@ -8,7 +8,7 @@ import {withDatedTargetRange} from "@/lib/daily-target-plan";
 import {buildTargetRecovery} from "@/lib/target-recovery";
 const SOURCE="160_eV8tgT_eXH7dm8pHP8Ym2mHPyHhlFpKWf1bpxEP0";
 const cache=new Map<string,{at:number;data:AchievementReport}>();
-const valid=(v:string)=>/^202[56]-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+const valid=(v:string)=>/^20\d{2}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 export async function GET(req:NextRequest){
  if(!verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value))return NextResponse.json({error:"Sesi login berakhir."},{status:401});
  const from=req.nextUrl.searchParams.get("from")||"",to=req.nextUrl.searchParams.get("to")||"",mode=req.nextUrl.searchParams.get("mode")||"daily",today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta"}).format(new Date());

@@ -1,4 +1,5 @@
 "use client";
+import {rolloverMonths} from "@/lib/m238-year-rollover";
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {RefreshCw,Store} from "lucide-react";
 import {Table,TableBody,TableCell,TableHead,TableHeader,TableRow} from "@/components/ui/table";
@@ -8,7 +9,7 @@ const money=new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maxim
 const num=new Intl.NumberFormat("id-ID");
 const pct=(v:number)=>`${new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}).format(Number.isFinite(v)?v:0)}%`;
 const today=()=>new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date());
-const months=Array.from({length:12},(_,i)=>`2026-${String(i+1).padStart(2,"0")}`);
+const months=rolloverMonths(2026);
 const monthName=(v:string)=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(`${v}-01T00:00:00Z`));
 const dayName=(date:string)=>new Intl.DateTimeFormat("id-ID",{weekday:"short",timeZone:"Asia/Jakarta"}).format(new Date(`${date}T00:00:00Z`));
 const displayDate=(date:string)=>new Intl.DateTimeFormat("id-ID",{day:"2-digit",month:"short",year:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date(`${date}T00:00:00Z`));

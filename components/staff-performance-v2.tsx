@@ -1,4 +1,5 @@
 "use client";
+import {rolloverMonths} from "@/lib/m238-year-rollover";
 
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {ExportMenu} from "@/components/export-menu";
@@ -10,7 +11,7 @@ const shortMoney=(v:number)=>{const a=Math.abs(v);if(a>=1_000_000_000)return`Rp 
 const pct=(v:number)=>`${v.toLocaleString("id-ID",{maximumFractionDigits:1})}%`;
 const ach=(r:StaffMetric)=>r.targets.amount?r.amount/r.targets.amount*100:0;
 const today=()=>new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date());
-const months=Array.from({length:12},(_,i)=>`2026-${String(i+1).padStart(2,"0")}`);
+const months=rolloverMonths(2026);
 const monthName=(v:string)=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric"}).format(new Date(`${v}-01T00:00:00`));
 type SortKey="achievement"|"sales"|"upt"|"atv";
 function performanceStatus(a:number,top=false){if(top)return{label:"Top Performer",cls:"bg-emerald-50 text-emerald-700"};if(a>=100)return{label:"Achieved",cls:"bg-emerald-50 text-emerald-700"};if(a>=90)return{label:"On Track",cls:"bg-blue-50 text-blue-700"};if(a>=80)return{label:"Need Push",cls:"bg-amber-50 text-amber-700"};return{label:"Need Attention",cls:"bg-rose-50 text-rose-700"}}

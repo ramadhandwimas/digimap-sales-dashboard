@@ -1,3 +1,5 @@
+import {selectFocusPeriod,focusNeedsArchive} from "@/lib/m238-year-rollover";
+import {appleFiscalWeek,normalizeWeekLabel} from "@/lib/m238-week-periods";
 import {NextRequest,NextResponse} from "next/server";
 import {getSheetRanges} from "@/lib/google-sheets";
 import {M238_FOCUS_PRODUCTS,m238FocusProductName} from "@/lib/m238-focus-products";
@@ -31,12 +33,12 @@ function activeFocusFromConfig(rows:unknown[][],weeks:Set<string>){
 type Tot={qty:number;value:number};type Staff={id:string;name:string;products:Record<string,Tot>;total:Tot;deviceTotal:Tot};
 const fresh=():Tot=>({qty:0,value:0});
 export async function GET(req:NextRequest){const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,key=process.env.GOOGLE_PRIVATE_KEY;if(!email||!key)return NextResponse.json({error:"Google Sheets belum dikonfigurasi"},{status:503});try{
- const mode=(req.nextUrl.searchParams.get("mode")||"week") as "week"|"month"|"range",queryMonth=req.nextUrl.searchParams.get("month")||req.nextUrl.searchParams.get("from")?.slice(0,7)||"",archive=queryMonth.startsWith("2025-"),dataRange=archive?"'Data Copas Archive 2025'!A2:S32755":"'Data Copas'!A2:S50000";
- const[dataRows,configRows]=await getSheetRanges(ID,[dataRange,"Config!A1:AZ120"],email,key),hasStore=dataRows.some(r=>s(r[15]).toUpperCase()===STORE);
- const all=dataRows.filter(r=>(!hasStore||s(r[15]).toUpperCase()===STORE)&&iso(r[0]).startsWith(archive?"2025-":"2026-")),roster=configRows.slice(27,55).filter(r=>s(r[7])===STORE&&s(r[8])&&s(r[9])&&!/SUPERVISOR|ONLINE/i.test(s(r[10]))).map(r=>({id:s(r[8]),name:s(r[9])})),byId=new Map(roster.map(r=>[r.id,r])),byName=new Map(roster.map(r=>[up(r.name),r]));
- const availableWeeks=[...new Set(all.map(r=>weekKey(r[14])).filter(Boolean))].sort((a,b)=>weekOrder(a)-weekOrder(b)),availableMonths=[...new Set(all.map(r=>iso(r[0]).slice(0,7)).filter(v=>/^202[56]-\d{2}$/.test(v)))].sort();
- const requestedWeek=weekKey(req.nextUrl.searchParams.get("week")||""),week=availableWeeks.includes(requestedWeek)?requestedWeek:(availableWeeks.at(-1)||""),requestedMonth=req.nextUrl.searchParams.get("month")||availableMonths.at(-1)||"2026-09",month=availableMonths.includes(requestedMonth)?requestedMonth:(availableMonths.at(-1)||requestedMonth),from=req.nextUrl.searchParams.get("from")||`${month}-01`,to=req.nextUrl.searchParams.get("to")||`${month}-31`,selected=all.filter(r=>{if(mode==="week")return weekKey(r[14])===week;const d=iso(r[0]);return mode==="month"?d.startsWith(month):d>=from&&d<=to}),periodLabel=mode==="week"?week:mode==="month"?monthLabel(month):`${dateLabel(from)} – ${dateLabel(to)}`;
- const selectedWeeks=new Set(selected.map(r=>weekKey(r[14])).filter(Boolean));if(mode==="week"&&week)selectedWeeks.add(week);
+ const params=req.nextUrl.searchParams,archive=focusNeedsArchive(params);
+ const ranges=["'Data Copas'!A2:S50000","Config!A1:AZ120",...(archive?["'Data Copas Archive 2025'!A2:S32755"]:[])];
+ const[dataRows,configRows,archiveRows=[]]=await getSheetRanges(ID,ranges,email,key);
+ const all=[...dataRows.filter(r=>up(r[15])===STORE&&iso(r[0])>="2026-01-01"),...archiveRows.filter(r=>iso(r[0]).startsWith("2025-")&&(!s(r[15])||up(r[15])===STORE))],roster=configRows.slice(27,55).filter(r=>s(r[7])===STORE&&s(r[8])&&s(r[9])&&!/SUPERVISOR|ONLINE/i.test(s(r[10]))).map(r=>({id:s(r[8]),name:s(r[9])})),byId=new Map(roster.map(r=>[r.id,r])),byName=new Map(roster.map(r=>[up(r.name),r]));
+ const {mode,week,month,from,to,selected,availableWeeks,availableMonths,periodLabel}=selectFocusPeriod(all,params,iso);
+ const selectedWeeks=new Set(selected.map(r=>normalizeWeekLabel(r[14])||normalizeWeekLabel(appleFiscalWeek(iso(r[0])).label)).filter(Boolean));if(mode==="week")selectedWeeks.add(normalizeWeekLabel(appleFiscalWeek(week).label));
  const staff=new Map<string,Staff>();for(const r of roster)staff.set(r.id,{id:r.id,name:r.name,products:{},total:fresh(),deviceTotal:fresh()});const productTotals:Record<string,Tot>=Object.fromEntries(SUPPORTED.map(k=>[k,fresh()]));
  for(const row of selected){const rawId=s(row[1]),rawName=s(row[2]),person=byId.get(rawId)||byName.get(up(rawName)),staffId=person?.id||rawId||rawName,staffName=person?.name||rawName||"Tanpa Nama",desc=s(row[5]),type=s(row[6]),category=up(row[9]),brand=up(row[10]),scheme=up(row[12]),qty=n(row[7]);if(qty===0||brand!=="APPLE"||scheme!=="DEVICES")continue;const p=productName(type,desc,category);if(!p)continue;const rec=staff.get(staffId)||{id:staffId,name:staffName,products:{},total:fresh(),deviceTotal:fresh()};rec.products[p]||=fresh();rec.products[p].qty+=qty;rec.total.qty+=qty;rec.deviceTotal.qty+=qty;productTotals[p].qty+=qty;staff.set(staffId,rec)}
  let productFocus=activeFocusFromConfig(configRows,selectedWeeks).filter(p=>SUPPORTED.includes(p as (typeof SUPPORTED)[number]));

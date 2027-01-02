@@ -1,4 +1,5 @@
 "use client";
+import {rolloverMonths} from "@/lib/m238-year-rollover";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {ChevronRight,Cloud,FileSpreadsheet,Gauge,LayoutDashboard,MessageSquare,Moon,RefreshCw,Settings,Sun,TrendingDown,TrendingUp,Upload,Users,WalletCards} from "lucide-react";
 import {Table,TableBody,TableCell,TableHead,TableHeader,TableRow} from "@/components/ui/table";
@@ -7,7 +8,7 @@ import type {CxMemberRecord,FeedbackRecord,M238Payload,StaffMetric} from "@/lib/
 
 const money=new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}),number=new Intl.NumberFormat("id-ID"),pct=(v:number)=>`${new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}).format(v)}%`;
 const defaultPeriod=new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date());
-const months=Array.from({length:12},(_,i)=>`2026-${String(i+1).padStart(2,"0")}`),monthName=(v:string)=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric"}).format(new Date(`${v}-01T00:00:00`)),ach=(v:number,t:number)=>t?v/t*100:0;
+const months=rolloverMonths(2026),monthName=(v:string)=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric"}).format(new Date(`${v}-01T00:00:00`)),ach=(v:number,t:number)=>t?v/t*100:0;
 type RefreshSetting="auto"|"60000"|"300000"|"600000";type ThemeStyle="soft"|"work";
 
 function Filter({label,value,onChange,children}:{label:string;value:string;onChange:(v:string)=>void;children:React.ReactNode}){return <label className="block"><span className="mb-1.5 block text-xs font-bold uppercase tracking-[.12em] text-slate-400">{label}</span><select value={value} onChange={e=>onChange(e.target.value)} className="h-11 w-full rounded-xl border bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-blue-200 dark:bg-slate-900 dark:text-slate-100">{children}</select></label>}
@@ -17,7 +18,7 @@ function Empty({text="Belum ada data pada filter ini."}:{text?:string}){return <
 function Bar({label,value,max}:{label:string;value:number;max:number}){const w=max?Math.max(2,value/max*100):0;return <div><div className="mb-2 flex justify-between gap-3 text-sm"><span className="font-semibold">{label}</span><span className="font-bold">{money.format(value)}</span></div><div className="h-3 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-blue-600" style={{width:`${Math.min(100,w)}%`}}/></div></div>}
 
 export default function Dashboard(){
- const[tab,setTab]=useState("dashboard"),[period,setPeriod]=useState(months.includes(defaultPeriod)?defaultPeriod:"2026-09"),[staff,setStaff]=useState("ALL"),[data,setData]=useState<M238Payload|null>(null),[loading,setLoading]=useState(true),[message,setMessage]=useState(""),[invoice,setInvoice]=useState(""),[saving,setSaving]=useState(false),[uploadStatus,setUploadStatus]=useState(""),[dark,setDark]=useState(false),[refreshSetting,setRefreshSetting]=useState<RefreshSetting>("auto"),[themeStyle,setThemeStyle]=useState<ThemeStyle>("work"),fileRef=useRef<HTMLInputElement>(null),uploadingRef=useRef(false);
+ const[tab,setTab]=useState("dashboard"),[period,setPeriod]=useState(months.includes(defaultPeriod)?defaultPeriod:new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date())),[staff,setStaff]=useState("ALL"),[data,setData]=useState<M238Payload|null>(null),[loading,setLoading]=useState(true),[message,setMessage]=useState(""),[invoice,setInvoice]=useState(""),[saving,setSaving]=useState(false),[uploadStatus,setUploadStatus]=useState(""),[dark,setDark]=useState(false),[refreshSetting,setRefreshSetting]=useState<RefreshSetting>("auto"),[themeStyle,setThemeStyle]=useState<ThemeStyle>("work"),fileRef=useRef<HTMLInputElement>(null),uploadingRef=useRef(false);
  useEffect(()=>{const saved=localStorage.getItem("m238-theme"),enabled=saved?saved==="dark":false;document.documentElement.classList.toggle("dark",enabled);setDark(enabled);const refresh=(localStorage.getItem("m238-refresh")||"auto") as RefreshSetting;if(["auto","60000","300000","600000"].includes(refresh))setRefreshSetting(refresh);const theme=(localStorage.getItem("m238-style")||"work") as ThemeStyle;if(theme==="soft"||theme==="work")setThemeStyle(theme)},[]);
  const toggleTheme=()=>{const next=!dark;setDark(next);document.documentElement.classList.toggle("dark",next);localStorage.setItem("m238-theme",next?"dark":"light")};
  const changeRefresh=(v:RefreshSetting)=>{setRefreshSetting(v);localStorage.setItem("m238-refresh",v)};const changeThemeStyle=(v:ThemeStyle)=>{setThemeStyle(v);localStorage.setItem("m238-style",v)};

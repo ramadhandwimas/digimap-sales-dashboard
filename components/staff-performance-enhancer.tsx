@@ -1,4 +1,5 @@
 "use client";
+import {rolloverMonths} from "@/lib/m238-year-rollover";
 import {useEffect,useMemo,useState} from "react";
 import {createPortal} from "react-dom";
 import type {M238Payload,StaffMetric} from "@/lib/m238-types";
@@ -6,7 +7,7 @@ import type {M238Payload,StaffMetric} from "@/lib/m238-types";
 const money=new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0});
 const num=new Intl.NumberFormat("id-ID");
 const pct=(v:number)=>`${new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}).format(Number.isFinite(v)?v:0)}%`;
-const months=Array.from({length:12},(_,i)=>`2026-${String(i+1).padStart(2,"0")}`);
+const months=rolloverMonths(2026);
 const monthName=(v:string)=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric"}).format(new Date(`${v}-01T00:00:00`));
 const safe=(v:number)=>Number.isFinite(v)?v:0;
 const ach=(a:number,t:number)=>t?safe(a/t*100):0;

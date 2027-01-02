@@ -1,4 +1,5 @@
 "use client";
+import {rolloverMonths} from "@/lib/m238-year-rollover";
 import {useEffect,useMemo,useState} from "react";
 
 const money=new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0});
@@ -6,7 +7,7 @@ const pct=(v:number)=>`${new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}
 const shortMoney=(v:number)=>{const a=Math.abs(v);if(a>=1_000_000_000)return `Rp ${(v/1_000_000_000).toLocaleString("id-ID",{maximumFractionDigits:2})} M`;if(a>=1_000_000)return `Rp ${(v/1_000_000).toLocaleString("id-ID",{maximumFractionDigits:0})} Jt`;return money.format(v)};
 const today=()=>new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date());
 const monthName=(period:string)=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric"}).format(new Date(`${period}-01T00:00:00`));
-const months=Array.from({length:12},(_,i)=>`2026-${String(i+1).padStart(2,"0")}`);
+const months=rolloverMonths(2026);
 type Progress={key:string;label:string;actual:number;target:number;achievement:number};
 type Lob={name:string;qty:number;target:number;achievement:number;vsLastWeek:number};
 type Daily={date:string;day:number;actual:number;target:number};
